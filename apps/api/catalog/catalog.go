@@ -6,7 +6,7 @@
 // prefixes. Neither is something the server can hand to a language model, and
 // neither says which parameters are safe for a model to set. This package is
 // that description. It is deliberately narrow: AWS Terraform plus Ansible, per
-// the Phase 1 scope. See docs/plans/ai-mode-phase-1-design.md.
+// the Phase 1 scope.
 //
 // Nothing here changes runtime behaviour. The manifest is consumed by the
 // AI-mode validator and provider schema, and by drift tests that fail when this

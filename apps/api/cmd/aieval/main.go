@@ -1,6 +1,6 @@
 // Command aieval measures how reliably a model provider turns plain-language
 // prompts into catalog-legal graphs, which is the Phase 1 exit metric of AI
-// mode (docs/plans/ai-mode-phase-1-design.md, section 3).
+// mode.
 //
 // Each prompt goes through the same path as production: the provider, then
 // aigen.Validate, then the layout step. The proposals that validate are written

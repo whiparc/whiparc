@@ -18,8 +18,7 @@ import (
 	"api/importer"
 )
 
-// AI mode, Phase 1: prompt to canvas proposal. See
-// docs/plans/ai-mode-phase-1-design.md.
+// AI mode, Phase 1: prompt to canvas proposal.
 //
 // The endpoint is generate-only. It never writes to canvas_states: the
 // proposal is returned to the client, the user reviews it, and accepting it

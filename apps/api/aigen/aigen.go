@@ -3,7 +3,7 @@
 // the backend returned into a graph the canvas may safely show.
 //
 // The model's output is untrusted input. Nothing a Generator returns reaches a
-// project except through Validate. See docs/plans/ai-mode-phase-1-design.md.
+// project except through Validate.
 package aigen
 
 import (

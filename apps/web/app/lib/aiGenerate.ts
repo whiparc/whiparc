@@ -1,7 +1,7 @@
 // Client for AI mode (prompt to canvas proposal). The server validates the
 // model's output against a catalog and returns a proposal that is NOT saved;
 // the user reviews it and only then does it join the canvas through the normal
-// autosave path. See docs/plans/ai-mode-phase-1-design.md.
+// autosave path.
 
 import type { Edge, Node } from '@xyflow/react';
 

@@ -125,9 +125,7 @@ via `go run .`, export the four variables in your shell instead, since only
 Optional and off by default. A "Generate with AI" button in the workspace turns a
 plain-language description into a proposed set of nodes. The model can only pick
 from a fixed catalog, the server validates everything it returns, and nothing
-reaches the canvas until you review the proposal and click "Add to canvas". The
-design and the evaluation results are in
-[plans/ai-mode-phase-1-design.md](plans/ai-mode-phase-1-design.md).
+reaches the canvas until you review the proposal and click "Add to canvas".
 
 **Try it with no key and no network** using the built-in mock provider. It is a
 keyword matcher, not a model, but the endpoint, validator and review panel behave
@@ -185,8 +183,13 @@ To use a real model instead, set `AI_PROVIDER=claude` with `ANTHROPIC_API_KEY`, 
 `AI_PROVIDER=gemini` with `GEMINI_API_KEY`. The other settings (model, timeout,
 daily cap) are in [`.env.example`](../.env.example). With Docker, put them in
 `.env` and run `docker compose up --build`, since the published API image may not
-include this feature yet. The measured quality of each provider comes from
-`go run ./cmd/aieval`, described in section 3 of the design document.
+include this feature yet.
+
+To measure a provider's quality, run the evaluation tool from `apps/api` with the
+provider's API key set: `go run ./cmd/aieval -provider gemini -yes` (or
+`-provider claude`). It makes real calls, which the provider may bill, so it
+refuses to start without `-yes`. `-repeat 3` shows run-to-run variance, and `-h`
+lists the other options. `-provider mock` is free and only checks the tool itself.
 
 A brand-new account sees the workspace tour first, and its overlay blocks clicks
 until it is finished or skipped. Also note that the API limits sign-ins to 10 per
