@@ -1,0 +1,701 @@
+[
+ {
+  "name": "empty canvas",
+  "nodes": [],
+  "edges": [],
+  "issues": []
+ },
+ {
+  "name": "plain infrastructure in the sandbox",
+  "nodes": [
+   {
+    "id": "aws_target_1",
+    "data": {
+     "tech": "Target",
+     "environment": "localstack",
+     "label": "aws_target_1"
+    }
+   },
+   {
+    "id": "aws_instance.web_server_1",
+    "data": {
+     "parameters": {
+      "amiId": "ami-785db401"
+     },
+     "label": "aws_instance.web_server_1"
+    }
+   },
+   {
+    "id": "nginx_1",
+    "data": {
+     "parameters": {},
+     "label": "nginx_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": []
+ },
+ {
+  "name": "hand-placed library defaults are ready",
+  "nodes": [
+   {
+    "id": "git_clone_1",
+    "data": {
+     "parameters": {
+      "repoUrl": "https://github.com/whiparc/sample-app.git"
+     },
+     "label": "git_clone_1"
+    }
+   },
+   {
+    "id": "shell_command_1",
+    "data": {
+     "parameters": {
+      "command": "echo hi"
+     },
+     "label": "shell_command_1"
+    }
+   },
+   {
+    "id": "file_copy_1",
+    "data": {
+     "parameters": {
+      "srcPath": "config.json",
+      "destPath": "/var/www/app/config.json"
+     },
+     "label": "file_copy_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": []
+ },
+ {
+  "name": "blank repository",
+  "nodes": [
+   {
+    "id": "git_clone_1",
+    "data": {
+     "parameters": {
+      "repoUrl": ""
+     },
+     "label": "git_clone_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": [
+   {
+    "nodeId": "git_clone_1",
+    "field": "repoUrl"
+   }
+  ]
+ },
+ {
+  "name": "repository of only spaces is blank",
+  "nodes": [
+   {
+    "id": "git_clone_1",
+    "data": {
+     "parameters": {
+      "repoUrl": "   "
+     },
+     "label": "git_clone_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": [
+   {
+    "nodeId": "git_clone_1",
+    "field": "repoUrl"
+   }
+  ]
+ },
+ {
+  "name": "repository kept on the node data counts",
+  "nodes": [
+   {
+    "id": "git_clone_1",
+    "data": {
+     "repoUrl": "https://github.com/acme/a.git",
+     "parameters": {
+      "repoUrl": ""
+     },
+     "label": "git_clone_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": []
+ },
+ {
+  "name": "git clone with no parameters at all",
+  "nodes": [
+   {
+    "id": "git_clone_1",
+    "data": {
+     "label": "git_clone_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": [
+   {
+    "nodeId": "git_clone_1",
+    "field": "repoUrl"
+   }
+  ]
+ },
+ {
+  "name": "blank shell command",
+  "nodes": [
+   {
+    "id": "shell_command_7",
+    "data": {
+     "parameters": {
+      "command": ""
+     },
+     "label": "shell_command_7"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": [
+   {
+    "nodeId": "shell_command_7",
+    "field": "command"
+   }
+  ]
+ },
+ {
+  "name": "shell command missing",
+  "nodes": [
+   {
+    "id": "shell_command_7",
+    "data": {
+     "parameters": {
+      "chdir": "/tmp"
+     },
+     "label": "shell_command_7"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": [
+   {
+    "nodeId": "shell_command_7",
+    "field": "command"
+   }
+  ]
+ },
+ {
+  "name": "blank file copy paths",
+  "nodes": [
+   {
+    "id": "file_copy_1",
+    "data": {
+     "parameters": {
+      "srcPath": "",
+      "destPath": ""
+     },
+     "label": "file_copy_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": [
+   {
+    "nodeId": "file_copy_1",
+    "field": "srcPath"
+   },
+   {
+    "nodeId": "file_copy_1",
+    "field": "destPath"
+   }
+  ]
+ },
+ {
+  "name": "only the destination is blank",
+  "nodes": [
+   {
+    "id": "file_copy_1",
+    "data": {
+     "parameters": {
+      "srcPath": ".env"
+     },
+     "label": "file_copy_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": [
+   {
+    "nodeId": "file_copy_1",
+    "field": "destPath"
+   }
+  ]
+ },
+ {
+  "name": "deploy with no source",
+  "nodes": [
+   {
+    "id": "deploy-node-app_1",
+    "data": {
+     "parameters": {},
+     "label": "deploy-node-app_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": [
+   {
+    "nodeId": "deploy-node-app_1",
+    "field": "source"
+   }
+  ]
+ },
+ {
+  "name": "deploy with a clone directly before it",
+  "nodes": [
+   {
+    "id": "git_clone_1",
+    "data": {
+     "parameters": {
+      "repoUrl": "https://github.com/acme/a.git"
+     },
+     "label": "git_clone_1"
+    }
+   },
+   {
+    "id": "deploy-node-app_1",
+    "data": {
+     "parameters": {},
+     "label": "deploy-node-app_1"
+    }
+   }
+  ],
+  "edges": [
+   {
+    "source": "git_clone_1",
+    "target": "deploy-node-app_1"
+   }
+  ],
+  "issues": []
+ },
+ {
+  "name": "deploy with a clone further upstream",
+  "nodes": [
+   {
+    "id": "git_clone_1",
+    "data": {
+     "parameters": {
+      "repoUrl": "https://github.com/acme/a.git"
+     },
+     "label": "git_clone_1"
+    }
+   },
+   {
+    "id": "copy-env_1",
+    "data": {
+     "parameters": {},
+     "label": "copy-env_1"
+    }
+   },
+   {
+    "id": "deploy-node-app_1",
+    "data": {
+     "parameters": {},
+     "label": "deploy-node-app_1"
+    }
+   }
+  ],
+  "edges": [
+   {
+    "source": "git_clone_1",
+    "target": "copy-env_1"
+   },
+   {
+    "source": "copy-env_1",
+    "target": "deploy-node-app_1"
+   }
+  ],
+  "issues": []
+ },
+ {
+  "name": "a clone that is not connected is not a source",
+  "nodes": [
+   {
+    "id": "git_clone_1",
+    "data": {
+     "parameters": {
+      "repoUrl": "https://github.com/acme/a.git"
+     },
+     "label": "git_clone_1"
+    }
+   },
+   {
+    "id": "deploy-node-app_1",
+    "data": {
+     "parameters": {},
+     "label": "deploy-node-app_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": [
+   {
+    "nodeId": "deploy-node-app_1",
+    "field": "source"
+   }
+  ]
+ },
+ {
+  "name": "a clone downstream is not a source",
+  "nodes": [
+   {
+    "id": "git_clone_1",
+    "data": {
+     "parameters": {
+      "repoUrl": "https://github.com/acme/a.git"
+     },
+     "label": "git_clone_1"
+    }
+   },
+   {
+    "id": "deploy-node-app_1",
+    "data": {
+     "parameters": {},
+     "label": "deploy-node-app_1"
+    }
+   }
+  ],
+  "edges": [
+   {
+    "source": "deploy-node-app_1",
+    "target": "git_clone_1"
+   }
+  ],
+  "issues": [
+   {
+    "nodeId": "deploy-node-app_1",
+    "field": "source"
+   }
+  ]
+ },
+ {
+  "name": "a cycle does not hang the check",
+  "nodes": [
+   {
+    "id": "nginx_1",
+    "data": {
+     "parameters": {},
+     "label": "nginx_1"
+    }
+   },
+   {
+    "id": "deploy-node-app_1",
+    "data": {
+     "parameters": {},
+     "label": "deploy-node-app_1"
+    }
+   }
+  ],
+  "edges": [
+   {
+    "source": "nginx_1",
+    "target": "deploy-node-app_1"
+   },
+   {
+    "source": "deploy-node-app_1",
+    "target": "nginx_1"
+   }
+  ],
+  "issues": [
+   {
+    "nodeId": "deploy-node-app_1",
+    "field": "source"
+   }
+  ]
+ },
+ {
+  "name": "a deploy node known only by its label",
+  "nodes": [
+   {
+    "id": "custom_1",
+    "data": {
+     "label": "Deploy Node App",
+     "parameters": {}
+    }
+   }
+  ],
+  "edges": [],
+  "issues": [
+   {
+    "nodeId": "custom_1",
+    "field": "source"
+   }
+  ]
+ },
+ {
+  "name": "the older repository node is still a source",
+  "nodes": [
+   {
+    "id": "code_repository_1",
+    "data": {
+     "tech": "Source",
+     "repoUrl": "https://github.com/acme/a.git",
+     "label": "code_repository_1"
+    }
+   },
+   {
+    "id": "deploy-node-app_1",
+    "data": {
+     "parameters": {},
+     "label": "deploy-node-app_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": []
+ },
+ {
+  "name": "a repository node with no URL is not a source",
+  "nodes": [
+   {
+    "id": "code_repository_1",
+    "data": {
+     "tech": "Source",
+     "label": "code_repository_1"
+    }
+   },
+   {
+    "id": "deploy-node-app_1",
+    "data": {
+     "parameters": {},
+     "label": "deploy-node-app_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": [
+   {
+    "nodeId": "deploy-node-app_1",
+    "field": "source"
+   }
+  ]
+ },
+ {
+  "name": "custom nodes are never inspected",
+  "nodes": [
+   {
+    "id": "shell_command_1",
+    "data": {
+     "isCustom": true,
+     "parameters": {
+      "command": ""
+     },
+     "label": "shell_command_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": []
+ },
+ {
+  "name": "live target without a credential",
+  "nodes": [
+   {
+    "id": "aws_target_1",
+    "data": {
+     "tech": "Target",
+     "environment": "aws",
+     "label": "aws_target_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": [
+   {
+    "nodeId": "aws_target_1",
+    "field": "credentialId"
+   }
+  ]
+ },
+ {
+  "name": "live target with a credential in parameters",
+  "nodes": [
+   {
+    "id": "aws_target_1",
+    "data": {
+     "tech": "Target",
+     "environment": "aws",
+     "parameters": {
+      "credentialSource": "cred_2"
+     },
+     "label": "aws_target_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": []
+ },
+ {
+  "name": "live environment kept in parameters",
+  "nodes": [
+   {
+    "id": "aws_target_1",
+    "data": {
+     "tech": "Target",
+     "parameters": {
+      "environment": "aws"
+     },
+     "label": "aws_target_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": [
+   {
+    "nodeId": "aws_target_1",
+    "field": "credentialId"
+   }
+  ]
+ },
+ {
+  "name": "untouched target is the sandbox",
+  "nodes": [
+   {
+    "id": "aws_target_1",
+    "data": {
+     "tech": "Target",
+     "label": "aws_target_1"
+    }
+   },
+   {
+    "id": "aws_instance.web_server_1",
+    "data": {
+     "parameters": {
+      "amiId": ""
+     },
+     "label": "aws_instance.web_server_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": []
+ },
+ {
+  "name": "live server on the sandbox image",
+  "nodes": [
+   {
+    "id": "aws_target_1",
+    "data": {
+     "tech": "Target",
+     "environment": "aws",
+     "credentialId": "cred_1",
+     "label": "aws_target_1"
+    }
+   },
+   {
+    "id": "aws_instance.web_server_1",
+    "data": {
+     "parameters": {
+      "amiId": "ami-785db401"
+     },
+     "label": "aws_instance.web_server_1"
+    }
+   },
+   {
+    "id": "aws_instance.web_server_2",
+    "data": {
+     "parameters": {
+      "amiId": ""
+     },
+     "label": "aws_instance.web_server_2"
+    }
+   },
+   {
+    "id": "aws_instance.web_server_3",
+    "data": {
+     "parameters": {
+      "amiId": "ami-0abc1234def567890"
+     },
+     "label": "aws_instance.web_server_3"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": [
+   {
+    "nodeId": "aws_instance.web_server_1",
+    "field": "amiId"
+   },
+   {
+    "nodeId": "aws_instance.web_server_2",
+    "field": "amiId"
+   }
+  ]
+ },
+ {
+  "name": "only the first AWS target decides",
+  "nodes": [
+   {
+    "id": "aws_target_1",
+    "data": {
+     "tech": "Target",
+     "environment": "localstack",
+     "label": "aws_target_1"
+    }
+   },
+   {
+    "id": "aws_target_2",
+    "data": {
+     "tech": "Target",
+     "environment": "aws",
+     "label": "aws_target_2"
+    }
+   },
+   {
+    "id": "aws_instance.web_server_1",
+    "data": {
+     "parameters": {},
+     "label": "aws_instance.web_server_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": []
+ },
+ {
+  "name": "issues come in node order",
+  "nodes": [
+   {
+    "id": "shell_command_1",
+    "data": {
+     "parameters": {},
+     "label": "shell_command_1"
+    }
+   },
+   {
+    "id": "git_clone_1",
+    "data": {
+     "parameters": {},
+     "label": "git_clone_1"
+    }
+   }
+  ],
+  "edges": [],
+  "issues": [
+   {
+    "nodeId": "shell_command_1",
+    "field": "command"
+   },
+   {
+    "nodeId": "git_clone_1",
+    "field": "repoUrl"
+   }
+  ]
+ }
+]

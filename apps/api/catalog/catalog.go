@@ -56,6 +56,16 @@ type Param struct {
 	// resource IDs wired up by the platform, destructive flags, file paths and
 	// anything that becomes shell or code on a target host.
 	AISettable bool
+	// FromPrompt marks a value that names what gets fetched, copied or run on a
+	// host (a repository, a branch, a path, a start command, a port). A model may
+	// offer it, but the validator keeps it only when that exact text appears in
+	// the user's own description, so a model can neither invent one nor alter one.
+	// A param is never both AISettable and FromPrompt.
+	FromPrompt bool
+	// Blank means an AI-placed node starts with an empty value instead of
+	// Default: the library default is a placeholder (a sample repository, an echo
+	// command) that must not run unnoticed. The user fills it in before a deploy.
+	Blank bool
 	// ResourceLabel marks a name that the generators use as a Terraform resource
 	// label (aws_subnet.<name>). Two nodes of one type sharing it produce invalid
 	// Terraform, so the validator keeps these unique.
@@ -75,9 +85,9 @@ type Node struct {
 	Description string
 	Params      []Param
 	Outputs     []string
-	// AIGeneratable is false for nodes whose purpose is to run arbitrary code
-	// or move files or secrets on a user's hosts. They stay in the catalog so
-	// drift checks cover them, but a model may not place them.
+	// AIGeneratable is false for nodes a model may not place as a graph node. The
+	// AWS Target is the only one: the server builds it from the narrow "target"
+	// block of the answer (see JSONSchema), never from a model-written node.
 	AIGeneratable bool
 	// GoCompiler reports whether the server-side compiler (importer.CompileCanvas)
 	// has a branch for this node. The frontend generators are the primary
@@ -128,7 +138,51 @@ const (
 	patUnixUser   = `^[a-z_][a-z0-9_-]{0,31}$`
 	patUnitName   = `^[a-zA-Z0-9_.@-]{1,64}$`
 	patPortNumber = `^[0-9]{1,5}$`
+
+	patRepoURL = `^https://[a-zA-Z0-9._/-]{1,200}$`
+	// A branch may not start with a hyphen, which git would read as an option.
+	patBranch  = `^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,59}$`
+	patAbsPath = `^/[a-zA-Z0-9._/-]{1,150}$`
+	patWorkDir = `^/[a-zA-Z0-9._/-]{0,100}$`
+	// A path read on the machine that runs the playbook, which is not the user's
+	// server. It must stay relative and below the playbook directory: no leading
+	// slash and no ".." segment (each segment is a name, optionally with one
+	// leading dot).
+	patRelPath = `^(\.?[a-zA-Z0-9_][a-zA-Z0-9._-]*)(/\.?[a-zA-Z0-9_][a-zA-Z0-9._-]*)*$`
+	// A start command is pasted into an unquoted YAML shell line and run on the
+	// host. It must start with a Node.js runner, and a colon may only join two
+	// word characters ("npm run start:prod"), never precede a space.
+	patStartCommand = `^(npm|yarn|pnpm|node)( [a-zA-Z0-9._/-]+(:[a-zA-Z0-9._/-]+)*){0,8}$`
 )
+
+// AWS Target settings a model may propose, through the answer's "target" block.
+const (
+	// TargetLocalStack and TargetLiveAWS are the values a canvas stores, which the
+	// generators and the runner read.
+	TargetLocalStack = "localstack"
+	TargetLiveAWS    = "aws"
+	// ModelLiveAWS is how a model asks for the live target. It is deliberately not
+	// the stored "aws": offered that value, a real model chose it for requests that
+	// only described AWS infrastructure (26 of 111 proposals), reading it as "this
+	// is on AWS".
+	ModelLiveAWS  = "live_aws"
+	DefaultRegion = "us-east-1"
+	// DefaultAMI is the library's placeholder machine image. It exists only in the
+	// LocalStack sandbox, so a live AWS deploy needs a real one.
+	DefaultAMI = "ami-785db401"
+)
+
+// ModelEnvironments lists the environment values the schema offers a model.
+var ModelEnvironments = []string{TargetLocalStack, ModelLiveAWS}
+
+// Regions is the allow-list for the AWS Target's region. It holds the regions
+// every account has enabled by default; opt-in regions are left to the user.
+var Regions = []string{
+	"us-east-1", "us-east-2", "us-west-1", "us-west-2", "ca-central-1", "sa-east-1",
+	"eu-west-1", "eu-west-2", "eu-west-3", "eu-central-1", "eu-north-1",
+	"ap-south-1", "ap-southeast-1", "ap-southeast-2",
+	"ap-northeast-1", "ap-northeast-2", "ap-northeast-3",
+}
 
 func ansibleHostParams() []Param {
 	return []Param{
@@ -144,8 +198,10 @@ func withHostParams(p ...Param) []Param {
 var nodes = []Node{
 	{
 		ID: "aws_target", Tech: TechTarget, Title: "AWS Target", Category: "Cloud Target",
-		Description: "Where the pipeline deploys. Chosen by the user, together with credentials and region.",
-		// Carries environment, region and credential binding. The user owns it.
+		Description: "Chooses where this pipeline deploys: the LocalStack sandbox or live AWS.",
+		// Carries environment, region and the credential binding. A model never
+		// places it as a node; see AIGeneratable. Credentials and SSH keys are
+		// chosen by the user only.
 		AIGeneratable: false, GoCompiler: true,
 	},
 
@@ -156,7 +212,7 @@ var nodes = []Node{
 		Outputs: []string{"public_ip", "private_ip", "id", "ssh_user"},
 		Params: []Param{
 			{Key: "instanceName", Type: ParamString, Default: "web_server", Pattern: patIdent, MaxLen: 40, AISettable: true, ResourceLabel: true},
-			{Key: "amiId", Type: ParamString, Default: "ami-785db401", Pattern: `^ami-[0-9a-f]{8,17}$`, MaxLen: 21},
+			{Key: "amiId", Type: ParamString, Default: DefaultAMI, Pattern: `^ami-[0-9a-f]{8,17}$`, MaxLen: 21},
 			{Key: "instanceType", Type: ParamEnum, Default: "t3.medium", Enum: []string{"t3.micro", "t3.small", "t3.medium", "t3.large"}, AISettable: true, Description: "Capped at t3.large so a generation cannot price itself up."},
 			{Key: "subnetId", Type: ParamString, Default: "", Pattern: `^$`},
 			{Key: "securityGroupId", Type: ParamString, Default: "", Pattern: `^$`},
@@ -297,48 +353,50 @@ var nodes = []Node{
 		),
 	},
 
-	// Ansible nodes a model may not place. They run arbitrary commands, pull
-	// arbitrary repositories, or move files and secrets on the user's hosts.
+	// Ansible nodes that move code, files or commands onto the user's hosts. A
+	// model may place and wire them. What they fetch, copy or run is never the
+	// model's choice: those params are either FromPrompt (kept only when the user
+	// typed the exact text) or locked.
 	{
 		ID: "copy-env", Tech: TechAnsible, Title: "Copy .env File", Category: "Configuration & Setup",
 		Description:   "Copies a local environment file onto remote hosts.",
-		AIGeneratable: false, Params: withHostParams(),
+		AIGeneratable: true, Params: withHostParams(),
 	},
 	{
 		ID: "deploy-node-app", Tech: TechAnsible, Title: "Deploy Node App", Category: "Configuration & Setup",
 		Description:   "Copies the connected repo onto the server, runs npm install and starts it.",
-		AIGeneratable: false,
+		AIGeneratable: true,
 		Params: withHostParams(
-			Param{Key: "startCommand", Type: ParamString, Default: "npm start", Pattern: `^[a-zA-Z0-9 ._:/-]{1,100}$`, MaxLen: 100, Description: "Becomes a shell command on the host."},
-			Param{Key: "appPort", Type: ParamIntString, Default: "3000", Min: 1, Max: 65535, Pattern: patPortNumber, MaxLen: 5},
+			Param{Key: "startCommand", Type: ParamString, Default: "npm start", Pattern: patStartCommand, MaxLen: 100, FromPrompt: true, Description: "Becomes a shell command on the host."},
+			Param{Key: "appPort", Type: ParamIntString, Default: "3000", Min: 1, Max: 65535, Pattern: patPortNumber, MaxLen: 5, FromPrompt: true},
 		),
 	},
 	{
 		ID: "git_clone", Tech: TechAnsible, Title: "Git Clone", Category: "Configuration & Setup",
 		Description:   "Clones a repository onto the host.",
-		AIGeneratable: false, GoCompiler: true,
+		AIGeneratable: true, GoCompiler: true,
 		Params: withHostParams(
-			Param{Key: "repoUrl", Type: ParamString, Default: "https://github.com/whiparc/sample-app.git", Pattern: `^https://[a-zA-Z0-9._/-]{1,200}$`, MaxLen: 220, Description: "An attacker-chosen repository would later be built and run on the host."},
-			Param{Key: "destPath", Type: ParamString, Default: "/var/www/app", Pattern: `^/[a-zA-Z0-9._/-]{1,100}$`, MaxLen: 101},
-			Param{Key: "branch", Type: ParamString, Default: "main", Pattern: `^[a-zA-Z0-9._/-]{1,60}$`, MaxLen: 60},
+			Param{Key: "repoUrl", Type: ParamString, Default: "https://github.com/whiparc/sample-app.git", Pattern: patRepoURL, MaxLen: 220, FromPrompt: true, Blank: true, Description: "The repository is later built and run on the host."},
+			Param{Key: "destPath", Type: ParamString, Default: "/var/www/app", Pattern: patAbsPath, MaxLen: 151, FromPrompt: true},
+			Param{Key: "branch", Type: ParamString, Default: "main", Pattern: patBranch, MaxLen: 60, FromPrompt: true},
 		),
 	},
 	{
 		ID: "shell_command", Tech: TechAnsible, Title: "Run Command", Category: "Configuration & Setup",
 		Description:   "Runs an arbitrary shell command on the host.",
-		AIGeneratable: false,
+		AIGeneratable: true,
 		Params: withHostParams(
-			Param{Key: "command", Type: ParamString, Default: `echo "hello infrastructure"`, Pattern: `^[^\n]{1,500}$`, MaxLen: 500, Description: "Arbitrary shell. Never model-chosen."},
-			Param{Key: "chdir", Type: ParamString, Default: "/tmp", Pattern: `^/[a-zA-Z0-9._/-]{0,100}$`, MaxLen: 101},
+			Param{Key: "command", Type: ParamString, Default: `echo "hello infrastructure"`, Pattern: `^[^\n]{1,500}$`, MaxLen: 500, Blank: true, Description: "Arbitrary shell. Never model-chosen, not even copied from the description."},
+			Param{Key: "chdir", Type: ParamString, Default: "/tmp", Pattern: patWorkDir, MaxLen: 101, FromPrompt: true},
 		),
 	},
 	{
 		ID: "file_copy", Tech: TechAnsible, Title: "Copy File", Category: "Configuration & Setup",
 		Description:   "Copies a file onto the host.",
-		AIGeneratable: false, GoCompiler: true,
+		AIGeneratable: true, GoCompiler: true,
 		Params: withHostParams(
-			Param{Key: "srcPath", Type: ParamString, Default: "config.json", Pattern: `^[a-zA-Z0-9._/-]{1,150}$`, MaxLen: 150},
-			Param{Key: "destPath", Type: ParamString, Default: "/var/www/app/config.json", Pattern: `^/[a-zA-Z0-9._/-]{1,150}$`, MaxLen: 151},
+			Param{Key: "srcPath", Type: ParamString, Default: "config.json", Pattern: patRelPath, MaxLen: 150, FromPrompt: true, Blank: true},
+			Param{Key: "destPath", Type: ParamString, Default: "/var/www/app/config.json", Pattern: patAbsPath, MaxLen: 151, FromPrompt: true, Blank: true},
 			Param{Key: "owner", Type: ParamString, Default: "www-data", Pattern: patUnixUser, MaxLen: 32},
 			Param{Key: "mode", Type: ParamString, Default: "0644", Pattern: `^[0-7]{3,4}$`, MaxLen: 4},
 		),
@@ -408,6 +466,32 @@ func Get(id string) (Node, bool) {
 	}
 	return Node{}, false
 }
+
+// AIDefaults is Defaults for a node a model placed: the same map, with every
+// Blank param emptied.
+func AIDefaults(id string) map[string]any {
+	n, ok := Get(id)
+	if !ok {
+		return nil
+	}
+	out := make(map[string]any, len(n.Params))
+	for _, p := range n.Params {
+		out[p.Key] = p.AIDefault()
+	}
+	return out
+}
+
+// AIDefault is the value this param holds on an AI-placed node when the model
+// sets nothing the validator keeps.
+func (p Param) AIDefault() any {
+	if p.Blank {
+		return ""
+	}
+	return p.Default
+}
+
+// Offered reports whether the schema lets a model send this param at all.
+func (p Param) Offered() bool { return p.AISettable || p.FromPrompt }
 
 // AIGeneratable returns the nodes a model may place, in catalog order.
 func AIGeneratable() []Node {

@@ -123,9 +123,33 @@ via `go run .`, export the four variables in your shell instead, since only
 ## AI Mode (Prompt to Canvas)
 
 Optional and off by default. A "Generate with AI" button in the workspace turns a
-plain-language description into a proposed set of nodes. The model can only pick
-from a fixed catalog, the server validates everything it returns, and nothing
-reaches the canvas until you review the proposal and click "Add to canvas".
+plain-language description into a proposed pipeline: an AWS Target, the
+infrastructure, and the steps that configure it and deploy to it. The model can
+only pick from a fixed catalog, the server validates everything it returns, and
+nothing reaches the canvas until you review the proposal and click "Add to canvas".
+
+What a generated pipeline may contain:
+
+| Setting | Who decides it |
+| :--- | :--- |
+| AWS Target | The server adds it. The model can only suggest an environment and a region from fixed lists. If the canvas already has an AWS Target, it is reused unchanged |
+| Environment | LocalStack unless your description clearly asks for live or real AWS **and** the model agrees. "A web server on AWS" stays in the sandbox |
+| Repository URL, branch, paths, start command, app port | Used only when your description contains that exact text. Otherwise the field keeps its default, or stays blank where there is no safe default |
+| Shell command text | Never filled in, even if you typed it. You enter it on the node |
+| Credentials, SSH keys, passwords, AMI IDs | Never set by AI mode |
+
+**Deploy checks.** Deploy is refused, in the browser and by the API, while a
+required field is blank: a Git Clone repository URL, a Run Command command, a Copy
+File source or destination, or a Deploy Node App with no Git Clone connected
+before it. A live AWS Target also needs a credential, and each live server needs a
+real AMI ID. These checks apply to hand-built canvases too. Plan and destroy are
+not blocked. The rules live in `apps/api/readiness` and
+`apps/web/app/lib/readiness.ts`; both are tested against
+`apps/api/readiness/testdata/cases.json`, so change the rules and the cases together.
+
+"Copy .env File" and "Copy File" read their source file from the machine running
+the playbook. The hosted runner has no way to receive that file, so those steps
+work only in an exported bundle. The review panel says so.
 
 **Try it with no key and no network** using the built-in mock provider. It is a
 keyword matcher, not a model, but the endpoint, validator and review panel behave
@@ -153,11 +177,18 @@ refusal card can be seen: a poem, joke or general question is "outside what I ca
 build", a Kubernetes, Lambda, GCP or Azure request alone is "not available yet",
 an attempt to override its instructions is "I can't do that", and anything else
 without a recognisable word is "tell me a little more". Otherwise it always proposes a VPC, subnet, security group, server and
-"Update Packages", then adds Node.js (prompt mentions node, javascript or
-express) or nginx (anything else), an RDS database (postgres, database or sql),
-and an S3 bucket (bucket, s3, storage or upload). A prompt that mentions
+"Update Packages", then adds one of: Node.js, Git Clone and Deploy Node App (the
+prompt has an `https://` URL or the word deploy, clone, repository or repo), just
+Node.js (node, javascript or express), or nginx (anything else). It also adds Run
+Command ("run the command"), an RDS database (postgres, database or sql), and an
+S3 bucket (bucket, s3, storage or upload). It picks up a region written as its
+code (such as `ap-south-1`) and a number after "port". A prompt that mentions
 kubernetes, k8s, lambda, gcp or azure also returns a "not included" note, which
 is how to see that panel.
+
+To see the whole pipeline and the deploy check, try: "A pipeline that sets up a
+server, installs Node.js and deploys my app on port 8080 in the ap-south-1
+region". No repository is given, so Git Clone is marked "Needs input".
 
 What to check by hand:
 
@@ -169,8 +200,10 @@ What to check by hand:
   stay unique.
 - While it generates, the Whiparc mark animates; Cancel (or closing the panel)
   stops the request and keeps your text.
-- "Add to canvas" selects the first new node, so its settings open in the
-  inspector.
+- "Add to canvas" selects the first new node that still needs a value (or else
+  the first new node), so its settings open in the inspector.
+- The review says where the pipeline deploys and lists what you must fill in.
+  Pressing Deploy before then lists the missing fields in the console.
 - A declined request shows a card with the reason, not an error.
 
 If you run the API in Docker, rebuild it after changing any Go code in AI mode:

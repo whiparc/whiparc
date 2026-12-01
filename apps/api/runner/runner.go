@@ -129,15 +129,51 @@ func isSandbox(canvasJSON string) bool {
 	return !hasCloudTarget
 }
 
+var awsRegionShape = regexp.MustCompile(`^[a-z]{2}(-[a-z]+)+-[0-9]$`)
+
+// targetAWSRegion is the region the generated AWS provider uses: the first AWS
+// Target's, or us-east-1. A value that is not shaped like a region falls back
+// too, since it goes into a request header below.
+func targetAWSRegion(canvasJSON string) string {
+	var canvas struct {
+		Nodes []struct {
+			ID   string                 `json:"id"`
+			Data map[string]interface{} `json:"data"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal([]byte(canvasJSON), &canvas); err == nil {
+		for _, node := range canvas.Nodes {
+			if !strings.HasPrefix(node.ID, "aws_target") {
+				continue
+			}
+			if region, _ := node.Data["region"].(string); awsRegionShape.MatchString(region) {
+				return region
+			}
+			break
+		}
+	}
+	return "us-east-1"
+}
+
+// registerAMIArgs builds the curl call that registers the sandbox image. AMIs
+// belong to a region, and LocalStack takes the region from the credential scope
+// of the Authorization header; without one it registers in us-east-1, where a
+// provider set to another region cannot find it. LocalStack does not check the
+// signature.
+func registerAMIArgs(localstackHost, region string) []string {
+	return []string{
+		"-s", "-X", "POST", fmt.Sprintf("http://%s:4566/", localstackHost),
+		"-H", "Content-Type: application/x-www-form-urlencoded",
+		"-H", fmt.Sprintf("Authorization: AWS4-HMAC-SHA256 Credential=test/20260101/%s/ec2/aws4_request, SignedHeaders=host, Signature=0", region),
+		"-d", "Action=RegisterImage&Name=whiparc-ami&RootDeviceName=%2Fdev%2Fsda1&Version=2016-11-15",
+	}
+}
+
 // registerLocalStackAMI registers a dummy AMI in LocalStack and returns the assigned AMI ID.
 // LocalStack 3.x does not pre-seed any AMIs, so Terraform fails with "couldn't find resource"
 // unless we register one before running terraform apply.
-func registerLocalStackAMI(localstackHost string) (string, error) {
-	endpoint := fmt.Sprintf("http://%s:4566/", localstackHost)
-	body := "Action=RegisterImage&Name=whiparc-ami&RootDeviceName=%2Fdev%2Fsda1&Version=2016-11-15"
-	cmd := exec.Command("curl", "-s", "-X", "POST", endpoint,
-		"-H", "Content-Type: application/x-www-form-urlencoded",
-		"-d", body)
+func registerLocalStackAMI(localstackHost, region string) (string, error) {
+	cmd := exec.Command("curl", registerAMIArgs(localstackHost, region)...)
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("curl failed: %w", err)
@@ -752,7 +788,7 @@ ansible_python_interpreter=/usr/bin/python3`, "__COLON__", ":")
 				_ = spawnCommand("curl", []string{"-X", "PUT", fmt.Sprintf("http://%s:4566/whiparc-state-bucket", localstackHost)}, runDir, nil, redactor, logChan)
 
 				emit("[RUNNER] Pre-registering dummy AMI in LocalStack...")
-				if amiID, err := registerLocalStackAMI(localstackHost); err != nil {
+				if amiID, err := registerLocalStackAMI(localstackHost, targetAWSRegion(canvasJSON)); err != nil {
 					emit(fmt.Sprintf("[RUNNER] Warning: AMI pre-registration failed: %v", err))
 				} else {
 					emit(fmt.Sprintf("[RUNNER] Registered LocalStack AMI: %s — patching main.tf", amiID))

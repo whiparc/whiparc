@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"api/importer"
+	"api/readiness"
 	"api/runner"
 	"api/vault"
 
@@ -777,6 +778,14 @@ func handleDeploy(w http.ResponseWriter, r *http.Request) {
 				})
 			}
 		}
+	}
+
+	// A blank required field does not reliably fail a run (a blank command
+	// compiles to an echo, a failed clone is ignored), so it is refused here
+	// rather than reported as a success. Deploy only: destroy must always work.
+	if issues := readiness.Check(canvasStr); len(issues) > 0 {
+		http.Error(w, readiness.Message(issues), http.StatusBadRequest)
+		return
 	}
 
 	// Resolve credentials/env before committing to a run: a live cloud deploy

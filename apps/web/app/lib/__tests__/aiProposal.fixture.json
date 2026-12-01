@@ -1,76 +1,32 @@
 {
-  "edges": [
-    {
-      "id": "e_aws_vpc_1_aws_subnet_1",
-      "source": "aws_vpc_1",
-      "target": "aws_subnet_1",
-      "markerEnd": {
-        "type": "arrow"
-      }
-    },
-    {
-      "id": "e_aws_vpc_1_aws_security_group_1",
-      "source": "aws_vpc_1",
-      "target": "aws_security_group_1",
-      "markerEnd": {
-        "type": "arrow"
-      }
-    },
-    {
-      "id": "e_aws_subnet_1_aws_instance.web_server_1",
-      "source": "aws_subnet_1",
-      "target": "aws_instance.web_server_1",
-      "markerEnd": {
-        "type": "arrow"
-      }
-    },
-    {
-      "id": "e_aws_security_group_1_aws_instance.web_server_1",
-      "source": "aws_security_group_1",
-      "target": "aws_instance.web_server_1",
-      "markerEnd": {
-        "type": "arrow"
-      }
-    },
-    {
-      "id": "e_aws_instance.web_server_1_update-packages_1",
-      "source": "aws_instance.web_server_1",
-      "target": "update-packages_1",
-      "markerEnd": {
-        "type": "arrow"
-      }
-    },
-    {
-      "id": "e_update-packages_1_nodejs_1",
-      "source": "update-packages_1",
-      "target": "nodejs_1",
-      "markerEnd": {
-        "type": "arrow"
-      }
-    },
-    {
-      "id": "e_aws_subnet_1_aws_db_instance_1",
-      "source": "aws_subnet_1",
-      "target": "aws_db_instance_1",
-      "markerEnd": {
-        "type": "arrow"
-      }
-    },
-    {
-      "id": "e_aws_security_group_1_aws_db_instance_1",
-      "source": "aws_security_group_1",
-      "target": "aws_db_instance_1",
-      "markerEnd": {
-        "type": "arrow"
-      }
-    }
-  ],
   "nodes": [
+    {
+      "id": "aws_target_1",
+      "type": "customNode",
+      "position": {
+        "x": 100,
+        "y": 50
+      },
+      "data": {
+        "label": "AWS Target",
+        "tech": "Target",
+        "icon": "lucide:cloud",
+        "categoryLabel": "Cloud Target",
+        "description": "Chooses where this pipeline deploys: the LocalStack sandbox or live AWS.",
+        "status": "Validated",
+        "statusText": "AI generated",
+        "isCustom": false,
+        "rawCode": "",
+        "codeType": "",
+        "environment": "localstack",
+        "region": "us-east-1"
+      }
+    },
     {
       "id": "aws_vpc_1",
       "type": "customNode",
       "position": {
-        "x": 100,
+        "x": 380,
         "y": 50
       },
       "data": {
@@ -95,7 +51,7 @@
       "id": "aws_subnet_1",
       "type": "customNode",
       "position": {
-        "x": 380,
+        "x": 660,
         "y": 50
       },
       "data": {
@@ -122,7 +78,7 @@
       "id": "aws_security_group_1",
       "type": "customNode",
       "position": {
-        "x": 660,
+        "x": 940,
         "y": 50
       },
       "data": {
@@ -151,7 +107,7 @@
       "id": "aws_instance.web_server_1",
       "type": "customNode",
       "position": {
-        "x": 940,
+        "x": 1220,
         "y": 50
       },
       "data": {
@@ -227,7 +183,7 @@
       "id": "aws_db_instance_1",
       "type": "customNode",
       "position": {
-        "x": 1220,
+        "x": 1500,
         "y": 50
       },
       "data": {
@@ -244,12 +200,12 @@
           "dbSubnetGroupName": "",
           "engineVersion": "14.1",
           "instanceClass": "db.t3.micro",
-          "password": "SuperSecurePassword123!",
-          "username": "dbadmin",
-          "vpcSecurityGroupIds": "",
           "multiAz": false,
+          "password": "SuperSecurePassword123!",
           "publiclyAccessible": false,
-          "storageEncrypted": true
+          "storageEncrypted": true,
+          "username": "dbadmin",
+          "vpcSecurityGroupIds": ""
         },
         "isCustom": false,
         "rawCode": "",
@@ -260,7 +216,7 @@
       "id": "aws_s3_bucket_1",
       "type": "customNode",
       "position": {
-        "x": 1500,
+        "x": 1780,
         "y": 50
       },
       "data": {
@@ -272,15 +228,97 @@
         "status": "Validated",
         "statusText": "AI generated",
         "parameters": {
-          "bucketName": "app-uploads",
-          "forceDestroy": true,
-          "versioningEnabled": true,
           "blockPublicAccess": true,
-          "encryptionEnabled": true
+          "bucketName": "app-uploads",
+          "encryptionEnabled": true,
+          "forceDestroy": true,
+          "versioningEnabled": true
         },
         "isCustom": false,
         "rawCode": "",
         "codeType": ""
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_aws_target_1_aws_vpc_1",
+      "source": "aws_target_1",
+      "target": "aws_vpc_1",
+      "markerEnd": {
+        "type": "arrow"
+      }
+    },
+    {
+      "id": "e_aws_target_1_aws_s3_bucket_1",
+      "source": "aws_target_1",
+      "target": "aws_s3_bucket_1",
+      "markerEnd": {
+        "type": "arrow"
+      }
+    },
+    {
+      "id": "e_aws_vpc_1_aws_subnet_1",
+      "source": "aws_vpc_1",
+      "target": "aws_subnet_1",
+      "markerEnd": {
+        "type": "arrow"
+      }
+    },
+    {
+      "id": "e_aws_vpc_1_aws_security_group_1",
+      "source": "aws_vpc_1",
+      "target": "aws_security_group_1",
+      "markerEnd": {
+        "type": "arrow"
+      }
+    },
+    {
+      "id": "e_aws_subnet_1_aws_instance.web_server_1",
+      "source": "aws_subnet_1",
+      "target": "aws_instance.web_server_1",
+      "markerEnd": {
+        "type": "arrow"
+      }
+    },
+    {
+      "id": "e_aws_security_group_1_aws_instance.web_server_1",
+      "source": "aws_security_group_1",
+      "target": "aws_instance.web_server_1",
+      "markerEnd": {
+        "type": "arrow"
+      }
+    },
+    {
+      "id": "e_aws_instance.web_server_1_update-packages_1",
+      "source": "aws_instance.web_server_1",
+      "target": "update-packages_1",
+      "markerEnd": {
+        "type": "arrow"
+      }
+    },
+    {
+      "id": "e_update-packages_1_nodejs_1",
+      "source": "update-packages_1",
+      "target": "nodejs_1",
+      "markerEnd": {
+        "type": "arrow"
+      }
+    },
+    {
+      "id": "e_aws_subnet_1_aws_db_instance_1",
+      "source": "aws_subnet_1",
+      "target": "aws_db_instance_1",
+      "markerEnd": {
+        "type": "arrow"
+      }
+    },
+    {
+      "id": "e_aws_security_group_1_aws_db_instance_1",
+      "source": "aws_security_group_1",
+      "target": "aws_db_instance_1",
+      "markerEnd": {
+        "type": "arrow"
       }
     }
   ],

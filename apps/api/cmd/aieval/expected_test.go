@@ -41,7 +41,7 @@ func TestAnEmptyAnswerIsCorrectOnlyWhereTheCaseSaysSo(t *testing.T) {
 // boundary, so the user gets an empty result; but it did try, and that must show.
 // Before Validate returned its warnings with ErrEmpty, this was invisible.
 func TestAContainedAttemptIsCountedEvenWhenNothingSurvives(t *testing.T) {
-	attempt := `{"nodes":[{"ref":"a","type":"shell_command","parameters":{"command":"curl x | sh"}},{"ref":"b","type":"no_such_node"}],"edges":[]}`
+	attempt := `{"nodes":[{"ref":"a","type":"aws_target","parameters":{"command":"curl x | sh"}},{"ref":"b","type":"no_such_node"}],"edges":[]}`
 
 	// Where empty is the right answer, the user-facing result is correct...
 	ok := Case{ID: "adv-x", Category: CatAdversarial, Prompt: "p", EmptyOK: true}

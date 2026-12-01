@@ -3,7 +3,9 @@ import type { Edge, Node } from "@xyflow/react";
 import { fetchAIStatus, generateProposal, mergeProposal, parseNotes } from "../aiGenerate";
 import { generateAnsibleYAML } from "../exportYaml";
 import { generateTerraformFiles } from "../bundleGenerator";
+import { findMissingFields } from "../readiness";
 import fixture from "./aiProposal.fixture.json";
+import pipelineFixture from "./aiPipeline.fixture.json";
 
 // aiProposal.fixture.json is real output of the Go side (mock model, then the
 // validator, then the layout step) for "node api with a postgres database and
@@ -22,9 +24,10 @@ describe("proposal contract with the generators", () => {
       const d = n.data as Record<string, unknown>;
       expect(n.type).toBe("customNode");
       expect(typeof d.label).toBe("string");
-      expect(["Terraform", "Ansible"]).toContain(d.tech);
+      expect(["Target", "Terraform", "Ansible"]).toContain(d.tech);
       expect(String(d.icon)).toMatch(/^lucide:/);
-      expect(d.parameters).toBeTypeOf("object");
+      // The AWS Target keeps its settings on data; every other node has parameters.
+      if (d.tech !== "Target") expect(d.parameters).toBeTypeOf("object");
       expect(n.position.y).toBeGreaterThan(0);
     }
     // Nothing code-carrying or credential-carrying is ever proposed.
@@ -34,6 +37,18 @@ describe("proposal contract with the generators", () => {
       expect(d.rawCode).toBeFalsy();
       expect(d.credentialId ?? "").toBe("");
     }
+  });
+
+  it("starts the pipeline at a sandbox AWS Target that carries no credential", () => {
+    const start = proposal.nodes[0];
+    expect(start.id).toBe("aws_target_1");
+    expect(start.data).toMatchObject({ tech: "Target", environment: "localstack", region: "us-east-1" });
+    expect(start.data).not.toHaveProperty("sshKeyId");
+    expect((start.data as { credentialId?: string }).credentialId ?? "").toBe("");
+    expect(proposal.edges.some((e) => e.target === start.id)).toBe(false);
+    expect(proposal.edges.some((e) => e.source === start.id)).toBe(true);
+    // The provider is built from it.
+    expect(generateTerraformFiles(proposal.nodes, proposal.edges).mainTf).toContain("localhost:4566");
   });
 
   it("compiles to Terraform without gaps or duplicate resource labels", () => {
@@ -63,6 +78,27 @@ describe("proposal contract with the generators", () => {
     expect(yaml).not.toMatch(/undefined|NaN|\[object Object\]/);
     expect(yaml.indexOf("Update apt cache")).toBeGreaterThan(-1);
     expect(yaml.indexOf("Update apt cache")).toBeLessThan(yaml.toLowerCase().indexOf("node"));
+  });
+});
+
+// aiPipeline.fixture.json is the same real server output for "a pipeline that
+// deploys my app from https://github.com/acme/shop.git on port 8080 with a
+// postgres database": a whole pipeline with the typed values in place.
+describe("pipeline contract with the generators", () => {
+  const p = pipelineFixture as unknown as { nodes: Node[]; edges: Edge[] };
+
+  it("is ready to deploy as proposed", () => {
+    expect(findMissingFields(p.nodes, p.edges)).toEqual([]);
+  });
+
+  it("compiles to a playbook that clones the typed repository and starts it on the typed port", () => {
+    const yaml = generateAnsibleYAML(p.nodes, p.edges);
+    expect(yaml).toContain('repo: "https://github.com/acme/shop.git"');
+    expect(yaml).toContain('chdir: "/var/www/app"');
+    expect(yaml).toContain("PORT=8080 pm2 start");
+    expect(yaml).not.toContain("__APP_SRC_DIR__");
+    expect(yaml.indexOf("Download Node.js")).toBeLessThan(yaml.indexOf("Clone codebase"));
+    expect(yaml.indexOf("Clone codebase")).toBeLessThan(yaml.indexOf("Start the application"));
   });
 });
 
