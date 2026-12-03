@@ -83,7 +83,6 @@ services:
       - SANDBOX_AGENT_BETA=true
       - GATEWAY_URL=http://agent-gateway:9090
       - GATEWAY_RUNNER_SECRET=${GATEWAY_RUNNER_SECRET:-hosted-dev-secret}
-      - WHIPARC_GATEWAY_SECRET=${GATEWAY_RUNNER_SECRET:-hosted-dev-secret}
       - DB_DRIVER=postgres
       # ${DATABASE_URL:-...} rather than a plain env_file passthrough: a
       # DATABASE_URL set in .env (e.g. a real scratch Supabase project) wins;
@@ -93,7 +92,8 @@ services:
     volumes:
       # Still needed with Postgres as the DB — apps/api/runner/runner.go
       # writes each deploy's live Terraform/Ansible workspace under
-      # /app/data/workspace/current regardless of DB backend. No longer
+      # /app/data/workspace/projects/<id>, which holds each project's local
+      # Terraform state, regardless of DB backend. No longer
       # holds a SQLite file in this stack, hence the rename from the old
       # hosted-api-db-data.
       - hosted-api-workspace:/app/data

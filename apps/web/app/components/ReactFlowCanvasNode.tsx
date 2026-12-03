@@ -7,6 +7,7 @@ import useCanvasStore, { NodeExecutionStatus } from '../store/useCanvasStore';
 import BlueprintNodeCard, { type NodeTag } from './canvas/BlueprintNodeCard';
 import type { NodeTech } from '../lib/canvasDesign';
 import { summarizeNode } from '../lib/nodeSummary';
+import { missingMessageFor } from '../lib/readiness';
 
 interface ReactFlowCanvasNodeProps {
   id: string;
@@ -69,7 +70,12 @@ function ExecutionStatusBar({ status, isDestroy }: { status: NodeExecutionStatus
   );
 }
 
-function statusTag(data: ReactFlowCanvasNodeProps['data']): NodeTag | undefined {
+function statusTag(data: ReactFlowCanvasNodeProps['data'], needs: string): NodeTag | undefined {
+  // A missing field blocks the deploy, so it replaces the validation badge.
+  // Someone else editing the node still takes priority.
+  if (needs && data.status !== 'Editing') {
+    return { text: 'Needs input', color: 'var(--amber)', title: needs };
+  }
   switch (data.status) {
     case 'Validated':
       return { text: data.statusText || data.status, color: 'var(--success, #10B981)' };
@@ -92,6 +98,7 @@ export default function ReactFlowCanvasNode({ id, data }: ReactFlowCanvasNodePro
   const isExecuting = useCanvasStore((state) => state.isExecuting);
   const execStatus = useCanvasStore((state) => state.executionStatuses[id] ?? 'idle');
   const pipelineAction = useCanvasStore((state) => state.pipelineAction);
+  const needs = useCanvasStore((state) => missingMessageFor(id, state.nodes, state.edges));
   const isReadOnly = isExecuting || saveStatus === 'readonly';
 
   const incomingEdges = React.useMemo(() => edges.filter((e) => e.target === id), [edges, id]);
@@ -120,10 +127,10 @@ export default function ReactFlowCanvasNode({ id, data }: ReactFlowCanvasNodePro
         label={data.label}
         categoryLabel={data.categoryLabel}
         description={data.description}
-        summary={data.isCustom ? undefined : summarizeNode(id, data.parameters)}
+        summary={data.isCustom ? undefined : summarizeNode(id, data.parameters, data)}
         isActive={isActive}
         isCustom={data.isCustom}
-        tag={statusTag(data)}
+        tag={statusTag(data, needs)}
         footer={<ExecutionStatusBar status={execStatus} isDestroy={pipelineAction === 'destroy'} />}
       >
         {/* Handles sit on the frame's left/right border, centered vertically;

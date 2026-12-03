@@ -56,6 +56,27 @@ describe("summarizeNode", () => {
     expect(summarizeNode("aws_vpc_1", "not an object")).toBe("");
   });
 
+  it("summarizes the AWS Target from its data, shouting when it is live", () => {
+    expect(summarizeNode("aws_target_1", undefined, { environment: "localstack", region: "ap-south-1" })).toBe("LocalStack sandbox · ap-south-1");
+    expect(summarizeNode("aws_target_1", undefined, { environment: "aws", region: "eu-west-1" })).toBe("LIVE AWS · eu-west-1");
+    // An untouched hand-placed target saves neither field.
+    expect(summarizeNode("aws_target_4821", {}, {})).toBe("LocalStack sandbox · us-east-1");
+    expect(summarizeNode("aws_target_1", undefined)).toBe("");
+    // The credential and the SSH key are never shown.
+    expect(summarizeNode("aws_target_1", {}, { credentialId: "cred_secret", sshKeyId: "key_secret" })).not.toContain("secret");
+  });
+
+  it("summarizes the deploy steps without anything that can carry a secret", () => {
+    expect(summarizeNode("git_clone_1", { repoUrl: "https://github.com/acme/shop.git", branch: "release" })).toBe("github.com/acme/shop · release");
+    expect(summarizeNode("git_clone_1", { repoUrl: "", branch: "main" })).toBe("");
+    for (const repoUrl of ["https://user:ghp_token@github.com/acme/shop.git", "https://github.com/a/b?token=abc", "https://github.com/a/b#abc"]) {
+      expect(summarizeNode("git_clone_1", { repoUrl, branch: "main" })).toBe("");
+    }
+    expect(summarizeNode("deploy-node-app_1", { appPort: "8080", startCommand: "DB_PASSWORD=hunter2 npm start" })).toBe("port 8080");
+    expect(summarizeNode("file_copy_1", { srcPath: ".env", destPath: "/srv/.env" })).toBe("/srv/.env");
+    expect(summarizeNode("shell_command_1", { command: "export TOKEN=hunter2" })).toBe("");
+  });
+
   it("keeps a long value bounded", () => {
     const line = summarizeNode("apt_install_1", { packages: "x".repeat(500) });
     expect(line.length).toBeLessThanOrEqual(80);
@@ -63,10 +84,10 @@ describe("summarizeNode", () => {
   });
 
   it("gives every node in a real AI proposal that has settings a non-empty line", () => {
-    const nodes = (fixture as { nodes: Array<{ id: string; data: { parameters: unknown } }> }).nodes;
-    const withLine = nodes.filter((n) => summarizeNode(n.id, n.data.parameters) !== "");
+    const nodes = (fixture as unknown as { nodes: Array<{ id: string; data: { parameters?: unknown } }> }).nodes;
+    const withLine = nodes.filter((n) => summarizeNode(n.id, n.data.parameters, n.data) !== "");
     // update-packages, nginx and nodejs carry only host details; everything else shows something.
     expect(withLine.length).toBeGreaterThanOrEqual(nodes.length - 3);
-    for (const n of withLine) expect(summarizeNode(n.id, n.data.parameters)).not.toMatch(/undefined|NaN|\[object/);
+    for (const n of withLine) expect(summarizeNode(n.id, n.data.parameters, n.data)).not.toMatch(/undefined|NaN|\[object/);
   });
 });

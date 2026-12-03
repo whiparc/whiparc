@@ -111,7 +111,7 @@ func TestGeminiSchemaKeepsEveryNodeTypeAndSettableParameter(t *testing.T) {
 		params, hasParams := variant["properties"].(map[string]any)["parameters"].(map[string]any)
 		settable := 0
 		for _, p := range n.Params {
-			if p.AISettable {
+			if p.Offered() {
 				settable++
 			}
 		}
@@ -123,8 +123,8 @@ func TestGeminiSchemaKeepsEveryNodeTypeAndSettableParameter(t *testing.T) {
 		case settable > 0:
 			props := params["properties"].(map[string]any)
 			for _, p := range n.Params {
-				if _, ok := props[p.Key]; ok != p.AISettable {
-					t.Errorf("%s.%s: present=%v, AISettable=%v", n.ID, p.Key, ok, p.AISettable)
+				if _, ok := props[p.Key]; ok != p.Offered() {
+					t.Errorf("%s.%s: present=%v, offered=%v", n.ID, p.Key, ok, p.Offered())
 				}
 			}
 		}

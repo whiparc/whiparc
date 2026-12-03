@@ -15,10 +15,12 @@ import {
 import NotIncluded from './NotIncluded';
 import WhiparcThinking from './WhiparcThinking';
 import { summarizeNode } from '../lib/nodeSummary';
+import ProposalReadiness from './ProposalReadiness';
+import { findMissingFields } from '../lib/readiness';
 
 const EXAMPLES = [
   'A web server running nginx behind a firewall',
-  'A Node.js app server with a PostgreSQL database',
+  'A pipeline that sets up a server, installs Node.js and deploys my app on port 8080',
   'A static site host with an S3 bucket for uploads',
 ];
 
@@ -147,9 +149,13 @@ export default function AIGeneratePanel({ projectId, token, readOnly }: Props) {
     const merged = mergeProposal(nodes, edges, proposal);
     setNodes(merged.nodes);
     setEdges(merged.edges);
-    // Open the first new node in the inspector, so its settings are one look away.
-    const first = merged.nodes[nodes.length];
-    if (first) useCanvasStore.getState().setSelectedNodeId(first.id);
+    // Open a new node in the inspector, so its settings are one look away: the
+    // first one that still needs a value, or else the first one.
+    const added = merged.nodes.slice(nodes.length);
+    const addedIds = new Set(added.map((n) => n.id));
+    const needing = findMissingFields(merged.nodes, merged.edges).find((i) => addedIds.has(i.nodeId));
+    const open = needing?.nodeId ?? added[0]?.id;
+    if (open) useCanvasStore.getState().setSelectedNodeId(open);
     setPrompt('');
     setProposal(null);
     setPhase('closed');
@@ -288,7 +294,7 @@ export default function AIGeneratePanel({ projectId, token, readOnly }: Props) {
               </button>
             </div>
             <p style={{ ...mono, fontSize: 10, color: 'var(--ink3)', margin: 0 }}>
-              AI suggests a starting point from a fixed set of building blocks. You review it before anything is added, and credentials are never set by AI.
+              AI builds a pipeline from a fixed set of building blocks. Credentials are never set by AI, and a repository URL, path, port or start command is used only when you type it. You review it before anything is added.
             </p>
           </>
         )}
@@ -298,7 +304,7 @@ export default function AIGeneratePanel({ projectId, token, readOnly }: Props) {
             <ul data-testid="ai-nodes" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 220, overflowY: 'auto' }}>
               {proposal.nodes.map((n) => {
                 const d = n.data as { label?: string; tech?: string; icon?: string; parameters?: Record<string, unknown> };
-                const summary = summarizeNode(n.id, d.parameters);
+                const summary = summarizeNode(n.id, d.parameters, d);
                 return (
                   <li key={n.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
                     <Icon icon={d.icon || 'lucide:box'} width={14} style={{ flexShrink: 0 }} />
@@ -318,6 +324,7 @@ export default function AIGeneratePanel({ projectId, token, readOnly }: Props) {
             <span style={{ ...mono, fontSize: 10, color: 'var(--ink3)' }}>
               {proposal.nodes.length} nodes, {proposal.edges.length} connections. Every setting stays editable: select a node after adding it.
             </span>
+            <ProposalReadiness proposal={proposal} />
             {proposal.notes.length > 0 && <NotIncluded notes={proposal.notes} />}
             {proposal.warnings.length > 0 && (
               <div data-testid="ai-warnings" style={{ border: '1px solid var(--line)', padding: 8 }}>

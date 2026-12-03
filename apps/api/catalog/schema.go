@@ -24,6 +24,23 @@ func JSONSchema() map[string]any {
 				"maxItems": MaxNodes,
 				"items":    map[string]any{"oneOf": variants},
 			},
+			// Optional. Where the pipeline deploys. The server builds the AWS Target
+			// node from it; a model never writes that node, its credentials or its
+			// SSH key.
+			"target": map[string]any{
+				"type":                 "object",
+				"additionalProperties": false,
+				"properties": map[string]any{
+					"environment": map[string]any{
+						"type": "string", "enum": ModelEnvironments,
+						"description": "live_aws creates billed resources in a real account: use it only when the description clearly asks for a live or real AWS account. Everything here is built for AWS, so naming AWS or its services is not enough. Otherwise use localstack or leave it out.",
+					},
+					"region": map[string]any{
+						"type": "string", "enum": Regions,
+						"description": "Set only when the description names a region or a city that has one.",
+					},
+				},
+			},
 			// Optional. Only meaningful when no nodes are returned; the validator
 			// ignores it otherwise.
 			"decline": map[string]any{"type": "string", "enum": DeclineReasons},
@@ -56,9 +73,14 @@ func refSchema() map[string]any {
 func nodeSchema(n Node) map[string]any {
 	props := map[string]any{}
 	for _, p := range n.Params {
-		if p.AISettable {
-			props[p.Key] = paramSchema(p)
+		if !p.Offered() {
+			continue
 		}
+		s := paramSchema(p)
+		if p.FromPrompt {
+			s["description"] = "Copy this exactly as the description writes it. Leave it out if the description does not give it; never invent or rewrite it."
+		}
+		props[p.Key] = s
 	}
 	return map[string]any{
 		"type":                 "object",

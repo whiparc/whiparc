@@ -44,6 +44,14 @@ const (
 	WarnRenamed        = "renamed"
 	WarnDroppedEdge    = "dropped_edge"
 	WarnNoHost         = "no_host"
+	// WarnNotInPrompt: a value that must be typed by the user was not.
+	WarnNotInPrompt = "value_not_in_prompt"
+	// WarnTarget concerns the AWS Target the pipeline starts from.
+	WarnTarget = "target"
+	// WarnAdjusted: the server changed a value so the pipeline stays consistent.
+	WarnAdjusted = "adjusted"
+	// WarnClosedPort: the app's port is not open in the proposed firewall.
+	WarnClosedPort = "port_not_open"
 )
 
 type Warning struct {
@@ -65,6 +73,9 @@ type Result struct {
 	// catalog.DeclineReasons), or "". It is set only when no node survives
 	// validation; a result with nodes never carries one.
 	Decline string
+	// Target is the AWS Target the pipeline runs against. It is set whenever the
+	// result has nodes. Graph turns it into the pipeline's starting node.
+	Target *Target
 }
 
 // forbiddenFields are never accepted on a node, whatever their value. They are
@@ -96,11 +107,22 @@ var patterns = func() map[string]*regexp.Regexp {
 // result from scratch out of allow-listed values, so nothing the model sent can
 // reach the output unless a catalog rule admitted it.
 //
+// Validate knows neither the user's description nor the canvas, so it keeps no
+// value that must be typed and never targets live AWS; ValidateIn does both.
+//
 // On any error the output is unusable and nothing from it may be used, with one
 // addition: for ErrEmpty the returned Result is non-nil, has no nodes, and carries
 // the warnings for whatever was dropped and the model's notes. For every other
 // error it is nil.
-func Validate(raw []byte) (*Result, error) { return ValidateWithUsed(raw, nil) }
+func Validate(raw []byte) (*Result, error) { return ValidateIn(raw, Request{}) }
+
+// Request is what the proposal was asked for and where it will go.
+type Request struct {
+	// Prompt is the user's description. It is the only source of FromPrompt
+	// values and the only evidence that live AWS was asked for.
+	Prompt string
+	Canvas CanvasInfo
+}
 
 // LabelKey identifies a resource label within its node type and parameter, the
 // scope in which Terraform requires uniqueness.
@@ -137,9 +159,9 @@ func UsedLabels(nodesJSON string) map[string]bool {
 	return used
 }
 
-// ValidateWithUsed is Validate for a proposal that will be added to a canvas
-// already holding the given resource labels (see UsedLabels).
-func ValidateWithUsed(raw []byte, used map[string]bool) (*Result, error) {
+// ValidateIn is Validate for a proposal made from a description, to be added to
+// a canvas (see ReadCanvas).
+func ValidateIn(raw []byte, req Request) (*Result, error) {
 	if len(raw) > maxRawBytes {
 		return nil, ErrTooLarge
 	}
@@ -152,6 +174,8 @@ func ValidateWithUsed(raw []byte, used map[string]bool) (*Result, error) {
 		Notes json.RawMessage `json:"notes"`
 		// Decline is read the same way, and used only if nothing is built.
 		Decline json.RawMessage `json:"decline"`
+		// Target is likewise optional and read loosely.
+		Target json.RawMessage `json:"target"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -165,7 +189,7 @@ func ValidateWithUsed(raw []byte, used map[string]bool) (*Result, error) {
 		return nil, ErrTooLarge
 	}
 
-	v := &validation{res: &Result{Warnings: []Warning{}, Notes: CleanNotes(top.Notes)}, byRef: map[string]*proposed{}, used: used}
+	v := &validation{res: &Result{Warnings: []Warning{}, Notes: CleanNotes(top.Notes)}, byRef: map[string]*proposed{}, prompt: req.Prompt, canvas: req.Canvas}
 	for _, rn := range top.Nodes {
 		v.node(rn)
 	}
@@ -178,11 +202,14 @@ func ValidateWithUsed(raw []byte, used map[string]bool) (*Result, error) {
 		v.res.Decline = cleanDecline(top.Decline)
 		return v.res, ErrEmpty
 	}
+	v.target(top.Target)
+	v.alignZones()
 	v.assignIDs()
 	for _, re := range top.Edges {
 		v.edge(re)
 	}
 	v.warnUnhosted()
+	v.warnClosedAppPort()
 	return v.res, nil
 }
 
@@ -192,13 +219,17 @@ type proposed struct {
 	params  map[string]any
 	dropped bool
 	id      string
+	// setByModel marks the params that hold a value the model supplied.
+	setByModel map[string]bool
 }
 
 type validation struct {
 	res   *Result
 	kept  []*proposed
 	byRef map[string]*proposed // every ref seen, including dropped nodes
-	used  map[string]bool      // labels already on the target canvas
+
+	prompt string     // the user's description
+	canvas CanvasInfo // the canvas the proposal will join
 
 	out     map[string][]string // adjacency of accepted edges, by server ID
 	in      map[string][]string
@@ -231,7 +262,7 @@ func (v *validation) node(rn json.RawMessage) {
 		v.warn(WarnBadNode, "", "a node without a valid ref was dropped")
 		return
 	}
-	p := &proposed{ref: ref}
+	p := &proposed{ref: ref, setByModel: map[string]bool{}}
 	if _, dup := v.byRef[ref]; dup {
 		v.warn(WarnDuplicateRef, ref, "node ref %s was used more than once; later entries were dropped", clip(ref))
 		return
@@ -260,7 +291,7 @@ func (v *validation) node(rn json.RawMessage) {
 		return
 	}
 	p.cat = cat
-	p.params = catalog.Defaults(cat.ID)
+	p.params = catalog.AIDefaults(cat.ID)
 
 	if raw, ok := obj["parameters"]; ok && string(bytes.TrimSpace(raw)) != "null" {
 		var in map[string]json.RawMessage
@@ -277,14 +308,21 @@ func (v *validation) node(rn json.RawMessage) {
 				switch {
 				case !ok:
 					v.warn(WarnUnknownParam, ref, "node %s: unknown parameter %s was ignored", clip(ref), clip(k))
-				case !def.AISettable:
+				case !def.Offered():
 					v.warn(WarnParamLocked, ref, "node %s: parameter %s is not settable by AI mode and was ignored", clip(ref), k)
+				case def.FromPrompt && string(bytes.TrimSpace(in[k])) == `""`:
+					// An empty string is how a model says it has no value to copy.
 				default:
 					val, err := coerce(def, in[k])
-					if err != nil {
-						v.warn(WarnInvalidParam, ref, "node %s: parameter %s %v; the default was used", clip(ref), k, err)
-					} else {
+					switch {
+					case err != nil:
+						v.warn(WarnInvalidParam, ref, "node %s: parameter %s %v; %s", clip(ref), k, err, fallbackText(def))
+					case def.FromPrompt && !v.typed(def, val):
+						// The rejected value is not repeated: it is the model's own.
+						v.warn(WarnNotInPrompt, ref, "node %s: %s is only used when your description gives it exactly; %s", clip(ref), k, fallbackText(def))
+					default:
 						p.params[k] = val
+						p.setByModel[k] = true
 					}
 				}
 			}
@@ -293,6 +331,21 @@ func (v *validation) node(rn json.RawMessage) {
 
 	p.dropped = false
 	v.kept = append(v.kept, p)
+}
+
+// typed reports whether a FromPrompt value may be kept: the user typed it, or it
+// is what the node would hold anyway.
+func (v *validation) typed(def catalog.Param, val any) bool {
+	s, ok := val.(string)
+	return ok && (val == def.AIDefault() || TypedInPrompt(v.prompt, s))
+}
+
+// fallbackText says what a node holds when a value is not kept.
+func fallbackText(def catalog.Param) string {
+	if def.Blank {
+		return "it was left blank for you to fill in"
+	}
+	return "the default was used"
 }
 
 // coerce checks one model-supplied value against its catalog definition and
@@ -394,7 +447,7 @@ func toInt(val any) (int, error) {
 // gives both subnets the default), so the later node is renamed, not dropped.
 func (v *validation) uniqueLabels() {
 	seen := map[string]bool{}
-	for k := range v.used {
+	for k := range v.canvas.UsedLabels {
 		seen[k] = true
 	}
 	var kept []*proposed
@@ -496,12 +549,7 @@ func (v *validation) edge(re json.RawMessage) {
 		v.edgeSet[s.id+"\x00"+t.id] = true
 		v.out[s.id] = append(v.out[s.id], t.id)
 		v.in[t.id] = append(v.in[t.id], s.id)
-		v.res.Edges = append(v.res.Edges, importer.CanvasEdge{
-			ID:        fmt.Sprintf("e_%s_%s", s.id, t.id),
-			Source:    s.id,
-			Target:    t.id,
-			MarkerEnd: map[string]interface{}{"type": "arrow"},
-		})
+		v.res.Edges = append(v.res.Edges, newEdge(s.id, t.id))
 	}
 }
 
@@ -523,6 +571,33 @@ func (v *validation) reaches(from, to string) bool {
 		}
 	}
 	return false
+}
+
+// warnClosedAppPort flags a deployed app that the proposed firewall would not
+// let anyone reach: the pipeline would run successfully and the app would not
+// answer. The firewall is not changed, because opening a port to the world is
+// the user's decision.
+func (v *validation) warnClosedAppPort() {
+	open := map[string]bool{}
+	firewalls := 0
+	for _, p := range v.kept {
+		if p.cat.ID == "aws_security_group" {
+			firewalls++
+			open[fmt.Sprint(p.params["httpPort"])] = true
+			open[fmt.Sprint(p.params["httpsPort"])] = true
+		}
+	}
+	if firewalls == 0 {
+		return
+	}
+	for _, p := range v.kept {
+		if p.cat.ID != "deploy-node-app" {
+			continue
+		}
+		if port := fmt.Sprint(p.params["appPort"]); !open[port] {
+			v.warn(WarnClosedPort, p.ref, "the app listens on port %s, which the proposed firewall does not open; if people should reach it directly, set the firewall's HTTP port to %s", port, port)
+		}
+	}
 }
 
 // warnUnhosted flags Ansible tasks with no provisioned host upstream. The

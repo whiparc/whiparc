@@ -34,6 +34,7 @@ import EmailVerificationBanner from '../components/EmailVerificationBanner';
 import { generateAnsibleYAML } from '../lib/exportYaml';
 import { useProjectEntitlements } from '../lib/usePlan';
 import { downloadZipBundle, downloadTerraformZip, generateBundleFiles, generateTerraformFiles } from '../lib/bundleGenerator';
+import { findMissingFields } from '../lib/readiness';
 import { DEFAULT_INSTANCE_PARAMS, DEFAULT_SG_PARAMS } from '../lib/terraformDefaults';
 import type { Project } from '../lib/types';
 import { spaceGroteskFont, barlowFont, jetBrainsMonoFont } from '../fonts';
@@ -793,17 +794,26 @@ const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
   // Node variable inputs for Ansible nodes
   const nodeLabel = selectedNode?.data?.label as string || '';
-  const portVal = (selectedNode?.data?.port as string) || '';
-  const dbUserVal = (selectedNode?.data?.dbUser as string) || '';
-  const dbPassVal = (selectedNode?.data?.dbPass as string) || '';
+  // These settings live on node.data for hand-placed nodes and in
+  // data.parameters for AI-placed and imported ones. The generators read data
+  // first, so the inspector shows the same value, and writes both.
+  const rawParams = selectedNode?.data?.parameters as Record<string, unknown> | undefined;
+  const ansibleSetting = (key: string) => String(selectedNode?.data?.[key] ?? rawParams?.[key] ?? '');
+  const setAnsibleSetting = (key: string, value: string) => {
+    if (!selectedNode || isReadOnly) return;
+    updateNodeData(selectedNode.id, { [key]: value, parameters: { ...rawParams, [key]: value } });
+  };
+  const portVal = ansibleSetting('port');
+  const dbUserVal = ansibleSetting('dbUser');
+  const dbPassVal = ansibleSetting('dbPass');
   const environmentVal = (selectedNode?.data?.environment as string) || 'localstack';
   const regionVal = (selectedNode?.data?.region as string) || 'us-east-1';
   const credentialIdVal = (selectedNode?.data?.credentialId as string) || '';
   const sshKeyIdVal = (selectedNode?.data?.sshKeyId as string) || '';
   const projectIDVal = (selectedNode?.data?.projectId as string) || '';
   const gcpZoneVal = (selectedNode?.data?.gcpZone as string) || 'us-central1-a';
-  const startCommandVal = (selectedNode?.data?.startCommand as string) || '';
-  const appPortVal = (selectedNode?.data?.appPort as string) || '';
+  const startCommandVal = ansibleSetting('startCommand');
+  const appPortVal = ansibleSetting('appPort');
 
   return (
     <aside
@@ -1604,7 +1614,7 @@ const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             <input
                               type="text"
                               value={portVal}
-                              onChange={(e) => updateNodeData(selectedNode.id, { port: e.target.value })}
+                              onChange={(e) => setAnsibleSetting('port', e.target.value)}
                               placeholder="e.g. 80 or {{ port }}"
                               className="flex-1 bg-muted border border-border rounded-lg px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all font-mono"
                             />
@@ -1612,7 +1622,7 @@ const InspectorPanel: React.FC<InspectorPanelProps> = ({
                               onClick={() => {
                                 const current = portVal || 'port_number';
                                 if (!current.startsWith('{{')) {
-                                  updateNodeData(selectedNode.id, { port: `{{ ${current} }}` });
+                                  setAnsibleSetting('port', `{{ ${current} }}`);
                                 }
                               }}
                               className="px-3 bg-muted border border-border rounded-lg text-muted-foreground hover:text-primary transition-all font-mono text-xs cursor-pointer flex items-center justify-center"
@@ -1632,7 +1642,7 @@ const InspectorPanel: React.FC<InspectorPanelProps> = ({
                               <input
                                 type="text"
                                 value={dbUserVal}
-                                onChange={(e) => updateNodeData(selectedNode.id, { dbUser: e.target.value })}
+                                onChange={(e) => setAnsibleSetting('dbUser', e.target.value)}
                                 placeholder="e.g. admin or {{ db_user }}"
                                 className="flex-1 bg-muted border border-border rounded-lg px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all font-mono"
                               />
@@ -1640,7 +1650,7 @@ const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 onClick={() => {
                                   const current = dbUserVal || 'db_user';
                                   if (!current.startsWith('{{')) {
-                                    updateNodeData(selectedNode.id, { dbUser: `{{ ${current} }}` });
+                                    setAnsibleSetting('dbUser', `{{ ${current} }}`);
                                   }
                                 }}
                                 className="px-3 bg-muted border border-border rounded-lg text-muted-foreground hover:text-primary transition-all font-mono text-xs cursor-pointer flex items-center justify-center"
@@ -1657,7 +1667,7 @@ const InspectorPanel: React.FC<InspectorPanelProps> = ({
                               <input
                                 type="text"
                                 value={dbPassVal}
-                                onChange={(e) => updateNodeData(selectedNode.id, { dbPass: e.target.value })}
+                                onChange={(e) => setAnsibleSetting('dbPass', e.target.value)}
                                 placeholder="e.g. password or {{ db_pass }}"
                                 className="flex-1 bg-muted border border-border rounded-lg px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all font-mono"
                               />
@@ -1665,7 +1675,7 @@ const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 onClick={() => {
                                   const current = dbPassVal || 'db_pass';
                                   if (!current.startsWith('{{')) {
-                                    updateNodeData(selectedNode.id, { dbPass: `{{ ${current} }}` });
+                                    setAnsibleSetting('dbPass', `{{ ${current} }}`);
                                   }
                                 }}
                                 className="px-3 bg-muted border border-border rounded-lg text-muted-foreground hover:text-primary transition-all font-mono text-xs cursor-pointer flex items-center justify-center"
@@ -1681,14 +1691,14 @@ const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       {nodeLabel.includes('Deploy Node App') && (
                         <div className="space-y-4">
                           <p className="text-[11px] text-muted-foreground">
-                            Requires a Code Repository node connected upstream — this task copies its cloned code onto the server, installs dependencies, and keeps it running with pm2.
+                            Connect a Git Clone node before this one. This task installs the cloned app’s dependencies on the server and keeps it running with pm2.
                           </p>
                           <div>
                             <label className="block text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">Start Command</label>
                             <input
                               type="text"
                               value={startCommandVal}
-                              onChange={(e) => updateNodeData(selectedNode.id, { startCommand: e.target.value })}
+                              onChange={(e) => setAnsibleSetting('startCommand', e.target.value)}
                               placeholder="npm start"
                               className="w-full bg-muted border border-border rounded-lg px-3 py-2 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all"
                             />
@@ -1698,7 +1708,7 @@ const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             <input
                               type="text"
                               value={appPortVal}
-                              onChange={(e) => updateNodeData(selectedNode.id, { appPort: e.target.value })}
+                              onChange={(e) => setAnsibleSetting('appPort', e.target.value)}
                               placeholder="3000"
                               className="w-full bg-muted border border-border rounded-lg px-3 py-2 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all"
                             />
@@ -3621,6 +3631,17 @@ function WorkspaceContent() {
       return;
     }
 
+    // A blank required field does not reliably fail a run, so it is asked for
+    // first. The server refuses the same canvas (apps/api/readiness).
+    const missing = findMissingFields(nodes, edges);
+    if (missing.length > 0) {
+      const lines = missing.map((m) => `- ${m.label}: ${m.message}`);
+      setLogs(['[CLIENT] This pipeline is not ready to deploy. Fill these in first:', ...lines, ''].join('\n'));
+      setIsTerminalOpen(true);
+      useCanvasStore.getState().setSelectedNodeId(missing[0].nodeId);
+      return;
+    }
+
     setDeployStatus("PENDING");
     setPlanStatus("IDLE");
     setLogs("[CLIENT] Compiling canvas files and preparing payload...\n");
@@ -3842,7 +3863,8 @@ function WorkspaceContent() {
       });
 
       if (!response.ok) {
-        throw new Error(`Failed to trigger destroy. HTTP status: ${response.status}`);
+        const detail = (await response.text().catch(() => '')).trim();
+        throw new Error(`Failed to trigger destroy. HTTP status: ${response.status}${detail ? ` - ${detail}` : ''}`);
       }
 
       const data = await response.json();

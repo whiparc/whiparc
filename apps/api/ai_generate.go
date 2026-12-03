@@ -18,7 +18,11 @@ import (
 	"api/importer"
 )
 
-// AI mode, Phase 1: prompt to canvas proposal.
+// AI mode: prompt to canvas proposal.
+//
+// A proposal is a whole pipeline: the validated nodes plus the AWS Target they
+// start from. Fields only the user may supply are left blank, and the deploy
+// endpoint refuses to run until they are filled in (package readiness).
 //
 // The endpoint is generate-only. It never writes to canvas_states: the
 // proposal is returned to the client, the user reviews it, and accepting it
@@ -210,7 +214,7 @@ func handleAIGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := aigen.ValidateWithUsed(raw, aigen.UsedLabels(existingNodes))
+	result, err := aigen.ValidateIn(raw, aigen.Request{Prompt: prompt, Canvas: aigen.ReadCanvas(existingNodes)})
 	if err != nil {
 		recordAIGeneration(user.ID, projectID, usage, aiOutcomeRejected)
 		log.Printf("[AI] output rejected project=%s user=%s: %v\n", projectID, user.ID, err)
@@ -237,8 +241,8 @@ func handleAIGenerate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	recordAIGeneration(user.ID, projectID, usage, aiOutcomeSuccess)
-	log.Printf("[AI] generated project=%s user=%s nodes=%d edges=%d warnings=%d tokens_in=%d tokens_out=%d\n",
-		projectID, user.ID, len(result.Nodes), len(result.Edges), len(result.Warnings), usage.InputTokens, usage.OutputTokens)
+	log.Printf("[AI] generated project=%s user=%s nodes=%d edges=%d warnings=%d tokens_in=%d tokens_out=%d target=%s\n",
+		projectID, user.ID, len(result.Nodes), len(result.Edges), len(result.Warnings), usage.InputTokens, usage.OutputTokens, result.Target.Environment)
 	writeJSONStatus(w, http.StatusOK, aiGenerateResponse{Nodes: nodes, Edges: edges, Warnings: result.Warnings, Notes: result.Notes})
 }
 
@@ -248,7 +252,10 @@ func handleAIGenerate(w http.ResponseWriter, r *http.Request) {
 func placeProposal(existingNodes, existingEdges string, res *aigen.Result) (nodes, edges json.RawMessage, err error) {
 	existing := fmt.Sprintf(`{"nodes":%s,"edges":%s}`, orEmptyArray(existingNodes), orEmptyArray(existingEdges))
 
-	mergedNodes, mergedEdges, err := importer.ArrangeNodesAndMerge(existing, res.Nodes, res.Edges)
+	// The proposal is the whole pipeline: the validated nodes plus the AWS Target
+	// they start from.
+	proposedNodes, proposedEdges := res.Graph()
+	mergedNodes, mergedEdges, err := importer.ArrangeNodesAndMerge(existing, proposedNodes, proposedEdges)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -260,8 +267,8 @@ func placeProposal(existingNodes, existingEdges string, res *aigen.Result) (node
 		return nil, nil, err
 	}
 	// Imported entries are appended after the existing ones.
-	tailNodes := allNodes[len(allNodes)-len(res.Nodes):]
-	tailEdges := allEdges[len(allEdges)-len(res.Edges):]
+	tailNodes := allNodes[len(allNodes)-len(proposedNodes):]
+	tailEdges := allEdges[len(allEdges)-len(proposedEdges):]
 	if nodes, err = json.Marshal(tailNodes); err != nil {
 		return nil, nil, err
 	}

@@ -272,7 +272,7 @@ const SEARCH_CONTENT: Record<string, string> = {
   'config-file': 'config.json ~/.whiparc api_url token sandbox_agent_beta gateway_url USERPROFILE credentials plaintext',
   'config-set': 'whiparc config set api-url gateway-url sandbox-agent-beta true false default hosted localhost',
   'config-flags': 'global flags --api-url --token --no-color --version --help NO_COLOR',
-  'config-env': 'environment variables WHIPARC_INSTALL_DIR install.sh WHIPARC_AGENT_TOKEN WHIPARC_AGENT_PROJECT_ID WHIPARC_GATEWAY_SECRET internal',
+  'config-env': 'environment variables WHIPARC_INSTALL_DIR install.sh WHIPARC_AGENT_TOKEN WHIPARC_AGENT_PROJECT_ID WHIPARC_RUN_CREDENTIAL internal',
   ci: 'CI automation continuous integration pipeline script non-interactive token',
   'ci-token': 'whiparc --token JWT session token secret non-interactive login prompt CI',
   'ci-exit': 'exit code status failure error scripts $? errorlevel unsuccessful',
@@ -1302,7 +1302,7 @@ whiparc config set gateway-url https://gateway.<your-domain>`} />
                 <CodeBlock code="curl -fsSL <install.sh url> | WHIPARC_INSTALL_DIR=/opt/whiparc/bin sh" />
               </div>
               <p style={{ margin: '10px 0 0', ...bodyStyle }}>
-                <InlineCode>WHIPARC_AGENT_TOKEN</InlineCode>, <InlineCode>WHIPARC_AGENT_PROJECT_ID</InlineCode> and <InlineCode>WHIPARC_GATEWAY_SECRET</InlineCode> are set by the CLI itself when it launches the Sandbox Agent and its SSH proxy. You never need to set them by hand.
+                <InlineCode>WHIPARC_AGENT_TOKEN</InlineCode>, <InlineCode>WHIPARC_AGENT_PROJECT_ID</InlineCode> and <InlineCode>WHIPARC_RUN_CREDENTIAL</InlineCode> are set for you: the first two by the CLI when it launches the Sandbox Agent, the last by the Whiparc runner for each run that reaches your Sandbox Agent. You never need to set them by hand.
               </p>
             </section>
           )}

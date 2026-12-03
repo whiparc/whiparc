@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generateAnsibleYAML } from "../exportYaml";
-import { edge, installNginx, updatePackages } from "./fixtures";
+import { edge, installNginx, node, updatePackages } from "./fixtures";
 
 const NGINX_TASK = "- name: Install Nginx Web Server";
 const UPDATE_TASK = "- name: Update apt cache and upgrade packages (Debian)";
@@ -52,5 +52,78 @@ describe("generateAnsibleYAML", () => {
     ]);
     expect(yaml).toContain(UPDATE_TASK);
     expect(yaml).toContain(NGINX_TASK);
+  });
+});
+
+describe("Deploy Node App", () => {
+  const clone = (parameters: Record<string, unknown> = {}) =>
+    node("git_clone_1", { tech: "Ansible", label: "Git Clone", parameters: { repoUrl: "https://github.com/acme/shop.git", ...parameters } });
+  const deploy = (parameters: Record<string, unknown> = {}) =>
+    node("deploy-node-app_1", { tech: "Ansible", label: "Deploy Node App", parameters });
+  const CLONE_TASK = "- name: Clone codebase from git repository";
+  const START_TASK = "- name: Start the application with pm2";
+
+  // The runner only fills __APP_SRC_DIR__ from the older Code Repository node. A
+  // pipeline built with Git Clone used to copy an empty folder and skip every
+  // task, then report success.
+  it("deploys from the upstream clone's folder on the server", () => {
+    const yaml = generateAnsibleYAML(
+      [clone({ destPath: "/srv/shop" }), deploy({ startCommand: "npm run start:prod", appPort: "8080" })],
+      [edge("git_clone_1", "deploy-node-app_1")],
+    );
+    expect(yaml).not.toContain("__APP_SRC_DIR__");
+    expect(yaml).toContain('path: "/srv/shop/package.json"');
+    expect(yaml).toContain('chdir: "/srv/shop"');
+    expect(yaml).not.toContain("/home/ubuntu/app");
+    expect(yaml).toContain('PORT=8080 pm2 start "npm run start:prod" --name app');
+    expect(yaml.indexOf(CLONE_TASK)).toBeLessThan(yaml.indexOf(START_TASK));
+  });
+
+  it("fails the run when the clone left no application, and skips nothing silently", () => {
+    const yaml = generateAnsibleYAML([clone(), deploy()], [edge("git_clone_1", "deploy-node-app_1")]);
+    expect(yaml).toContain("ansible.builtin.fail:");
+    expect(yaml).toContain("when: not pkg_json.stat.exists");
+    expect(yaml).not.toContain("when: pkg_json.stat.exists");
+    expect(yaml).toContain('path: "/var/www/app/package.json"');
+  });
+
+  it("runs after the clone even when the canvas lists it first", () => {
+    const yaml = generateAnsibleYAML([deploy(), clone()], [edge("git_clone_1", "deploy-node-app_1")]);
+    expect(yaml.indexOf(CLONE_TASK)).toBeLessThan(yaml.indexOf(START_TASK));
+  });
+
+  it("is unchanged without an upstream clone", () => {
+    const yaml = generateAnsibleYAML([clone(), deploy()], []);
+    expect(yaml).toContain("src: __APP_SRC_DIR__/");
+    expect(yaml).toContain("chdir: /home/ubuntu/app");
+    expect(yaml).not.toContain("ansible.builtin.fail:");
+  });
+
+  it("keeps the older Code Repository behaviour when that node is present", () => {
+    const repository = node("code_repository_1", { tech: "Source", label: "Code Repository", repoUrl: "https://github.com/acme/old.git" });
+    const yaml = generateAnsibleYAML([repository, clone(), deploy()], [edge("git_clone_1", "deploy-node-app_1")]);
+    expect(yaml).toContain("src: __APP_SRC_DIR__/");
+  });
+});
+
+describe("Run Command", () => {
+  const cmdLine = (command: string) =>
+    generateAnsibleYAML([node("shell_command_1", { tech: "Ansible", label: "Run Command", parameters: { command } })], [])
+      .split("\n")
+      .find((l) => l.trim().startsWith("cmd:"))!
+      .trim();
+
+  // The library default holds quotes; pasted unescaped it made the whole
+  // playbook unparseable.
+  it("keeps a command with quotes and backslashes a single YAML string", () => {
+    for (const command of ['echo "hello infrastructure"', "grep -E '\d+' file", 'printf "a\tb"']) {
+      const line = cmdLine(command);
+      expect(JSON.parse(line.slice("cmd: ".length))).toBe(command);
+    }
+  });
+
+  it("leaves a plain command exactly as before", () => {
+    expect(cmdLine("npm run migrate")).toBe('cmd: "npm run migrate"');
+    expect(cmdLine("echo {{ app_name }}")).toBe('cmd: "echo {{ app_name }}"');
   });
 });

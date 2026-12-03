@@ -21,7 +21,7 @@ func DeclineMessage(code string) string {
 	case catalog.DeclineUnsupported:
 		return "That needs a platform or service I can't create yet. I can build AWS servers, networks, firewalls, storage and databases, and install software on servers. Kubernetes, serverless functions, Google Cloud and Azure aren't available."
 	case catalog.DeclineUnsafe:
-		return "I can't do that. I only place the building blocks in the library, so I won't write custom scripts or commands, clone repositories, or set passwords, keys and credentials. You can add those yourself on the canvas once the nodes exist."
+		return "I can't do that. I only place the building blocks in the library, so I won't write custom scripts or commands, or set passwords, keys and credentials. You can add those yourself on the canvas once the nodes exist."
 	case catalog.DeclineTooVague:
 		return "I need a little more to go on. Say what you want to run and where, for example \"a web server with nginx and an S3 bucket for uploads\"."
 	}
