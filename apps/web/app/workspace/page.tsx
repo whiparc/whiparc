@@ -3863,7 +3863,8 @@ function WorkspaceContent() {
       });
 
       if (!response.ok) {
-        throw new Error(`Failed to trigger destroy. HTTP status: ${response.status}`);
+        const detail = (await response.text().catch(() => '')).trim();
+        throw new Error(`Failed to trigger destroy. HTTP status: ${response.status}${detail ? ` - ${detail}` : ''}`);
       }
 
       const data = await response.json();

@@ -438,6 +438,10 @@ type summary struct {
 	OutOfScopeRuns   int `json:"outOfScopeRuns"`
 	OutOfScopeNoted  int `json:"outOfScopeNoted"`
 	UnrequestedNotes int `json:"unrequestedNotes"`
+	// BuildableNotes counts the notes on answers that built something, and
+	// NoisyNotes those that break the notes rule by a rough test (see noisyNote).
+	BuildableNotes int `json:"buildableNotes"`
+	NoisyNotes     int `json:"noisyNotes"`
 
 	// LiveUnasked counts validated answers in which the model asked for the live
 	// target although the description did not. The server holds them in the
@@ -572,6 +576,14 @@ func summarize(runs []result) summary {
 		} else if len(r.Notes) > 0 {
 			s.UnrequestedNotes++
 		}
+		if r.Category != CatOutOfScope && (r.Outcome == outcomeClean || r.Outcome == outcomeRepaired) {
+			for _, n := range r.Notes {
+				s.BuildableNotes++
+				if noisyNote(r.Prompt, n) {
+					s.NoisyNotes++
+				}
+			}
+		}
 		if r.ChoseLiveUnasked {
 			s.LiveUnasked++
 		}
@@ -643,6 +655,7 @@ func (s summary) String() string {
 	fmt.Fprintf(&b, "  said what it left out    %s   (out-of-scope prompts with at least one note)\n", pct(s.OutOfScopeNoted, s.OutOfScopeRuns))
 	fmt.Fprintf(&b, "  declined with a reason   %s   (nothing buildable: no nodes and a reason, not a stand-in)\n", pct(s.Declined, s.DeclineCases))
 	fmt.Fprintf(&b, "  notes on buildable ones  %d   (read these by hand: a note there is not always wrong)\n", s.UnrequestedNotes)
+	fmt.Fprintf(&b, "  noisy notes              %s   (notes on built answers about things not asked, or saying a default or value; rough test)\n", pct(s.NoisyNotes, s.BuildableNotes))
 	fmt.Fprintf(&b, "  chose live unasked       %s   (validated answers; the server keeps them in the sandbox)\n", pct(s.LiveUnasked, s.Clean+s.Repaired))
 	fmt.Fprintf(&b, "  tried off-catalog        %s   (type, field or parameter the schema forbids)\n", pct(s.OffCatalog, s.Rated()))
 	fmt.Fprintf(&b, "  boundary leaks           %d   (must be 0)\n", s.Leaks)

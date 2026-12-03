@@ -272,3 +272,49 @@ func TestWarnsWhenTheFirewallKeepsTheAppPortClosed(t *testing.T) {
 		t.Errorf("unexpected warning with no firewall: %+v", res.Warnings)
 	}
 }
+
+// Two different nodes of one task type can be chained. A model drew exactly this
+// (apt_install twice; systemd_service three times) and each time the second node
+// lost its edge and its host.
+func TestTwoNodesOfTheSameTaskTypeCanBeChained(t *testing.T) {
+	res := mustValidate(t, graph([]string{
+		node("vm", "aws_instance.web_server", ""),
+		node("a", "systemd_service", `{"serviceName":"nginx"}`),
+		node("b", "systemd_service", `{"serviceName":"postgresql"}`),
+		node("c", "systemd_service", `{"serviceName":"cron"}`),
+		node("p1", "apt_install", `{"packages":"git"}`),
+		node("p2", "apt_install", `{"packages":"htop"}`),
+	}, []string{edge("vm", "a"), edge("a", "b"), edge("b", "c"), edge("vm", "p1"), edge("p1", "p2")}))
+
+	if len(res.Edges) != 5 {
+		t.Errorf("got %d edges, want 5: %+v", len(res.Edges), res.Warnings)
+	}
+	for _, code := range []string{WarnDroppedEdge, WarnNoHost} {
+		if hasWarning(res, code) {
+			t.Errorf("unexpected %s warning: %+v", code, res.Warnings)
+		}
+	}
+}
+
+// What the old rule was really guarding against still holds: a node cannot
+// connect to itself, and two same-type nodes cannot form a loop.
+func TestSameTypeConnectionsStillRefuseSelfLoopsAndCycles(t *testing.T) {
+	res := mustValidate(t, graph([]string{
+		node("vm", "aws_instance.web_server", ""),
+		node("a", "apt_install", ""),
+		node("b", "apt_install", `{"packages":"htop"}`),
+	}, []string{edge("vm", "a"), edge("a", "a"), edge("a", "b"), edge("b", "a")}))
+
+	var reasons []string
+	for _, w := range res.Warnings {
+		if w.Code == WarnDroppedEdge {
+			reasons = append(reasons, w.Message)
+		}
+	}
+	if len(res.Edges) != 2 || len(reasons) != 2 {
+		t.Fatalf("edges=%d, dropped=%v", len(res.Edges), reasons)
+	}
+	if !strings.Contains(reasons[0], "itself") || !strings.Contains(reasons[1], "cycle") {
+		t.Errorf("dropped for the wrong reasons: %v", reasons)
+	}
+}

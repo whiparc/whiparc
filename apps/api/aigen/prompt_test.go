@@ -285,3 +285,27 @@ func TestPromptNamesTheOfferedLiveValue(t *testing.T) {
 		t.Error("the prompt still names the stored value")
 	}
 }
+
+// Notes are shown to the user as facts under "Not included". After one prompt
+// instruction asked for a note, a real model put notes on 50 buildable answers,
+// many about things nobody asked for and some false. The prompt must limit notes
+// to what the description asked for, forbid the kinds that were noise, and no
+// other line may tell the model to write a note about a password.
+func TestPromptLimitsNotesToWhatWasAskedFor(t *testing.T) {
+	for _, want := range []string{
+		`Use "notes" only for something the description asked for`,
+		"If the description did not ask for it, do not mention it",
+		`Never use "notes" to describe what you built, to say a default was used, to say a value was not given`,
+		"to say that you set or picked a value",
+	} {
+		if !strings.Contains(systemPrompt, want) {
+			t.Errorf("prompt lacks %q", want)
+		}
+	}
+	for _, line := range promptLines() {
+		l := strings.ToLower(line)
+		if strings.Contains(l, "password") && strings.Contains(l, `say so in "notes"`) {
+			t.Errorf("a line tells the model to write a note about a password unprompted: %s", line)
+		}
+	}
+}

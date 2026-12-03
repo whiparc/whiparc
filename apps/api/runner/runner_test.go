@@ -226,7 +226,7 @@ func TestTargetAWSRegion(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}
-	args := strings.Join(registerAMIArgs("localhost", "ap-south-1"), " ")
+	args := strings.Join(registerAMIArgs("localhost", "ap-south-1", ""), " ")
 	if !strings.Contains(args, "Credential=test/20260101/ap-south-1/ec2/aws4_request") {
 		t.Errorf("the registration does not name the region: %s", args)
 	}

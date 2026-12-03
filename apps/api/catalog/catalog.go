@@ -440,11 +440,15 @@ func buildEdgeRules() map[string]map[string]bool {
 	}
 	add("aws_instance.web_server", ansible...)
 	add("aws_db_instance", "postgresql")
+	// Every task may precede every other, including another of its own type: a
+	// server often needs two package steps or two service steps in a row. This
+	// used to skip from == to, which stopped two different apt_install nodes
+	// being chained (a real model drew that in three evaluation runs, and the
+	// second node was left with no host). A node connecting to itself is rejected
+	// by the validator, which compares the nodes, not their types.
 	for _, from := range ansible {
 		for _, to := range ansible {
-			if from != to {
-				add(from, to)
-			}
+			add(from, to)
 		}
 	}
 	return rules

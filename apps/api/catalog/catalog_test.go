@@ -684,3 +684,32 @@ func TestSchemaDoesNotOfferTheStoredLiveValue(t *testing.T) {
 		t.Errorf("model environments = %v", ModelEnvironments)
 	}
 }
+
+// Every configuration task may precede every other, including a second one of its
+// own type. A real model chained two apt_install nodes and three systemd_service
+// nodes, and the old rule (which skipped from == to) dropped those edges and left
+// the later nodes with no host.
+func TestAnyTaskMayPrecedeAnyTaskIncludingItsOwnType(t *testing.T) {
+	var tasks []string
+	for _, n := range AIGeneratable() {
+		if n.Tech == TechAnsible {
+			tasks = append(tasks, n.ID)
+		}
+	}
+	if len(tasks) < 10 {
+		t.Fatalf("found only %d tasks", len(tasks))
+	}
+	for _, from := range tasks {
+		for _, to := range tasks {
+			if !AllowedEdge(from, to) {
+				t.Errorf("%s -> %s is not allowed", from, to)
+			}
+		}
+	}
+	// Infrastructure is not affected: a network does not chain to a network.
+	for _, id := range []string{"aws_vpc", "aws_subnet", "aws_security_group", "aws_s3_bucket", "aws_db_instance", "aws_instance.web_server"} {
+		if AllowedEdge(id, id) {
+			t.Errorf("%s -> %s must stay disallowed", id, id)
+		}
+	}
+}
