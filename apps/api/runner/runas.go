@@ -42,14 +42,16 @@ func configuredRunner() (*runnerIdentity, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s=%s: %w", runnerUserEnv, name, err)
 	}
-	uid, err := strconv.Atoi(account.Uid)
+	uidParsed, err := strconv.ParseUint(account.Uid, 10, 32)
 	if err != nil {
 		return nil, fmt.Errorf("%s=%s: unusable uid %q", runnerUserEnv, name, account.Uid)
 	}
-	gid, err := strconv.Atoi(account.Gid)
+	gidParsed, err := strconv.ParseUint(account.Gid, 10, 32)
 	if err != nil {
 		return nil, fmt.Errorf("%s=%s: unusable gid %q", runnerUserEnv, name, account.Gid)
 	}
+	uid := int(uidParsed)
+	gid := int(gidParsed)
 	if uid == 0 || gid == 0 {
 		return nil, fmt.Errorf("%s=%s: the runner account must not be root", runnerUserEnv, name)
 	}
