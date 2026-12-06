@@ -359,7 +359,32 @@ func wiredInOrder(chain []string, nodes []importer.CanvasNode, edges []importer.
 // names what blocks it as "type.field", sorted.
 func missingFields(nodes, edges string) []string {
 	var out []string
-	for _, i := range readiness.Check(`{"nodes":` + nodes + `,"edges":` + edges + `}`) {
+
+	var parsedNodes []importer.CanvasNode
+	if err := json.Unmarshal([]byte(nodes), &parsedNodes); err != nil {
+		sort.Strings(out)
+		return out
+	}
+
+	var parsedEdges []importer.CanvasEdge
+	if err := json.Unmarshal([]byte(edges), &parsedEdges); err != nil {
+		sort.Strings(out)
+		return out
+	}
+
+	payload, err := json.Marshal(struct {
+		Nodes []importer.CanvasNode `json:"nodes"`
+		Edges []importer.CanvasEdge `json:"edges"`
+	}{
+		Nodes: parsedNodes,
+		Edges: parsedEdges,
+	})
+	if err != nil {
+		sort.Strings(out)
+		return out
+	}
+
+	for _, i := range readiness.Check(string(payload)) {
 		typ := catalogType(i.NodeID)
 		if typ == "" {
 			typ = "aws_target"
