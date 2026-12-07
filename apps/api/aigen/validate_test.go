@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -419,8 +420,16 @@ func TestInjectionInEveryStringParameter(t *testing.T) {
 					}
 					assertInvariantsFor(t, res, prompt)
 					got := res.Nodes[0].Data.Parameters[p.Key]
-					if got != p.AIDefault() && matches(p, probe) == false {
-						t.Errorf("rejected probe %q left %#v, want default %#v", probe, got, p.AIDefault())
+					// A UniqueSuffix parameter falls back to its default plus a random
+					// suffix, which is still the default for this purpose.
+					def := p.AIDefault()
+					isDefault := got == def
+					if gs, ok := got.(string); ok && p.UniqueSuffix {
+						base, _ := def.(string)
+						isDefault = isDefault || (strings.HasPrefix(gs, base+"-") && matches(p, gs))
+					}
+					if !isDefault && matches(p, probe) == false {
+						t.Errorf("rejected probe %q left %#v, want default %#v", probe, got, def)
 					}
 					if s, _ := got.(string); strings.ContainsAny(s, "\"\\$\n\x00") {
 						t.Errorf("dangerous characters reached the output: %q", s)
@@ -774,5 +783,41 @@ func TestProposalNamesAreUniqueAgainstTheExistingCanvas(t *testing.T) {
 	res = mustValidate(t, raw)
 	if got := nodeByType(res, "aws_vpc")[0].Data.Parameters["vpcName"]; got != "app_vpc" {
 		t.Errorf("vpcName = %v without an existing canvas", got)
+	}
+}
+
+// Bucket names are global. A bucket left on its default name gets a random
+// suffix, so two projects that accept the default do not collide; a name the
+// model chose is kept as written.
+func TestBucketDefaultGetsAUniqueName(t *testing.T) {
+	res := mustValidate(t, graph([]string{
+		node("a", "aws_s3_bucket", ""),
+		node("b", "aws_s3_bucket", `{}`),
+		node("c", "aws_s3_bucket", `{"bucketName":"whiparc-user-bucket"}`),
+		node("d", "aws_s3_bucket", `{"bucketName":"team-uploads"}`),
+	}, nil))
+	if len(res.Nodes) != 4 {
+		t.Fatalf("want 4 nodes, got %d (%v)", len(res.Nodes), res.Warnings)
+	}
+	re := regexp.MustCompile(`^whiparc-user-bucket-[0-9a-f]{8}$`)
+	seen := map[string]bool{}
+	for _, n := range res.Nodes[:3] {
+		name, _ := n.Data.Parameters["bucketName"].(string)
+		if !re.MatchString(name) {
+			t.Errorf("default bucket kept a shared name: %q", name)
+		}
+		if seen[name] {
+			t.Errorf("two buckets share %q", name)
+		}
+		seen[name] = true
+		if n.Data.Label != name {
+			t.Errorf("label %q should follow the bucket name %q", n.Data.Label, name)
+		}
+	}
+	if got := res.Nodes[3].Data.Parameters["bucketName"]; got != "team-uploads" {
+		t.Errorf("a chosen name was changed to %v", got)
+	}
+	if hasWarning(res, WarnRenamed) {
+		t.Errorf("unique default names need no rename warning: %v", res.Warnings)
 	}
 }

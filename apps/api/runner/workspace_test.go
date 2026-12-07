@@ -701,3 +701,71 @@ func TestLocalStackAccountIsStablePerProject(t *testing.T) {
 		t.Errorf("live main.tf rewritten: %q", got)
 	}
 }
+
+// If init has already moved the state to another backend, putting the old
+// configuration back would leave it pointing at the wrong place.
+func TestConfigIsKeptWhenTheBackendChangedBeforeValidationFailed(t *testing.T) {
+	h := newIsolationHarness(t)
+	mustSucceed(t, isolationRun{project: "proj_a", canvas: sandboxTfCanvas, action: "deploy", files: tfFiles("# local\n")})
+	writeTestFile(t, filepath.Join(h.bin, "fail-validate"), "")
+	if res := execRun(isolationRun{project: "proj_a", canvas: sandboxTfCanvas, action: "deploy", files: tfFiles(managedBackendTf)}); res.status != "FAILED" {
+		t.Fatalf("status %q", res.status)
+	}
+	ws, err := newWorkspace("proj_a", targetSandbox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readIfPresent(filepath.Join(ws.terraformDir(), "main.tf")); !strings.Contains(got, `backend "s3"`) || ws.appliedState() != stateInS3 {
+		t.Errorf("applied = %q, main.tf = %q", ws.appliedState(), got)
+	}
+}
+
+// A deploy that fails before apply must leave the applied configuration in
+// place, so that destroy still works. The real-Terraform version of this test
+// needs Terraform installed; this one runs anywhere.
+func TestFailedInitOrValidateKeepsTheAppliedConfiguration(t *testing.T) {
+	for _, failing := range []string{"init", "validate"} {
+		t.Run(failing, func(t *testing.T) {
+			h := newIsolationHarness(t)
+			mustSucceed(t, isolationRun{project: "proj_a", canvas: liveTfCanvas, action: "deploy", files: tfFiles("# applied\n")})
+			writeTestFile(t, filepath.Join(h.bin, "fail-"+failing), "")
+
+			// The new configuration also adds a file the old one lacked.
+			res := execRun(isolationRun{project: "proj_a", canvas: liveTfCanvas, action: "deploy", files: []FileItem{
+				{Path: "terraform/main.tf", Content: "# new\n"}, {Path: "terraform/outputs.tf", Content: "# new outputs\n"},
+			}})
+			if res.status != "FAILED" {
+				t.Fatalf("status %q\n%s", res.status, res.logs)
+			}
+			tfDir := h.path("proj_a", "live", "terraform")
+			if got := readIfPresent(filepath.Join(tfDir, "main.tf")); got != "# applied\n" {
+				t.Errorf("main.tf = %q, want the applied configuration", got)
+			}
+			if fileExists(filepath.Join(tfDir, "outputs.tf")) {
+				t.Error("a file of the failed configuration was left behind")
+			}
+
+			if err := os.Remove(filepath.Join(h.bin, "fail-"+failing)); err != nil {
+				t.Fatal(err)
+			}
+			h.take()
+			mustSucceed(t, isolationRun{project: "proj_a", canvas: liveTfCanvas, action: "destroy"})
+			if got := findCall(t, h.take(), "terraform", "destroy").MainTf; got != "# applied\n" {
+				t.Errorf("destroy used %q", got)
+			}
+		})
+	}
+
+	// A project that never applied anything has nothing to destroy.
+	h := newIsolationHarness(t)
+	writeTestFile(t, filepath.Join(h.bin, "fail-validate"), "")
+	execRun(isolationRun{project: "proj_new", canvas: liveTfCanvas, action: "deploy", files: tfFiles("# never applied\n")})
+	if fileExists(filepath.Join(h.path("proj_new", "live", "terraform"), "main.tf")) {
+		t.Error("the configuration of a deploy that never applied was kept")
+	}
+	h.take()
+	res := mustSucceed(t, isolationRun{project: "proj_new", canvas: liveTfCanvas, action: "destroy"})
+	if !strings.Contains(res.logs, "Skip teardown") || len(h.take()) != 0 {
+		t.Errorf("destroy of a project that never applied:\n%s", res.logs)
+	}
+}

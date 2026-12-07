@@ -851,7 +851,25 @@ func RunPipeline(
 			}
 		}
 	}
+	// keepNewConfig is set once the new configuration is good enough to apply.
+	// A run that ends before that puts the previous files back, so a broken
+	// deploy cannot leave destroy without a usable configuration.
+	keepNewConfig := false
+	previousState := ws.appliedState()
 	if runTerraform {
+		previous, err := ws.readTerraformConfig("terraform")
+		if err != nil {
+			failSetup(err)
+			return
+		}
+		cleanups = append(cleanups, func() {
+			if keepNewConfig {
+				return
+			}
+			if err := ws.restoreTerraformConfig("terraform", previous); err != nil {
+				emit(fmt.Sprintf("[WARNING] Failed to restore the previous Terraform configuration: %v", err))
+			}
+		})
 		if err := ws.removeTerraformConfig("terraform"); err != nil {
 			failSetup(err)
 			return
@@ -1031,6 +1049,22 @@ ansible_python_interpreter=/usr/bin/python3`, "__COLON__", ":")
 		if ws.usesManagedBucket(ws.terraformDir()) {
 			location = stateInS3
 		}
+		// If init moved the state to another backend, the new configuration is
+		// the only one that matches it, whatever happens next.
+		if previousState != "" && previousState != location {
+			keepNewConfig = true
+			if err := ws.markApplied(location); err != nil {
+				failSetup(err)
+				return
+			}
+		}
+		if err := spawnCommand("terraform", []string{"validate"}, tfDir, tfEnv, redactor, logChan); err != nil {
+			emit(fmt.Sprintf("[ERROR] Terraform configuration is invalid: %v", err))
+			emitSliceStatus(tfNodeIDs, "failed")
+			onComplete("FAILED", accumulatedLogs)
+			return
+		}
+		keepNewConfig = true
 		if err := ws.markApplied(location); err != nil {
 			failSetup(err)
 			return

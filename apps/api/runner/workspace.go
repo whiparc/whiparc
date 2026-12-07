@@ -182,6 +182,62 @@ func (w workspace) removeTerraformConfig(dir string) error {
 
 // appliedState reports where this target's applied state lives, or "" when
 // nothing has been applied since the last successful destroy.
+// readTerraformConfig returns the configuration files in one of the workspace's
+// Terraform directories, so that a run which fails before applying can put them
+// back. Anything that is not a regular file is left out: it could not have been
+// applied.
+func (w workspace) readTerraformConfig(dir string) (map[string][]byte, error) {
+	config := map[string][]byte{}
+	files, err := w.files()
+	if errors.Is(err, fs.ErrNotExist) {
+		return config, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer files.Close()
+	entries, err := fs.ReadDir(files.root.FS(), dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return config, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !isTerraformConfig(entry.Name()) {
+			continue
+		}
+		data, err := files.readFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			continue
+		}
+		config[entry.Name()] = data
+	}
+	return config, nil
+}
+
+// restoreTerraformConfig replaces the configuration files in dir with an earlier
+// set, which may be empty.
+func (w workspace) restoreTerraformConfig(dir string, config map[string][]byte) error {
+	if err := w.removeTerraformConfig(dir); err != nil {
+		return err
+	}
+	if len(config) == 0 {
+		return nil
+	}
+	files, err := w.files()
+	if err != nil {
+		return err
+	}
+	defer files.Close()
+	for name, data := range config {
+		if err := files.writeFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (w workspace) appliedState() string {
 	data, err := readInside(w.dir, appliedMarker)
 	if err != nil {

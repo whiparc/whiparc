@@ -229,3 +229,29 @@ func TestTerraformSandboxMovesLocalStateToProjectKey(t *testing.T) {
 	}
 	wantLogs(t, mustSucceed(t, isolationRun{project: project, canvas: sandboxTfCanvas, action: "destroy"}), []string{"1 destroyed"}, nil)
 }
+
+// A deploy whose new configuration never gets as far as apply must leave the
+// applied configuration in place, so that destroy keeps working.
+func TestTerraformBrokenDeployKeepsTheAppliedConfiguration(t *testing.T) {
+	useRealTerraform(t)
+	broken := map[string]string{
+		"fails init":     "resource \"terraform_data\" \"bad.name\" {}\n",
+		"fails validate": "output \"x\" {\n  value = terraform_data.missing.id\n}\n",
+	}
+	for name, config := range broken {
+		t.Run(name, func(t *testing.T) {
+			project := "broken_" + strings.ReplaceAll(name, " ", "_")
+			mustSucceed(t, isolationRun{project: project, canvas: liveTfCanvas, action: "deploy", files: tfFiles(dataResource("still_applied"))})
+			if res := execRun(isolationRun{project: project, canvas: liveTfCanvas, action: "deploy", files: tfFiles(config)}); res.status != "FAILED" {
+				t.Fatalf("broken deploy: status %q\n%s", res.status, res.logs)
+			}
+			wantLogs(t, mustSucceed(t, isolationRun{project: project, canvas: liveTfCanvas, action: "destroy"}),
+				[]string{"terraform_data.still_applied: Destruction complete", "1 destroyed"}, nil)
+
+			// A project that never applied anything has nothing to destroy.
+			fresh := project + "_fresh"
+			execRun(isolationRun{project: fresh, canvas: liveTfCanvas, action: "deploy", files: tfFiles(config)})
+			wantLogs(t, mustSucceed(t, isolationRun{project: fresh, canvas: liveTfCanvas, action: "destroy"}), []string{"Skip teardown"}, nil)
+		})
+	}
+}

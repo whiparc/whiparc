@@ -713,3 +713,43 @@ func TestAnyTaskMayPrecedeAnyTaskIncludingItsOwnType(t *testing.T) {
 		}
 	}
 }
+
+// UniqueName is what makes a default bucket name unique. Its output has to stay
+// inside the bucket pattern, or the validator would drop the node.
+func TestUniqueNameFitsTheBucketPattern(t *testing.T) {
+	n, _ := Get("aws_s3_bucket")
+	def, ok := n.Param("bucketName")
+	if !ok || !def.UniqueSuffix {
+		t.Fatal("bucketName must be marked UniqueSuffix: bucket names are global")
+	}
+	re := regexp.MustCompile(def.Pattern)
+	seen := map[string]bool{}
+	for i := 0; i < 50; i++ {
+		got := UniqueName(def.Default.(string))
+		if !regexp.MustCompile(`^whiparc-user-bucket-[0-9a-f]{8}$`).MatchString(got) {
+			t.Fatalf("unexpected shape %q", got)
+		}
+		if !re.MatchString(got) || len(got) > def.MaxLen {
+			t.Fatalf("%q does not satisfy the bucketName rules", got)
+		}
+		seen[got] = true
+	}
+	if len(seen) < 49 {
+		t.Errorf("50 names produced only %d distinct values", len(seen))
+	}
+}
+
+// The frontend builds new bucket names from the same base, and falls back to it
+// for a saved node without a name.
+func TestBucketDefaultMatchesFrontend(t *testing.T) {
+	src := readRepoFile(t, "../../web/app/lib/nodeDefaults.ts")
+	m := regexp.MustCompile(`DEFAULT_BUCKET_NAME\s*=\s*'([^']+)'`).FindStringSubmatch(src)
+	if m == nil {
+		t.Fatal("DEFAULT_BUCKET_NAME not found in nodeDefaults.ts; update this test")
+	}
+	n, _ := Get("aws_s3_bucket")
+	def, _ := n.Param("bucketName")
+	if def.Default != m[1] {
+		t.Errorf("catalog default %v, frontend default %q", def.Default, m[1])
+	}
+}

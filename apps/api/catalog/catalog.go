@@ -13,7 +13,11 @@
 // file, the compilers and the frontend library stop agreeing.
 package catalog
 
-import "sort"
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"sort"
+)
 
 type Tech string
 
@@ -70,7 +74,25 @@ type Param struct {
 	// label (aws_subnet.<name>). Two nodes of one type sharing it produce invalid
 	// Terraform, so the validator keeps these unique.
 	ResourceLabel bool
-	Description   string
+	// UniqueSuffix marks a name that must be unique beyond the canvas, such as an
+	// S3 bucket, whose name is global. A node created with the default value
+	// gets a random suffix (see UniqueName); a value the model or user chose is
+	// left alone. The frontend does the same for nodes dropped by hand
+	// (newBucketName in apps/web/app/lib/nodeDefaults.ts).
+	UniqueSuffix bool
+	Description  string
+}
+
+// UniqueName returns base plus "-" and 8 random lowercase hex digits, for
+// example whiparc-user-bucket-3f9a1c2e.
+func UniqueName(base string) string {
+	var b [4]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		// crypto/rand does not fail on supported platforms; without a suffix the
+		// name is still valid, only no longer unique.
+		return base
+	}
+	return base + "-" + hex.EncodeToString(b[:])
 }
 
 type Node struct {
@@ -240,7 +262,7 @@ var nodes = []Node{
 		Description: "Object storage bucket.", AIGeneratable: true, GoCompiler: true,
 		Outputs: []string{"bucket_name", "bucket_arn"},
 		Params: []Param{
-			{Key: "bucketName", Type: ParamString, Default: "whiparc-user-bucket", Pattern: patBucket, MaxLen: 63, AISettable: true, ResourceLabel: true},
+			{Key: "bucketName", Type: ParamString, Default: "whiparc-user-bucket", Pattern: patBucket, MaxLen: 63, AISettable: true, ResourceLabel: true, UniqueSuffix: true},
 			{Key: "forceDestroy", Type: ParamBool, Default: true, Description: "Destructive on teardown; not a model decision."},
 			{Key: "versioningEnabled", Type: ParamBool, Default: true, AISettable: true},
 			// Security posture. Defaults are the safe side; weakening them is the

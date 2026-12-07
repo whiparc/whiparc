@@ -168,8 +168,9 @@ is held in memory, so run a single API process against a workspace volume.
 
 - `terraform/` holds the applied configuration and local state. It is replaced
   only by a deploy that applies a new `terraform/main.tf`, and it is what
-  destroy uses. Back up this directory: for live targets it is the only copy of
-  the Terraform state.
+  destroy uses. A deploy that fails before apply, including at `init` or
+  `validate`, puts the previous configuration back. Back up this directory: for
+  live targets it is the only copy of the Terraform state.
 - `plan/` is a scratch directory. A plan never writes the applied
   configuration or any state.
 - `ansible/`, `k8s/` and `app/` are rebuilt by every deploy.
@@ -178,6 +179,9 @@ is held in memory, so run a single API process against a workspace volume.
   account.
 - Credential files are written to a per-run temporary directory outside the
   workspace.
+- S3 bucket names are shared by all sandbox projects, as they are in AWS. A
+  second project that creates a bucket with a name already in use fails with
+  `BucketAlreadyExists`, so give each bucket node its own name.
 
 This separates projects from one another. It does not sandbox the Terraform,
 Ansible or Kubernetes content that a run executes.

@@ -329,6 +329,24 @@ func (v *validation) node(rn json.RawMessage) {
 		}
 	}
 
+	// A name that must be unique beyond the canvas (an S3 bucket) still holding
+	// its default gets a random suffix, so two projects that both accept the
+	// default do not collide on a globally shared name. A name the model chose
+	// is kept as it is.
+	for _, def := range cat.Params {
+		if !def.UniqueSuffix {
+			continue
+		}
+		cur, _ := p.params[def.Key].(string)
+		base, _ := def.Default.(string)
+		if cur != base || base == "" {
+			continue
+		}
+		if cand := catalog.UniqueName(base); (def.MaxLen == 0 || len(cand) <= def.MaxLen) && matches(def, cand) {
+			p.params[def.Key] = cand
+		}
+	}
+
 	p.dropped = false
 	v.kept = append(v.kept, p)
 }
