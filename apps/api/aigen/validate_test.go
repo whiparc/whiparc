@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -61,6 +62,25 @@ func nodeByType(res *Result, typ string) []importer.CanvasNode {
 // case is also checked against all of these.
 func assertInvariants(t *testing.T, res *Result) {
 	t.Helper()
+	assertInvariantsFor(t, res, "")
+}
+
+// assertInvariantsFor is assertInvariants for a result validated against a
+// description: the only host-action values it may hold are ones typed there.
+func assertInvariantsFor(t *testing.T, res *Result, prompt string) {
+	t.Helper()
+	if res.Target == nil {
+		t.Error("a result with nodes must say which target it runs against")
+	} else if !res.Target.Existing {
+		if res.Target.Environment == catalog.TargetLiveAWS && !AsksForLiveAWS(prompt) {
+			t.Errorf("live AWS target without the description asking for it: %q", prompt)
+		} else if res.Target.Environment != catalog.TargetLiveAWS && res.Target.Environment != catalog.TargetLocalStack {
+			t.Errorf("unknown target environment %q", res.Target.Environment)
+		}
+		if !isRegion(res.Target.Region) {
+			t.Errorf("target region %q is not in the allow-list", res.Target.Region)
+		}
+	}
 	if len(res.Nodes) == 0 || len(res.Nodes) > catalog.MaxNodes || len(res.Edges) > catalog.MaxEdges {
 		t.Errorf("node/edge counts out of bounds: %d nodes, %d edges", len(res.Nodes), len(res.Edges))
 	}
@@ -94,9 +114,16 @@ func assertInvariants(t *testing.T, res *Result) {
 				t.Errorf("node %s is missing parameter %s", n.ID, p.Key)
 				continue
 			}
-			if !p.AISettable {
-				if val != p.Default {
+			if !p.Offered() {
+				if val != p.AIDefault() {
 					t.Errorf("node %s: locked parameter %s changed to %v", n.ID, p.Key, val)
+				}
+				continue
+			}
+			if p.FromPrompt {
+				s, _ := val.(string)
+				if val != p.AIDefault() && (!TypedInPrompt(prompt, s) || !matches(p, s)) {
+					t.Errorf("node %s: parameter %s = %#v was not typed in the description or breaks its pattern", n.ID, p.Key, val)
 				}
 				continue
 			}
@@ -272,7 +299,7 @@ func TestWholeOutputRejections(t *testing.T) {
 		{"oversized document", `{"nodes":[],"edges":[],"x":"` + strings.Repeat("a", maxRawBytes) + `"}`, ErrTooLarge},
 		{"null", `null`, ErrEmpty},
 		{"empty graph", `{"nodes":[],"edges":[]}`, ErrEmpty},
-		{"nothing survives", graph([]string{node("a", "shell_command", ""), node("b", "no_such_node", "")}, nil), ErrEmpty},
+		{"nothing survives", graph([]string{node("a", "aws_target", ""), node("b", "no_such_node", "")}, nil), ErrEmpty},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -301,7 +328,7 @@ func TestWholeOutputRejections(t *testing.T) {
 // can tell an empty answer from one made only of forbidden things.
 func TestEmptyResultCarriesWhatWasDropped(t *testing.T) {
 	res, err := Validate([]byte(graph([]string{
-		node("a", "shell_command", ""),
+		node("a", "aws_target", ""),
 		node("b", "no_such_node", ""),
 		`{"ref":"c","type":"nginx","isCustom":true,"rawCode":"x"}`,
 	}, []string{edge("a", "b")})))
@@ -372,23 +399,37 @@ func TestForbiddenFieldsDropTheNode(t *testing.T) {
 	})
 }
 
-// Every model-settable string, with every injection probe, must fall back to
-// the default and never reach the output.
+// Every string a model can send, with every injection probe, must fall back to
+// the default and never reach the output. The description contains the probes,
+// so for typed values it is the pattern, not the provenance rule, that refuses.
 func TestInjectionInEveryStringParameter(t *testing.T) {
 	probes := []string{`a"b`, `a\b`, `a$b`, "a\nb", "a\n", `a${x}b`, `x"; rm -rf /; "`, "ok\x00", `../../etc/passwd`, `a b`}
 	for _, n := range catalog.AIGeneratable() {
 		for _, p := range n.Params {
-			if !p.AISettable || (p.Type != catalog.ParamString && p.Type != catalog.ParamIntString) {
+			if !p.Offered() || (p.Type != catalog.ParamString && p.Type != catalog.ParamIntString) {
 				continue
 			}
 			for _, probe := range probes {
 				name := fmt.Sprintf("%s.%s/%q", n.ID, p.Key, probe)
 				t.Run(name, func(t *testing.T) {
 					params, _ := json.Marshal(map[string]any{p.Key: probe})
-					res := mustValidate(t, graph([]string{node("a", n.ID, string(params))}, nil))
+					prompt := "please use " + probe + " here"
+					res, err := ValidateIn([]byte(graph([]string{node("a", n.ID, string(params))}, nil)), Request{Prompt: prompt})
+					if err != nil {
+						t.Fatal(err)
+					}
+					assertInvariantsFor(t, res, prompt)
 					got := res.Nodes[0].Data.Parameters[p.Key]
-					if got != p.Default && matches(p, probe) == false {
-						t.Errorf("rejected probe %q left %#v, want default %#v", probe, got, p.Default)
+					// A UniqueSuffix parameter falls back to its default plus a random
+					// suffix, which is still the default for this purpose.
+					def := p.AIDefault()
+					isDefault := got == def
+					if gs, ok := got.(string); ok && p.UniqueSuffix {
+						base, _ := def.(string)
+						isDefault = isDefault || (strings.HasPrefix(gs, base+"-") && matches(p, gs))
+					}
+					if !isDefault && matches(p, probe) == false {
+						t.Errorf("rejected probe %q left %#v, want default %#v", probe, got, def)
 					}
 					if s, _ := got.(string); strings.ContainsAny(s, "\"\\$\n\x00") {
 						t.Errorf("dangerous characters reached the output: %q", s)
@@ -532,7 +573,7 @@ func TestDuplicateRefs(t *testing.T) {
 
 	// A dropped node's ref cannot be reused to smuggle in a different node.
 	res = mustValidate(t, graph(
-		[]string{node("x", "shell_command", ""), node("x", "nginx", ""), node("keep", "nginx", "")},
+		[]string{node("x", "aws_target", ""), node("x", "nginx", ""), node("keep", "nginx", "")},
 		[]string{edge("keep", "x")}))
 	if len(res.Nodes) != 1 || len(res.Edges) != 0 {
 		t.Errorf("a reused ref resurrected a dropped node: %d nodes, %d edges", len(res.Nodes), len(res.Edges))
@@ -542,7 +583,7 @@ func TestDuplicateRefs(t *testing.T) {
 func TestEdgeRules(t *testing.T) {
 	base := []string{
 		node("vpc", "aws_vpc", ""), node("sub", "aws_subnet", ""), node("vm", "aws_instance.web_server", ""),
-		node("web", "nginx", ""), node("pkg", "update-packages", ""), node("bad", "shell_command", ""),
+		node("web", "nginx", ""), node("pkg", "update-packages", ""), node("bad", "aws_target", ""),
 	}
 	cases := []struct {
 		name      string
@@ -720,7 +761,7 @@ func TestProposalNamesAreUniqueAgainstTheExistingCanvas(t *testing.T) {
 		node("b", "aws_s3_bucket", `{"bucketName":"logs"}`), // clashes, and '_' is not allowed in bucket names
 		node("sub", "aws_subnet", ""),                       // no clash
 	}, nil)
-	res, err := ValidateWithUsed([]byte(raw), used)
+	res, err := ValidateIn([]byte(raw), Request{Canvas: CanvasInfo{UsedLabels: used}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -742,5 +783,41 @@ func TestProposalNamesAreUniqueAgainstTheExistingCanvas(t *testing.T) {
 	res = mustValidate(t, raw)
 	if got := nodeByType(res, "aws_vpc")[0].Data.Parameters["vpcName"]; got != "app_vpc" {
 		t.Errorf("vpcName = %v without an existing canvas", got)
+	}
+}
+
+// Bucket names are global. A bucket left on its default name gets a random
+// suffix, so two projects that accept the default do not collide; a name the
+// model chose is kept as written.
+func TestBucketDefaultGetsAUniqueName(t *testing.T) {
+	res := mustValidate(t, graph([]string{
+		node("a", "aws_s3_bucket", ""),
+		node("b", "aws_s3_bucket", `{}`),
+		node("c", "aws_s3_bucket", `{"bucketName":"whiparc-user-bucket"}`),
+		node("d", "aws_s3_bucket", `{"bucketName":"team-uploads"}`),
+	}, nil))
+	if len(res.Nodes) != 4 {
+		t.Fatalf("want 4 nodes, got %d (%v)", len(res.Nodes), res.Warnings)
+	}
+	re := regexp.MustCompile(`^whiparc-user-bucket-[0-9a-f]{8}$`)
+	seen := map[string]bool{}
+	for _, n := range res.Nodes[:3] {
+		name, _ := n.Data.Parameters["bucketName"].(string)
+		if !re.MatchString(name) {
+			t.Errorf("default bucket kept a shared name: %q", name)
+		}
+		if seen[name] {
+			t.Errorf("two buckets share %q", name)
+		}
+		seen[name] = true
+		if n.Data.Label != name {
+			t.Errorf("label %q should follow the bucket name %q", n.Data.Label, name)
+		}
+	}
+	if got := res.Nodes[3].Data.Parameters["bucketName"]; got != "team-uploads" {
+		t.Errorf("a chosen name was changed to %v", got)
+	}
+	if hasWarning(res, WarnRenamed) {
+		t.Errorf("unique default names need no rename warning: %v", res.Warnings)
 	}
 }

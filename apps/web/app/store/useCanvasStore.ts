@@ -100,7 +100,7 @@ export const getInitialNodes = (): Node[] => [
         instanceName: 'web_server',
         amiId: 'ami-785db401', // LocalStack's mocked EC2 only recognizes its own seeded AMIs
         instanceType: 't3.medium',
-        subnetId: 'subnet-0123456789abcdef0',
+        subnetId: '', // empty: the deploy uses a subnet of the target's default VPC
         rootVolumeSize: 50,
         tags: [
           { key: 'Environment', value: 'prod' },

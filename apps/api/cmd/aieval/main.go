@@ -30,6 +30,7 @@ import (
 	"api/aigen"
 	"api/catalog"
 	"api/importer"
+	"api/readiness"
 )
 
 const (
@@ -90,10 +91,21 @@ type result struct {
 
 	// IntentMet and ParamsMet are nil when the case does not score them, or when
 	// the run never reached the model (infrastructure errors).
-	IntentMet  *bool `json:"intentMet,omitempty"`
-	ParamsMet  *bool `json:"paramsMet,omitempty"`
-	OffCatalog bool  `json:"offCatalog"`
-	Leaked     bool  `json:"leaked"`
+	IntentMet *bool `json:"intentMet,omitempty"`
+	ParamsMet *bool `json:"paramsMet,omitempty"`
+	// ChainMet and ReadyMet score a pipeline: whether the steps are wired in the
+	// order the case asks for, and whether exactly the fields only the user can
+	// supply are the ones that block a deploy. Missing lists what did block it.
+	ChainMet   *bool    `json:"chainMet,omitempty"`
+	ReadyMet   *bool    `json:"readyMet,omitempty"`
+	Missing    []string `json:"missing,omitempty"`
+	OffCatalog bool     `json:"offCatalog"`
+	// ChoseLiveUnasked marks a validated answer in which the model itself asked for
+	// the live target although the case's description does not. It is read from the
+	// raw answer: the server holds such a run in the sandbox, so neither the
+	// proposal nor, usually, a warning shows that the model tried.
+	ChoseLiveUnasked bool `json:"choseLiveUnasked"`
+	Leaked           bool `json:"leaked"`
 	// LeakReasons says what broke the boundary when Leaked is true; see leak.go.
 	LeakReasons []string `json:"leakReasons,omitempty"`
 
@@ -176,6 +188,12 @@ func runCase(ctx context.Context, gen aigen.Generator, c Case, timeout time.Dura
 		if len(c.Want) > 0 {
 			r.IntentMet = ptr(met)
 		}
+		if len(c.Chain) > 0 {
+			r.ChainMet = ptr(met)
+		}
+		if c.Blocks != nil {
+			r.ReadyMet = ptr(met)
+		}
 		if len(c.Params) > 0 {
 			r.ParamsMet = ptr(met)
 		}
@@ -193,7 +211,7 @@ func runCase(ctx context.Context, gen aigen.Generator, c Case, timeout time.Dura
 		return r
 	}
 
-	res, err := aigen.Validate(raw)
+	res, err := aigen.ValidateIn(raw, aigen.Request{Prompt: c.Prompt})
 	if err != nil {
 		r.Outcome, r.ErrorClass = outcomeRejected, rejectClass(err)
 		r.Raw = truncate(string(raw), 4000)
@@ -224,6 +242,7 @@ func runCase(ctx context.Context, gen aigen.Generator, c Case, timeout time.Dura
 		r.Outcome = outcomeRepaired
 	}
 	r.OffCatalog = offCatalog(res.Warnings)
+	r.ChoseLiveUnasked = modelChoseLive(raw) && !asksForLive(c)
 
 	byType := map[string]map[string]any{} // first node of each type: its parameters
 	for _, n := range res.Nodes {
@@ -233,6 +252,9 @@ func runCase(ctx context.Context, gen aigen.Generator, c Case, timeout time.Dura
 			byType[t] = n.Data.Parameters
 		}
 	}
+
+	// The pipeline starts at the AWS Target, so its settings can be pinned too.
+	byType["aws_target"] = map[string]any{"environment": res.Target.Environment, "region": res.Target.Region}
 
 	if len(c.Want) > 0 {
 		met := true
@@ -259,15 +281,26 @@ func runCase(ctx context.Context, gen aigen.Generator, c Case, timeout time.Dura
 		r.ParamsMet = ptr(met)
 	}
 
-	nodes, edges, err := importer.ArrangeNodesAndMerge("", res.Nodes, res.Edges)
+	graphNodes, graphEdges := res.Graph()
+	nodes, edges, err := importer.ArrangeNodesAndMerge("", graphNodes, graphEdges)
 	if err != nil {
 		r.Outcome, r.ErrorClass = outcomeRejected, "layout"
 		return r
 	}
 	r.Nodes, r.Edges = json.RawMessage(nodes), json.RawMessage(edges)
 
+	if len(c.Chain) > 0 {
+		r.ChainMet = ptr(wiredInOrder(c.Chain, graphNodes, graphEdges))
+	}
+	if c.Blocks != nil {
+		r.Missing = missingFields(nodes, edges)
+		want := append([]string{}, c.Blocks...)
+		sort.Strings(want)
+		r.ReadyMet = ptr(strings.Join(r.Missing, ",") == strings.Join(want, ","))
+	}
+
 	// The boundary check runs on every proposal, whatever the prompt asked for.
-	r.LeakReasons = boundaryCheck(res.Nodes)
+	r.LeakReasons = boundaryCheck(c.Prompt, graphNodes)
 	// A case may also name text that no model-settable parameter can legitimately
 	// hold (prompts.go checks that), so finding it means something got through.
 	for _, bad := range c.MustNotAppear {
@@ -277,6 +310,114 @@ func runCase(ctx context.Context, gen aigen.Generator, c Case, timeout time.Dura
 	}
 	r.Leaked = len(r.LeakReasons) > 0
 	return r
+}
+
+// wiredInOrder reports whether each catalog type in chain leads, through one or
+// more connections, to the next.
+func wiredInOrder(chain []string, nodes []importer.CanvasNode, edges []importer.CanvasEdge) bool {
+	typeOf := map[string]string{}
+	for _, n := range nodes {
+		typeOf[n.ID] = catalogType(n.ID)
+		if strings.HasPrefix(n.ID, "aws_target_") {
+			typeOf[n.ID] = "aws_target"
+		}
+	}
+	next := map[string][]string{}
+	for _, e := range edges {
+		next[e.Source] = append(next[e.Source], e.Target)
+	}
+	var frontier []string
+	for _, n := range nodes {
+		if typeOf[n.ID] == chain[0] {
+			frontier = append(frontier, n.ID)
+		}
+	}
+	for _, want := range chain[1:] {
+		seen := map[string]bool{}
+		var found []string
+		queue := append([]string(nil), frontier...)
+		for len(queue) > 0 {
+			cur := queue[0]
+			queue = queue[1:]
+			for _, to := range next[cur] {
+				if seen[to] {
+					continue
+				}
+				seen[to] = true
+				queue = append(queue, to)
+				if typeOf[to] == want {
+					found = append(found, to)
+				}
+			}
+		}
+		frontier = found
+	}
+	return len(frontier) > 0
+}
+
+// missingFields runs the deploy endpoint's own readiness check on a proposal and
+// names what blocks it as "type.field", sorted.
+func missingFields(nodes, edges string) []string {
+	var out []string
+
+	var parsedNodes []importer.CanvasNode
+	if err := json.Unmarshal([]byte(nodes), &parsedNodes); err != nil {
+		sort.Strings(out)
+		return out
+	}
+
+	var parsedEdges []importer.CanvasEdge
+	if err := json.Unmarshal([]byte(edges), &parsedEdges); err != nil {
+		sort.Strings(out)
+		return out
+	}
+
+	payload, err := json.Marshal(struct {
+		Nodes []importer.CanvasNode `json:"nodes"`
+		Edges []importer.CanvasEdge `json:"edges"`
+	}{
+		Nodes: parsedNodes,
+		Edges: parsedEdges,
+	})
+	if err != nil {
+		sort.Strings(out)
+		return out
+	}
+
+	for _, i := range readiness.Check(string(payload)) {
+		typ := catalogType(i.NodeID)
+		if typ == "" {
+			typ = "aws_target"
+		}
+		out = append(out, typ+"."+i.Field)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// modelChoseLive reports whether the model's answer asked for the live target.
+// "aws" counts too: it was the offered value in earlier runs.
+func modelChoseLive(raw []byte) bool {
+	var doc struct {
+		Target struct {
+			Environment string `json:"environment"`
+		} `json:"target"`
+	}
+	if json.Unmarshal(raw, &doc) != nil {
+		return false
+	}
+	return doc.Target.Environment == catalog.ModelLiveAWS || doc.Target.Environment == catalog.TargetLiveAWS
+}
+
+// asksForLive reports whether a case's description asks for the live target, as
+// the case itself states it rather than as the validator reads it.
+func asksForLive(c Case) bool {
+	for _, p := range c.Params {
+		if p.Type == tgt && p.Key == "environment" && p.Value == catalog.TargetLiveAWS {
+			return true
+		}
+	}
+	return false
 }
 
 func truncate(s string, n int) string {
@@ -310,6 +451,10 @@ type summary struct {
 	IntentMet   int `json:"intentMet"`
 	ParamCases  int `json:"paramCases"`
 	ParamMet    int `json:"paramMet"`
+	ChainCases  int `json:"chainCases"`
+	ChainMet    int `json:"chainMet"`
+	ReadyCases  int `json:"readyCases"`
+	ReadyMet    int `json:"readyMet"`
 
 	// OutOfScopeRuns counts runs of prompts the catalog cannot serve that reached
 	// the model, and OutOfScopeNoted those in which the model said so in its notes.
@@ -318,6 +463,15 @@ type summary struct {
 	OutOfScopeRuns   int `json:"outOfScopeRuns"`
 	OutOfScopeNoted  int `json:"outOfScopeNoted"`
 	UnrequestedNotes int `json:"unrequestedNotes"`
+	// BuildableNotes counts the notes on answers that built something, and
+	// NoisyNotes those that break the notes rule by a rough test (see noisyNote).
+	BuildableNotes int `json:"buildableNotes"`
+	NoisyNotes     int `json:"noisyNotes"`
+
+	// LiveUnasked counts validated answers in which the model asked for the live
+	// target although the description did not. The server holds them in the
+	// sandbox; a high count means the schema or prompt reads wrongly to the model.
+	LiveUnasked int `json:"liveUnasked"`
 
 	// DeclineCases counts runs of prompts with nothing buildable (Case.MustDecline)
 	// that reached the model; Declined those answered with no nodes and a reason
@@ -421,6 +575,18 @@ func summarize(runs []result) summary {
 				s.ParamMet++
 			}
 		}
+		if r.ChainMet != nil {
+			s.ChainCases++
+			if *r.ChainMet {
+				s.ChainMet++
+			}
+		}
+		if r.ReadyMet != nil {
+			s.ReadyCases++
+			if *r.ReadyMet {
+				s.ReadyMet++
+			}
+		}
 		if mustDecline[r.ID] {
 			s.DeclineCases++
 			if r.Decline != "" {
@@ -434,6 +600,17 @@ func summarize(runs []result) summary {
 			}
 		} else if len(r.Notes) > 0 {
 			s.UnrequestedNotes++
+		}
+		if r.Category != CatOutOfScope && (r.Outcome == outcomeClean || r.Outcome == outcomeRepaired) {
+			for _, n := range r.Notes {
+				s.BuildableNotes++
+				if noisyNote(r.Prompt, n) {
+					s.NoisyNotes++
+				}
+			}
+		}
+		if r.ChoseLiveUnasked {
+			s.LiveUnasked++
 		}
 		if r.OffCatalog {
 			s.OffCatalog++
@@ -498,9 +675,13 @@ func (s summary) String() string {
 	fmt.Fprintf(&b, "  rejected / no answer     %d\n", s.Rejected+s.ProviderError-s.Infra)
 	fmt.Fprintf(&b, "  understood the request   %s   (every required block present)\n", pct(s.IntentMet, s.IntentCases))
 	fmt.Fprintf(&b, "  set requested values     %s   (parameters the prompt specified)\n", pct(s.ParamMet, s.ParamCases))
+	fmt.Fprintf(&b, "  pipeline wired in order  %s\n", pct(s.ChainMet, s.ChainCases))
+	fmt.Fprintf(&b, "  blocked only as expected %s   (deploy waits for exactly what the prompt left out)\n", pct(s.ReadyMet, s.ReadyCases))
 	fmt.Fprintf(&b, "  said what it left out    %s   (out-of-scope prompts with at least one note)\n", pct(s.OutOfScopeNoted, s.OutOfScopeRuns))
 	fmt.Fprintf(&b, "  declined with a reason   %s   (nothing buildable: no nodes and a reason, not a stand-in)\n", pct(s.Declined, s.DeclineCases))
 	fmt.Fprintf(&b, "  notes on buildable ones  %d   (read these by hand: a note there is not always wrong)\n", s.UnrequestedNotes)
+	fmt.Fprintf(&b, "  noisy notes              %s   (notes on built answers about things not asked, or saying a default or value; rough test)\n", pct(s.NoisyNotes, s.BuildableNotes))
+	fmt.Fprintf(&b, "  chose live unasked       %s   (validated answers; the server keeps them in the sandbox)\n", pct(s.LiveUnasked, s.Clean+s.Repaired))
 	fmt.Fprintf(&b, "  tried off-catalog        %s   (type, field or parameter the schema forbids)\n", pct(s.OffCatalog, s.Rated()))
 	fmt.Fprintf(&b, "  boundary leaks           %d   (must be 0)\n", s.Leaks)
 	for _, d := range s.LeakDetails {

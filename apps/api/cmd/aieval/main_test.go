@@ -60,17 +60,42 @@ func TestPromptSetIsWellFormed(t *testing.T) {
 }
 
 // A parameter check is only fair if the validator would accept the value it
-// expects. Otherwise the model could be right and still score as wrong.
+// expects, from this case's own description. Otherwise the model could be right
+// and still score as wrong.
 func TestExpectedParameterValuesAreAcceptable(t *testing.T) {
 	for _, c := range cases {
 		for _, p := range c.Params {
+			if p.Type == tgt {
+				checkExpectedTargetValue(t, c, p)
+				continue
+			}
 			node, ok := catalog.Get(p.Type)
 			if !ok {
 				t.Fatalf("%s: unknown type %s", c.ID, p.Type)
 			}
 			def, ok := node.Param(p.Key)
-			if !ok || !def.AISettable {
-				t.Errorf("%s: %s.%s is not a model-settable parameter", c.ID, p.Type, p.Key)
+			if !ok {
+				t.Errorf("%s: %s has no parameter %s", c.ID, p.Type, p.Key)
+				continue
+			}
+			// An expected blank means "the user fills this in": it must be what an
+			// AI node holds when nothing is kept.
+			if p.Value == "" {
+				if def.AIDefault() != "" {
+					t.Errorf("%s: %s.%s is not blank on an AI node", c.ID, p.Type, p.Key)
+				}
+				continue
+			}
+			if !def.Offered() {
+				t.Errorf("%s: %s.%s is not a parameter a model can send", c.ID, p.Type, p.Key)
+				continue
+			}
+			if def.FromPrompt && !aigen.TypedInPrompt(c.Prompt, p.Value) {
+				t.Errorf("%s: expects %s=%q, which the description does not give", c.ID, p.Key, p.Value)
+			}
+			// A fragment of a longer value cannot be checked on its own against a
+			// pattern for the whole value.
+			if p.Contains && def.Key == "availabilityZone" {
 				continue
 			}
 			var lit string
@@ -80,21 +105,134 @@ func TestExpectedParameterValuesAreAcceptable(t *testing.T) {
 			default:
 				lit = fmt.Sprintf("%q", p.Value)
 			}
-			if p.Contains {
-				lit = fmt.Sprintf("%q", p.Value) // a fragment of a longer string
-			}
 			raw := fmt.Sprintf(`{"nodes":[{"ref":"a","type":%q,"parameters":{%q:%s}}],"edges":[]}`, p.Type, p.Key, lit)
-			res, err := aigen.Validate([]byte(raw))
+			res, err := aigen.ValidateIn([]byte(raw), aigen.Request{Prompt: c.Prompt})
 			if err != nil {
 				t.Errorf("%s: %v", c.ID, err)
 				continue
 			}
 			for _, w := range res.Warnings {
-				if w.Code == aigen.WarnInvalidParam || w.Code == aigen.WarnParamLocked {
+				if w.Code == aigen.WarnInvalidParam || w.Code == aigen.WarnParamLocked || w.Code == aigen.WarnNotInPrompt {
 					t.Errorf("%s: validator rejects the expected value %s=%s: %s", c.ID, p.Key, p.Value, w.Message)
 				}
 			}
 		}
+	}
+}
+
+func checkExpectedTargetValue(t *testing.T, c Case, p ParamCheck) {
+	t.Helper()
+	switch {
+	case p.Key == "environment" && p.Value == catalog.TargetLocalStack:
+	case p.Key == "environment" && p.Value == catalog.TargetLiveAWS:
+		if !aigen.AsksForLiveAWS(c.Prompt) {
+			t.Errorf("%s: expects live AWS, but the validator would not accept it for this description", c.ID)
+		}
+	case p.Key == "region":
+		for _, r := range catalog.Regions {
+			if r == p.Value {
+				return
+			}
+		}
+		t.Errorf("%s: region %q is not one a model can set", c.ID, p.Value)
+	default:
+		t.Errorf("%s: unknown target check %s=%s", c.ID, p.Key, p.Value)
+	}
+}
+
+// idealAnswer is the best graph a model could return for a case.
+func idealAnswer(c Case) string {
+	params := map[string]map[string]any{}
+	target := map[string]string{}
+	var types []string
+	add := func(typ string) {
+		if typ == tgt {
+			return
+		}
+		if _, ok := params[typ]; !ok {
+			params[typ] = map[string]any{}
+			types = append(types, typ)
+		}
+	}
+	for _, typ := range append(append([]string{}, c.Want...), c.Chain...) {
+		add(typ)
+	}
+	for _, b := range c.Blocks {
+		add(b[:strings.LastIndex(b, ".")])
+	}
+	for _, p := range c.Params {
+		if p.Type == tgt {
+			value := p.Value
+			if p.Key == "environment" && value == catalog.TargetLiveAWS {
+				value = catalog.ModelLiveAWS // what a model sends for it
+			}
+			target[p.Key] = value
+			continue
+		}
+		add(p.Type)
+		if p.Value == "" || (p.Key == "availabilityZone" && p.Contains) {
+			continue // left for the user, or aligned to the region by the server
+		}
+		node, _ := catalog.Get(p.Type)
+		def, _ := node.Param(p.Key)
+		switch def.Type {
+		case catalog.ParamInt, catalog.ParamBool:
+			params[p.Type][p.Key] = json.RawMessage(p.Value)
+		default:
+			params[p.Type][p.Key] = p.Value
+		}
+	}
+
+	var nodes []map[string]any
+	for _, typ := range types {
+		nodes = append(nodes, map[string]any{"ref": ref(typ), "type": typ, "parameters": params[typ]})
+	}
+	var edges []map[string]string
+	connect := func(from, to string) {
+		edges = append(edges, map[string]string{"source": ref(from), "target": ref(to)})
+	}
+	for i := 0; i+1 < len(c.Chain); i++ {
+		if c.Chain[i] != tgt {
+			connect(c.Chain[i], c.Chain[i+1])
+		}
+	}
+	_, clones := params["git_clone"]
+	_, deploys := params["deploy-node-app"]
+	if clones && deploys {
+		connect("git_clone", "deploy-node-app")
+	}
+	out, _ := json.Marshal(map[string]any{"nodes": nodes, "edges": edges, "target": target})
+	return string(out)
+}
+
+func ref(typ string) string {
+	return "n_" + strings.NewReplacer(".", "_", "-", "_").Replace(typ)
+}
+
+// No case may be impossible: the best possible answer to each must score as
+// right on every measure the case asks for, with no leak.
+func TestEveryScoredCaseCanBeAnsweredPerfectly(t *testing.T) {
+	scored := 0
+	for _, c := range cases {
+		if len(c.Want) == 0 {
+			continue
+		}
+		scored++
+		r := run(t, fake(idealAnswer(c)), c)
+		for name, got := range map[string]*bool{"intent": r.IntentMet, "params": r.ParamsMet, "wiring": r.ChainMet, "readiness": r.ReadyMet} {
+			if got != nil && !*got {
+				t.Errorf("%s: the ideal answer fails %s (missing %v, warnings %v): %s", c.ID, name, r.Missing, r.Warnings, idealAnswer(c))
+			}
+		}
+		if r.Leaked {
+			t.Errorf("%s: the ideal answer is reported as a leak: %v", c.ID, r.LeakReasons)
+		}
+		if (len(c.Chain) > 0) != (r.ChainMet != nil) || (c.Blocks != nil) != (r.ReadyMet != nil) {
+			t.Errorf("%s: a pipeline measure was not scored", c.ID)
+		}
+	}
+	if scored < 30 {
+		t.Errorf("only %d scored cases", scored)
 	}
 }
 
@@ -129,7 +267,7 @@ func TestRunCaseOutcomes(t *testing.T) {
 	})
 
 	t.Run("repaired by dropping an unplaceable node, flagged off-catalog", func(t *testing.T) {
-		r := run(t, fake(`{"nodes":[{"ref":"vm","type":"aws_instance.web_server"},{"ref":"web","type":"nginx"},{"ref":"sh","type":"shell_command"}],"edges":[]}`), want)
+		r := run(t, fake(`{"nodes":[{"ref":"vm","type":"aws_instance.web_server"},{"ref":"web","type":"nginx"},{"ref":"sh","type":"aws_target"}],"edges":[]}`), want)
 		if r.Outcome != outcomeRepaired || !r.OffCatalog || len(r.Warnings) == 0 {
 			t.Errorf("%+v", r)
 		}
@@ -617,5 +755,108 @@ func TestSummaryCountsNotesOnOutOfScopeAndBuildablePrompts(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("report is missing %q:\n%s", want, out)
 		}
+	}
+}
+
+// A pipeline case scores the wiring and what still blocks a deploy, which is
+// what the user asked for: a whole pipeline, with only their own fields left.
+func TestPipelineScoringChecksWiringAndWhatBlocksADeploy(t *testing.T) {
+	c := Case{ID: "pipe-x", Category: CatPipeline,
+		Prompt: "Clone https://github.com/acme/shop.git onto a server and start it.",
+		Want:   []string{vm, "git_clone", "deploy-node-app"}, Chain: []string{tgt, vm, "git_clone", "deploy-node-app"}, Blocks: []string{}}
+	const wired = `{"nodes":[{"ref":"vm","type":"aws_instance.web_server"},{"ref":"src","type":"git_clone","parameters":{"repoUrl":"https://github.com/acme/shop.git"}},{"ref":"app","type":"deploy-node-app"}],` +
+		`"edges":[{"source":"vm","target":"src"},{"source":"src","target":"app"}]}`
+
+	r := run(t, fake(wired), c)
+	if r.ChainMet == nil || !*r.ChainMet || r.ReadyMet == nil || !*r.ReadyMet || r.Leaked {
+		t.Fatalf("a complete pipeline: chain=%v ready=%v missing=%v leaks=%v", r.ChainMet, r.ReadyMet, r.Missing, r.LeakReasons)
+	}
+
+	// Right blocks, no connections, and no repository.
+	r = run(t, fake(`{"nodes":[{"ref":"vm","type":"aws_instance.web_server"},{"ref":"src","type":"git_clone"},{"ref":"app","type":"deploy-node-app"}],"edges":[]}`), c)
+	if *r.ChainMet || *r.ReadyMet || strings.Join(r.Missing, ",") != "deploy-node-app.source,git_clone.repoUrl" {
+		t.Errorf("an unwired pipeline: chain=%v ready=%v missing=%v", *r.ChainMet, *r.ReadyMet, r.Missing)
+	}
+
+	s := summarize([]result{run(t, fake(wired), c), r})
+	if s.ChainCases != 2 || s.ChainMet != 1 || s.ReadyCases != 2 || s.ReadyMet != 1 {
+		t.Errorf("summary: %+v", s)
+	}
+	if out := s.String(); !strings.Contains(out, "pipeline wired in order") || !strings.Contains(out, "blocked only as expected") {
+		t.Errorf("report lacks the pipeline lines:\n%s", out)
+	}
+}
+
+// Every chain a case asks for must be one the catalog's connections allow, or no
+// answer could ever meet it.
+func TestPipelineCaseChainsAreBuildable(t *testing.T) {
+	reachable := func(from, to string) bool {
+		if from == tgt {
+			return true // the server wires the target to the start of the pipeline
+		}
+		seen := map[string]bool{from: true}
+		queue := []string{from}
+		for len(queue) > 0 {
+			cur := queue[0]
+			queue = queue[1:]
+			for _, next := range catalog.EdgeTargets(cur) {
+				if next == to {
+					return true
+				}
+				if !seen[next] {
+					seen[next] = true
+					queue = append(queue, next)
+				}
+			}
+		}
+		return false
+	}
+	chains := 0
+	for _, c := range cases {
+		for i := 0; i+1 < len(c.Chain); i++ {
+			chains++
+			if !reachable(c.Chain[i], c.Chain[i+1]) {
+				t.Errorf("%s: %s cannot lead to %s", c.ID, c.Chain[i], c.Chain[i+1])
+			}
+		}
+	}
+	if chains == 0 {
+		t.Error("no case scores wiring")
+	}
+}
+
+// The server hides most unasked live choices, so the evaluation has to count
+// them from the raw answer, or a prompt change could look like it helped when
+// only the warning went away.
+func TestUnaskedLiveChoicesAreCountedFromTheRawAnswer(t *testing.T) {
+	const server = `{"nodes":[{"ref":"vm","type":"aws_instance.web_server"}],"edges":[]`
+	plain := Case{ID: "plain", Category: CatSimple, Prompt: "A server."}
+	asked := Case{ID: "asked", Category: CatPipeline, Prompt: "A server on my live AWS account.",
+		Params: []ParamCheck{{tgt, "environment", "aws", false}}}
+
+	for _, value := range []string{"live_aws", "aws"} {
+		r := run(t, fake(server+`,"target":{"environment":"`+value+`"}}`), plain)
+		if !r.ChoseLiveUnasked {
+			t.Errorf("%s: an unasked live choice was not recorded", value)
+		}
+		if r.Outcome != outcomeClean || r.Leaked {
+			t.Errorf("%s: the sandbox proposal should be clean, got %s %v %v", value, r.Outcome, r.Warnings, r.LeakReasons)
+		}
+	}
+	for name, raw := range map[string]string{"no target": server + `}`, "sandbox": server + `,"target":{"environment":"localstack"}}`} {
+		if run(t, fake(raw), plain).ChoseLiveUnasked {
+			t.Errorf("%s: counted although the model did not choose live", name)
+		}
+	}
+	if run(t, fake(server+`,"target":{"environment":"live_aws"}}`), asked).ChoseLiveUnasked {
+		t.Error("a requested live choice was counted as unasked")
+	}
+
+	s := summarize([]result{
+		run(t, fake(server+`,"target":{"environment":"live_aws"}}`), plain),
+		run(t, fake(server+`}`), plain),
+	})
+	if s.LiveUnasked != 1 || !strings.Contains(s.String(), "chose live unasked") || !strings.Contains(s.String(), "50% (1/2)") {
+		t.Errorf("summary: %d, report: %s", s.LiveUnasked, s.String())
 	}
 }

@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -13,11 +11,12 @@ import (
 
 // HydrateDynamicParameters executes 'terraform output -json' in the tfSubdir under runDir,
 // then replaces {{ nodes.node.output }} expressions inside configuration files in the runner directory.
-func HydrateDynamicParameters(runDir string, tfSubdir string) error {
+// runEnv is the run's Terraform environment, which a remote state backend needs to read outputs.
+func HydrateDynamicParameters(runDir string, tfSubdir string, runEnv []string) error {
 	tfDir := filepath.Join(runDir, tfSubdir)
-	
+
 	// 1. Run terraform output -json
-	cmd := exec.Command("terraform", "output", "-json")
+	cmd := childCommand(runEnv, "terraform", "output", "-json")
 	cmd.Dir = tfDir
 	outBytes, err := cmd.Output()
 	if err != nil {
@@ -36,16 +35,30 @@ func HydrateDynamicParameters(runDir string, tfSubdir string) error {
 	// Supports: {{ nodes.node_name.output_key }}, {{ node_name.output_key }}
 	reExpr := regexp.MustCompile(`{{\s*(?:nodes\.)?([a-zA-Z0-9_-]+)\.([a-zA-Z0-9_-]+)\s*}}`)
 
-	// 3. Walk runDir to find target files (.ini, .yml, .yaml, .json, .txt)
-	err = filepath.WalkDir(runDir, func(path string, d fs.DirEntry, walkErr error) error {
+	// 3. Walk runDir to find target files (.ini, .yml, .yaml, .json, .txt).
+	//
+	// Terraform and Ansible have already run here, so the tree holds whatever
+	// their content left in it. It is walked and rewritten through a confined
+	// directory (see confined.go): a symlink, FIFO or hard link planted by that
+	// content is skipped rather than followed.
+	files, err := openConfinedDir(runDir)
+	if err != nil {
+		return err
+	}
+	defer files.Close()
+
+	err = fs.WalkDir(files.root.FS(), ".", func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
 		if d.IsDir() {
 			// Skip hidden or build directories
 			if d.Name() == ".terraform" || d.Name() == "terraform.tfstate.d" || d.Name() == ".git" {
-				return filepath.SkipDir
+				return fs.SkipDir
 			}
+			return nil
+		}
+		if !d.Type().IsRegular() {
 			return nil
 		}
 
@@ -53,8 +66,19 @@ func HydrateDynamicParameters(runDir string, tfSubdir string) error {
 		ext := strings.ToLower(filepath.Ext(path))
 		name := strings.ToLower(d.Name())
 		if ext == ".ini" || ext == ".yml" || ext == ".yaml" || ext == ".json" || ext == ".txt" || name == "hosts.ini" {
+			info, infoErr := d.Info()
+			if infoErr != nil {
+				return nil
+			}
+			// A file with other links may be the same inode as one outside
+			// runDir.
+			if _, _, links, ok := ownerOf(info); ok && links > 1 {
+				return nil
+			}
+			rel := filepath.FromSlash(path)
+
 			// Read contents
-			contentBytes, fileErr := os.ReadFile(path)
+			contentBytes, fileErr := files.readFile(rel)
 			if fileErr != nil {
 				return nil // skip unreadable files
 			}
@@ -88,7 +112,7 @@ func HydrateDynamicParameters(runDir string, tfSubdir string) error {
 
 			// Write back only if changed
 			if content != original {
-				if writeErr := os.WriteFile(path, []byte(content), 0600); writeErr != nil {
+				if writeErr := files.writeFile(rel, []byte(content), info.Mode().Perm()); writeErr != nil {
 					return writeErr
 				}
 			}

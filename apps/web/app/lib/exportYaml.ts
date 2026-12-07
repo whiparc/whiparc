@@ -1,4 +1,5 @@
 import { Node, Edge } from '@xyflow/react';
+import { findUpstreamClone, hasRepositoryNode } from './readiness';
 
 // Ansible-tech canvas node `data` payload as read by the playbook generator below.
 // Fields come from user-editable, JSON-shaped canvas state (either directly on
@@ -110,6 +111,43 @@ function getSortedNodes(nodes: Node[], edges: Edge[]): Node[] {
   }
 
   return sortedIds.map(id => nodeMap.get(id)!).filter(Boolean);
+}
+
+// Where a Git Clone node puts the repository on the server. The git_clone task
+// reads the same fields in the same order.
+function cloneDestPath(clone: Node): string {
+  const data = clone.data as unknown as AnsibleNodeData;
+  return data.parameters?.destPath || data.destPath || '/var/www/app';
+}
+
+// Deploys an application that is already on the server. A missing package.json
+// fails the run: the clone task ignores its own errors, so skipping here would
+// report success for a pipeline that deployed nothing.
+function deployFromCloneTasks(dir: string, startCommand: string | number, appPort: string | number, appName: string): string {
+  return `    # Deploy the Node.js application cloned by the Git Clone step
+    - name: Check that the cloned repository has a package.json
+      ansible.builtin.stat:
+        path: "${dir}/package.json"
+      register: pkg_json
+
+    - name: Stop if there is no application to deploy
+      ansible.builtin.fail:
+        msg: "No package.json in ${dir}. Check the Git Clone step: repository URL, branch and access."
+      when: not pkg_json.stat.exists
+
+    - name: Install npm dependencies
+      ansible.builtin.command:
+        cmd: npm install
+        chdir: "${dir}"
+
+    - name: Install pm2 process manager
+      ansible.builtin.command:
+        cmd: npm install -g pm2
+
+    - name: Start the application with pm2
+      ansible.builtin.shell: pm2 delete ${appName} >/dev/null 2>&1 || true; PORT=${appPort} pm2 start "${startCommand}" --name ${appName}
+      args:
+        chdir: "${dir}"\n\n`;
 }
 
 export function generateAnsibleYAML(nodes: Node[], edges: Edge[]): string {
@@ -313,6 +351,17 @@ export function generateAnsibleYAML(nodes: Node[], edges: Edge[]): string {
       const appPort = data.appPort || p.appPort || '3000';
       const appName = 'app';
 
+      // A Git Clone leading into this step has already put the application on the
+      // server, so deploy it from there. Without one, the source is what the
+      // older Code Repository node made the runner clone (__APP_SRC_DIR__). That
+      // node is no longer in the library, so for a canvas with a Git Clone the
+      // runner's folder is empty and every npm task below it would be skipped.
+      const clone = hasRepositoryNode(nodes) ? undefined : findUpstreamClone(id, nodes, edges);
+      if (clone) {
+        tasksString += deployFromCloneTasks(cloneDestPath(clone), startCommand, appPort, appName);
+        return;
+      }
+
       tasksString += `    # Deploy Node.js Application
     - name: Copy application source code to server
       ansible.builtin.copy:
@@ -434,10 +483,13 @@ export function generateAnsibleYAML(nodes: Node[], edges: Edge[]): string {
       const command = p.command || 'echo "hello"';
       const chdir = p.chdir || '/tmp';
 
+      // A command is free text and often holds quotes (the library default does).
+      // A JSON string is a valid double-quoted YAML scalar, and is unchanged for
+      // a command with no quote or backslash.
       tasksString += `    # Run shell command
     - name: Run arbitrary CLI shell command
       ansible.builtin.shell:
-        cmd: "${command}"
+        cmd: ${JSON.stringify(String(command))}
         chdir: "${chdir}"\n\n`;
     }
     else if (id.startsWith('file_copy')) {
