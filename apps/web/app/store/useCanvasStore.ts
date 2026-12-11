@@ -2,12 +2,10 @@ import { create } from 'zustand';
 import {
     Connection,
     Edge,
-    EdgeChange,
+    EdgeChangeset,
     Node,
-    NodeChange,
+    NodeChangeset,
     addEdge,
-    applyNodeChanges,
-    applyEdgeChanges,
 } from '@xyflow/react';
 import { edgeCustomStroke, edgeStrokeWidth } from '../lib/canvasDesign';
 
@@ -36,8 +34,8 @@ type CanvasState = {
     edges: Edge[];
     selectedNodeId: string | null;
     selectedEdgeId: string | null;
-    onNodesChange: (changes: NodeChange[]) => void;
-    onEdgesChange: (changes: EdgeChange[]) => void;
+    onNodesChange: (changes: NodeChangeset<Node>) => void;
+    onEdgesChange: (changes: EdgeChangeset<Edge>) => void;
     onConnect: (connection: Connection) => void;
     setNodes: (nodes: Node[]) => void;
     setEdges: (edges: Edge[]) => void;
@@ -256,14 +254,14 @@ const useCanvasStore = create<CanvasState>((set, get) => ({
     },
 
     // Handlers for React Flow
-    onNodesChange: (changes: NodeChange[]) => {
+    onNodesChange: (changes: NodeChangeset<Node>) => {
         set({
-            nodes: applyNodeChanges(changes, get().nodes),
+            nodes: changes.applyTo(get().nodes),
         });
     },
-    onEdgesChange: (changes: EdgeChange[]) => {
-        const nextEdges = applyEdgeChanges(changes, get().edges);
-        const removed = changes.some(c => c.type === 'remove');
+    onEdgesChange: (changes: EdgeChangeset<Edge>) => {
+        const nextEdges = changes.applyTo(get().edges);
+        const removed = changes.getByType('remove').length > 0;
         if (removed && get().selectedEdgeId && !nextEdges.some(e => e.id === get().selectedEdgeId)) {
             set({ selectedEdgeId: null });
         }

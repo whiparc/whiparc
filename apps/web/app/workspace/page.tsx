@@ -14,8 +14,8 @@ import {
   Edge,
   ConnectionLineType,
   Node,
-  NodeChange,
-  EdgeChange
+  NodeChangeset,
+  EdgeChangeset
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Icon } from '@iconify/react';
@@ -2873,18 +2873,18 @@ function WorkspaceCanvas({ deployStatus, planStatus, peerCursors = {}, handleMou
   const isPipelineRunning = deployStatus === 'PENDING' || deployStatus === 'RUNNING' || planStatus === 'PENDING' || planStatus === 'RUNNING';
   const isReadOnly = isPipelineRunning || saveStatus === 'readonly';
 
-  const handleNodesChange = useCallback((changes: NodeChange[]) => {
+  const handleNodesChange = useCallback((changes: NodeChangeset<Node>) => {
     if (isReadOnly) {
-      const filtered = changes.filter(c => c.type !== 'remove');
+      const filtered = new NodeChangeset<Node>(changes.toArray().filter(c => c.type !== 'remove'));
       onNodesChange(filtered);
     } else {
       onNodesChange(changes);
     }
   }, [onNodesChange, isReadOnly]);
 
-  const handleEdgesChange = useCallback((changes: EdgeChange[]) => {
+  const handleEdgesChange = useCallback((changes: EdgeChangeset<Edge>) => {
     if (isReadOnly) {
-      const filtered = changes.filter(c => c.type !== 'remove');
+      const filtered = new EdgeChangeset<Edge>(changes.toArray().filter(c => c.type !== 'remove'));
       onEdgesChange(filtered);
     } else {
       onEdgesChange(changes);
