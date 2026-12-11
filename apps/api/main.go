@@ -244,6 +244,7 @@ func main() {
 		if _, err := rawDB.Exec("PRAGMA busy_timeout = 5000;"); err != nil {
 			log.Fatalf("[DB] Failed to set busy_timeout pragma: %v\n", err)
 		}
+		restrictSQLiteFiles(dbPath)
 	}
 
 	db = &dbHandle{DB: rawDB, backend: dbBackend}
@@ -294,6 +295,14 @@ func main() {
 		log.Fatalf("[DB] Failed to seed official templates: %v\n", err)
 	}
 	log.Println("[DB] Database initialized successfully.")
+
+	// Operator subcommand: it needs the database but not the server.
+	if len(os.Args) > 1 && os.Args[1] == "legacy-state" {
+		code := runLegacyStateCommand(os.Args[2:], os.Stdout)
+		db.Close()
+		os.Exit(code)
+	}
+	startupLegacyStateCheck()
 
 	// Initialize mailer, billing provider, and rate limiters
 	emailSender = NewEmailSender()
@@ -721,6 +730,11 @@ func handleDeploy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid request payload: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	// RunPipeline checks this again; rejecting here avoids recording a run.
+	if err := runner.ValidateFiles(payload.Files); err != nil {
+		http.Error(w, "Invalid request payload: "+err.Error(), http.StatusBadRequest)
+		return
+	}
 
 	var canvasStr string
 	var canvasNodesJSON, canvasEdgesJSON string
@@ -833,6 +847,14 @@ func handleDeploy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if canvasHasTerraform(canvasStr) && refusedForLegacyState(w, projectID, canvasStr) {
+		return
+	}
+	release, ok := lockProjectRun(w, projectID)
+	if !ok {
+		return
+	}
+
 	runID := generateUUID()
 	target := deriveRunTarget(canvasStr)
 
@@ -840,6 +862,7 @@ func handleDeploy(w http.ResponseWriter, r *http.Request) {
 	insertQuery := "INSERT INTO pipeline_runs (id, project_id, user_id, status, logs, canvas, run_type, target, created_at, updated_at) VALUES (?, ?, ?, 'PENDING', '', ?, 'apply', ?, datetime('now'), datetime('now'))"
 	_, err = db.Exec(insertQuery, runID, projectID, user.ID, canvasStr, nullIfEmpty(target))
 	if err != nil {
+		release()
 		log.Printf("[DB] Error inserting new run %s: %v\n", runID, err)
 		http.Error(w, "Database error: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -864,6 +887,7 @@ func handleDeploy(w http.ResponseWriter, r *http.Request) {
 
 	// Run pipeline asynchronously
 	go func() {
+		defer release()
 		// Set status to RUNNING
 		_, _ = db.Exec("UPDATE pipeline_runs SET status = 'RUNNING', updated_at = datetime('now') WHERE id = ?", runID)
 		tracker.Lock()
@@ -884,7 +908,7 @@ func handleDeploy(w http.ResponseWriter, r *http.Request) {
 		}()
 
 		// Start executing runner
-		runner.RunPipeline(runID, canvasStr, payload.Files, "deploy", payload.AutoDestroy, extraEnv, secretsToMask, agentCtx, logChan, func(nodeId, status string) {
+		runner.RunPipeline(runID, projectID, canvasStr, payload.Files, "deploy", payload.AutoDestroy, extraEnv, secretsToMask, agentCtx, logChan, func(nodeId, status string) {
 			broadcastNodeStatus(runID, nodeId, status)
 		}, func(status string) {
 			broadcastToTracker(runID, "status_change", status)
@@ -905,6 +929,8 @@ func handleDeploy(w http.ResponseWriter, r *http.Request) {
 			} else if finalStatus == "FAILED" {
 				insertActivityEvent(projectID, user.ID, "deploy.failed", map[string]interface{}{"target": target})
 			}
+
+			release()
 
 			// Broadcast status change
 			tracker.Lock()
@@ -950,6 +976,10 @@ func handlePlan(w http.ResponseWriter, r *http.Request) {
 	var payload DeployPayload
 	err := json.NewDecoder(r.Body).Decode(&payload)
 	if err != nil {
+		http.Error(w, "Invalid request payload: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := runner.ValidateFiles(payload.Files); err != nil {
 		http.Error(w, "Invalid request payload: "+err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -1017,12 +1047,18 @@ func handlePlan(w http.ResponseWriter, r *http.Request) {
 	// the Ansible phase that needs one.
 	extraEnv, secretsToMask, _ := extractSecretsAndEnvironment(projectID, canvasStr)
 
+	release, ok := lockProjectRun(w, projectID)
+	if !ok {
+		return
+	}
+
 	runID := generateUUID()
 	target := deriveRunTarget(canvasStr)
 
 	insertQuery := "INSERT INTO pipeline_runs (id, project_id, user_id, status, logs, canvas, run_type, target, created_at, updated_at) VALUES (?, ?, ?, 'PENDING', '', ?, 'plan', ?, datetime('now'), datetime('now'))"
 	_, err = db.Exec(insertQuery, runID, projectID, user.ID, canvasStr, nullIfEmpty(target))
 	if err != nil {
+		release()
 		log.Printf("[DB] Error inserting new plan run %s: %v\n", runID, err)
 		http.Error(w, "Database error: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -1044,6 +1080,7 @@ func handlePlan(w http.ResponseWriter, r *http.Request) {
 	})
 
 	go func() {
+		defer release()
 		_, _ = db.Exec("UPDATE pipeline_runs SET status = 'RUNNING', updated_at = datetime('now') WHERE id = ?", runID)
 		tracker.Lock()
 		tracker.status = "RUNNING"
@@ -1060,7 +1097,7 @@ func handlePlan(w http.ResponseWriter, r *http.Request) {
 			}
 		}()
 
-		runner.RunPipeline(runID, canvasStr, payload.Files, "plan", false, extraEnv, secretsToMask, nil, logChan, func(nodeId, status string) {
+		runner.RunPipeline(runID, projectID, canvasStr, payload.Files, "plan", false, extraEnv, secretsToMask, nil, logChan, func(nodeId, status string) {
 			broadcastNodeStatus(runID, nodeId, status)
 		}, func(status string) {
 			broadcastToTracker(runID, "status_change", status)
@@ -1080,6 +1117,7 @@ func handlePlan(w http.ResponseWriter, r *http.Request) {
 				insertActivityEvent(projectID, user.ID, "plan.failed", map[string]interface{}{"target": target})
 			}
 
+			release()
 			tracker.Lock()
 			tracker.status = finalStatus
 			tracker.Unlock()
@@ -1309,6 +1347,14 @@ func handleDestroy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if refusedForLegacyState(w, projectID, canvasStr) {
+		return
+	}
+	release, ok := lockProjectRun(w, projectID)
+	if !ok {
+		return
+	}
+
 	runID := generateUUID()
 	target := deriveRunTarget(canvasStr)
 
@@ -1316,6 +1362,7 @@ func handleDestroy(w http.ResponseWriter, r *http.Request) {
 	insertQuery := "INSERT INTO pipeline_runs (id, project_id, user_id, status, logs, canvas, run_type, target, created_at, updated_at) VALUES (?, ?, ?, 'PENDING', '', ?, 'destroy', ?, datetime('now'), datetime('now'))"
 	_, err = db.Exec(insertQuery, runID, projectID, user.ID, canvasStr, nullIfEmpty(target))
 	if err != nil {
+		release()
 		log.Printf("[DB] Error inserting destroy run %s: %v\n", runID, err)
 		http.Error(w, "Database error: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -1340,6 +1387,7 @@ func handleDestroy(w http.ResponseWriter, r *http.Request) {
 
 	// Run destroy pipeline asynchronously
 	go func() {
+		defer release()
 		_, _ = db.Exec("UPDATE pipeline_runs SET status = 'RUNNING', updated_at = datetime('now') WHERE id = ?", runID)
 		tracker.Lock()
 		tracker.status = "RUNNING"
@@ -1360,7 +1408,7 @@ func handleDestroy(w http.ResponseWriter, r *http.Request) {
 		extraEnv, secretsToMask, _ := extractSecretsAndEnvironment(projectID, canvasStr)
 		agentCtx := resolvePairedAgent(projectID)
 
-		runner.RunPipeline(runID, canvasStr, nil, "destroy", false, extraEnv, secretsToMask, agentCtx, logChan, func(nodeId, status string) {
+		runner.RunPipeline(runID, projectID, canvasStr, nil, "destroy", false, extraEnv, secretsToMask, agentCtx, logChan, func(nodeId, status string) {
 			broadcastNodeStatus(runID, nodeId, status)
 		}, nil, func(finalStatus string, logs string) {
 			tracker.Lock()
@@ -1379,6 +1427,7 @@ func handleDestroy(w http.ResponseWriter, r *http.Request) {
 				insertActivityEvent(projectID, user.ID, "destroy.failed", map[string]interface{}{"target": target})
 			}
 
+			release()
 			tracker.Lock()
 			tracker.status = finalStatus
 			tracker.Unlock()
