@@ -27,7 +27,7 @@ export interface ArenaCase {
 }
 
 /** Name the guide character signs its transmissions with. Not final. */
-export const GUIDE_NAME = 'Archie';
+export const GUIDE_NAME = 'Arcie';
 
 export const DIFFICULTY_COLOR: Record<Difficulty, string> = {
   Easy: '#22C55E',
@@ -124,9 +124,9 @@ export const CASE_INTROS: Record<number, CaseIntro> = {
     cycle: '03:00',
     status: 'Not converging',
     transmission:
-      "Branch 07 refuses to converge: builds, deploys, fails the same health check, and loops back like it's got amnesia. Truly inspiring, this commitment to repeating the same mistake forever. Patch it before the loop decides this is just how reality works now.",
+      "Branch 07 refuses to converge — builds, deploys, fails the same health check, and loops back like it's got amnesia. Truly inspiring, this commitment to repeating the same mistake forever. Patch it before the loop decides this is just how reality works now.",
     brief:
-      "Deploys to the staging cluster started failing overnight. The pipeline provisions a VPC, an ECS service and an RDS instance. One of the three resources never comes up healthy, and the job times out waiting for it. Find the resource that's actually broken, and get the loop to terminate green.",
+      "Deploys to the staging cluster started failing overnight. The pipeline provisions a VPC, an ECS service and an RDS instance — one of the three resources never comes up healthy, and the job times out waiting for it. Find the resource that's actually broken, and get the loop to terminate green.",
   },
 };
 
@@ -152,7 +152,7 @@ export const CASE_WORKSPACES: Record<number, CaseWorkspace> = {
   7: {
     session: 'SANDBOX 0417 · 18:32 ELAPSED',
     scenario:
-      'Deploys to the staging cluster started failing overnight. The CI pipeline provisions a VPC, an ECS service and an RDS instance. One of the three resources never comes up healthy, and the job times out waiting for it.',
+      'Deploys to the staging cluster started failing overnight. The CI pipeline provisions a VPC, an ECS service and an RDS instance — one of the three resources never comes up healthy, and the job times out waiting for it.',
     criteria: [
       { label: 'VPC and subnets are reachable', state: 'pass' },
       { label: 'Security group blocks 0.0.0.0/0 on SSH', state: 'pass' },
@@ -160,7 +160,7 @@ export const CASE_WORKSPACES: Record<number, CaseWorkspace> = {
     ],
     incidentLog: [
       { text: '[ci] waiting for service: ecs-staging-app' },
-      { text: '[ci] timeout after 600s: 0/2 tasks healthy', error: true },
+      { text: '[ci] timeout after 600s — 0/2 tasks healthy', error: true },
       { text: '[ci] target group health check failing' },
     ],
     resources: [
@@ -182,7 +182,7 @@ export const CASE_WORKSPACES: Record<number, CaseWorkspace> = {
       { text: '}', muted: true },
     ],
     output: [
-      { text: '✓ VPC created (vpc-0a1b2c3), reachable', state: 'pass' },
+      { text: '✓ VPC created (vpc-0a1b2c3) — reachable', state: 'pass' },
       { text: '✓ security group: no 0.0.0.0/0 on port 22', state: 'pass' },
       { text: '✗ ECS service: 0/2 tasks passing health check', state: 'fail' },
     ],
@@ -195,7 +195,7 @@ export function passedCount(checks: Array<{ state: CheckState }>): number {
 }
 
 export const ARCHIVE_TRANSMISSION =
-  "Oh good, another branch gone sideways. Shocking, truly. You're apparently the only variable who can fix this, no pressure. Start with Case File 01, and try not to get attached to the timeline. It's not attached to you.";
+  "Oh good, another branch gone sideways. Shocking, truly. You're apparently the only variable who can fix this — no pressure. Start with Case File 01, and try not to get attached to the timeline. It's not attached to you.";
 
 export const PLAYER = {
   name: 'Bishal Prasad',

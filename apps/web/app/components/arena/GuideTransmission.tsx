@@ -2,8 +2,8 @@ import { GUIDE_NAME } from './arenaData';
 
 /**
  * A message from the Arena's guide character. The character's artwork is
- * still being designed, so `withSlot` reserves its place with an empty,
- * labelled box instead of drawing it.
+ * still being designed, so `withSlot` keeps its place empty instead of
+ * drawing it.
  */
 export function GuideTransmission({
   message,
@@ -31,9 +31,7 @@ export function GuideTransmission({
       }
     >
       {withSlot && (
-        <div className="ar-guide-slot ar-mono" data-slot="guide-character" aria-hidden="true">
-          GUIDE
-        </div>
+        <div className="ar-guide-slot" data-slot="guide-character" aria-hidden="true" />
       )}
       <div style={{ flex: 1 }}>
         <span
@@ -45,7 +43,7 @@ export function GuideTransmission({
             letterSpacing: '0.12em',
           }}
         >
-          {'// TRANSMISSION · HANDLER '}
+          {'// TRANSMISSION — HANDLER '}
           {GUIDE_NAME.toUpperCase()}
           {' //'}
         </span>
