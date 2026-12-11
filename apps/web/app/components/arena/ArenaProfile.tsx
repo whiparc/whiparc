@@ -96,7 +96,7 @@ export function ArenaProfile() {
       </div>
 
       <section className="ar-pad" style={{ paddingBottom: 28 }}>
-        <h2 className="ar-section-title">* ACTIVITY · LAST 12 WEEKS *</h2>
+        <h2 className="ar-section-title">* ACTIVITY — LAST 12 WEEKS *</h2>
         <div
           style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: 4, maxWidth: 380 }}
           role="img"

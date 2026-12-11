@@ -19,7 +19,7 @@ const FEATURES = [
   {
     icon: <UsersIcon />,
     title: 'Community-authored challenges',
-    body: 'Open source at the core: add a scenario, a validator, a category.',
+    body: 'Open source at the core — add a scenario, a validator, a category.',
   },
 ];
 
@@ -50,7 +50,7 @@ export function ArenaLanding() {
         </h1>
         <p style={{ fontSize: 15, lineHeight: 1.6, color: '#C98A64', maxWidth: 560, margin: '0 0 24px' }}>
           Whiparc Arena drops you into broken Terraform and Ansible, running in a live sandbox. Fix it, and a real
-          validator checks the deployed resources, not your wording.
+          validator checks the deployed resources — not your wording.
         </p>
         <Link href="/arena/challenges" className="ar-btn" style={{ fontSize: 13, padding: '11px 20px' }}>
           Try the Top 15 free
@@ -131,7 +131,7 @@ export function ArenaLanding() {
       </section>
 
       <div className="ar-row" style={{ justifyContent: 'center', paddingBottom: 20, fontSize: 10, color: '#6B4A38' }}>
-        <span>▌ CASE ARCHIVE SYNCED · WHIPARC CORE BSL · CLI MIT</span>
+        <span>▌ CASE ARCHIVE SYNCED — WHIPARC CORE BSL · CLI MIT</span>
       </div>
     </ArenaFrame>
   );

@@ -42,7 +42,6 @@ function ConsoleFooter({ href }: { href?: string }) {
           className="ar-btn"
           role="button"
           aria-disabled="true"
-          title="The console opens once the challenge engine is ready"
           style={buttonStyle}
         >
           ▶ ENTER THE CONSOLE

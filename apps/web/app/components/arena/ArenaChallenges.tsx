@@ -15,6 +15,8 @@ import {
 } from './arenaData';
 import { CheckIcon, FlameIcon, PlayCircleIcon, SearchIcon } from './icons';
 
+const VISIBLE_ROWS = 10;
+
 export function ArenaChallenges() {
   const [category, setCategory] = useState<Category | 'All'>('All');
   const [query, setQuery] = useState('');
@@ -53,7 +55,6 @@ export function ArenaChallenges() {
           className="ar-btn ar-btn-amber"
           role="button"
           aria-disabled="true"
-          title="The console opens once the challenge engine is ready"
           style={{ fontSize: 11, padding: '8px 16px', borderRadius: 7 }}
         >
           SOLVE NOW
@@ -102,6 +103,8 @@ export function ArenaChallenges() {
           </span>
           <span style={{ width: 60, textAlign: 'right' }}>POINTS</span>
         </div>
+        {/* The design shows ten records at a time; the rest scroll. */}
+        <div style={{ maxHeight: VISIBLE_ROWS * 44, overflowY: 'auto' }}>
         {rows.map((c) => (
           <div key={c.slug} className="ar-row ar-table-row">
             <span style={{ width: 24 }} aria-label={c.solved ? 'Solved' : 'Not solved'}>
@@ -127,11 +130,13 @@ export function ArenaChallenges() {
             NO CASE RECORDS MATCH
           </div>
         )}
+        </div>
       </div>
 
       <div className="ar-row" style={{ justifyContent: 'center', paddingBottom: 20, fontSize: 10, color: '#6B4A38' }}>
         <span>
-          ▌ {rows.length} OF {CASES.length} CASE RECORDS SHOWN
+          ▌ {Math.min(rows.length, VISIBLE_ROWS)} OF {CASES.length} CASE RECORDS SHOWN
+          {rows.length > VISIBLE_ROWS ? ' — SCROLL FOR MORE' : ''}
         </span>
       </div>
     </ArenaFrame>
