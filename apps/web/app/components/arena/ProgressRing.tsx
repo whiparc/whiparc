@@ -7,6 +7,7 @@ export function ProgressRing({
   stroke = 9,
   label,
   fontSize = 10,
+  color = '#FF6A3D',
 }: {
   done: number;
   total: number;
@@ -14,6 +15,7 @@ export function ProgressRing({
   stroke?: number;
   label: string;
   fontSize?: number;
+  color?: string;
 }) {
   return (
     <div
@@ -28,7 +30,7 @@ export function ProgressRing({
           cy="43"
           r="36"
           fill="none"
-          stroke="#FF6A3D"
+          stroke={color}
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={RING_CIRCUMFERENCE}
@@ -36,7 +38,7 @@ export function ProgressRing({
         />
       </svg>
       <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <span className="ar-mono" style={{ fontSize, fontWeight: 700, color: '#FF6A3D' }}>
+        <span className="ar-mono" style={{ fontSize, fontWeight: 700, color }}>
           {label}
         </span>
       </div>

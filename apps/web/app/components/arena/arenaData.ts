@@ -130,6 +130,70 @@ export const CASE_INTROS: Record<number, CaseIntro> = {
   },
 };
 
+export type CheckState = 'pass' | 'fail';
+
+export interface CaseWorkspace {
+  /** Label on the bezel's right side, e.g. the sandbox id and elapsed time. */
+  session: string;
+  scenario: string;
+  criteria: Array<{ label: string; state: CheckState }>;
+  incidentLog: Array<{ text: string; error?: boolean }>;
+  /** Resources drawn on the Canvas tab, left to right. */
+  resources: Array<{ label: string; state: CheckState; icon: string }>;
+  /** Terraform excerpt on the Terraform tab; `flag` marks the suspect line. */
+  terraform: Array<{ text: string; flag?: boolean; note?: boolean; muted?: boolean }>;
+  output: Array<{ text: string; state: CheckState }>;
+  sandbox: { status: string; resources: number; region: string; cost: string };
+}
+
+// Only Case File 07 has a console in the design. Other cases keep the console
+// button inert until the challenge engine can provision their sandboxes.
+export const CASE_WORKSPACES: Record<number, CaseWorkspace> = {
+  7: {
+    session: 'SANDBOX 0417 · 18:32 ELAPSED',
+    scenario:
+      'Deploys to the staging cluster started failing overnight. The CI pipeline provisions a VPC, an ECS service and an RDS instance. One of the three resources never comes up healthy, and the job times out waiting for it.',
+    criteria: [
+      { label: 'VPC and subnets are reachable', state: 'pass' },
+      { label: 'Security group blocks 0.0.0.0/0 on SSH', state: 'pass' },
+      { label: 'ECS service reports 2/2 healthy tasks', state: 'fail' },
+    ],
+    incidentLog: [
+      { text: '[ci] waiting for service: ecs-staging-app' },
+      { text: '[ci] timeout after 600s: 0/2 tasks healthy', error: true },
+      { text: '[ci] target group health check failing' },
+    ],
+    resources: [
+      { label: 'VPC', state: 'pass', icon: 'M3 12l9-9 9 9M5 10v10h14V10' },
+      { label: 'Security group', state: 'pass', icon: 'M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z' },
+      { label: 'ECS service', state: 'fail', icon: 'M4 7h16M4 12h16M4 17h10' },
+      {
+        label: 'RDS instance',
+        state: 'pass',
+        icon: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6',
+      },
+    ],
+    terraform: [
+      { text: 'resource "aws_ecs_service" "app" {', muted: true },
+      { text: '  name          = "staging-app"' },
+      { text: '  cluster       = aws_ecs_cluster.staging.id' },
+      { text: '  desired_count = 2', flag: true },
+      { text: '  // target group has no matching health check path configured', note: true },
+      { text: '}', muted: true },
+    ],
+    output: [
+      { text: '✓ VPC created (vpc-0a1b2c3), reachable', state: 'pass' },
+      { text: '✓ security group: no 0.0.0.0/0 on port 22', state: 'pass' },
+      { text: '✗ ECS service: 0/2 tasks passing health check', state: 'fail' },
+    ],
+    sandbox: { status: 'PROVISIONING', resources: 7, region: 'LOCALSTACK US-EAST-1', cost: '$0.00 (SIMULATED)' },
+  },
+};
+
+export function passedCount(checks: Array<{ state: CheckState }>): number {
+  return checks.filter((c) => c.state === 'pass').length;
+}
+
 export const ARCHIVE_TRANSMISSION =
   "Oh good, another branch gone sideways. Shocking, truly. You're apparently the only variable who can fix this, no pressure. Start with Case File 01, and try not to get attached to the timeline. It's not attached to you.";
 

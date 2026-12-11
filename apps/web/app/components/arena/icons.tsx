@@ -3,7 +3,7 @@
 const FLAME =
   'M12 2c1 4-4 5-4 9a4 4 0 008 0c0-2-1-3-2-4 1 3-1 4-2 2 0 0 1-2 0-3-1 2-3 3-3 6a3 3 0 006 0c0-3-2-5-3-10z';
 
-function Line({ d, size, color, width = 2 }: { d: string; size: number; color: string; width?: number }) {
+export function Line({ d, size, color, width = 2 }: { d: string; size: number; color: string; width?: number }) {
   return (
     <svg
       width={size}
