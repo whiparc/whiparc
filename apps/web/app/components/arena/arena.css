@@ -1,14 +1,19 @@
 /* Whiparc Arena: the "display unit" CRT frame from the Whiparc Arena design
    canvas. Every Arena screen sits inside this bezel and screen. Colours are
-   the canvas's amber-on-black palette. */
+   the canvas's amber-on-black palette.
+
+   Layout rule for every Arena screen: the bezel is pinned to the browser
+   viewport and never moves. Only the screen's content (.ar-content) scrolls,
+   like a page on a monitor, and the SIGNAL dial turns as it does. */
 
 .ar-root {
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
   width: 100%;
+  overflow: hidden;
   background: #07080a;
   color: #f5f5f6;
   font-family: Inter, system-ui, sans-serif;
-  padding-bottom: 40px;
 }
 
 .ar-root a {
@@ -62,20 +67,44 @@
 
 /* Frame */
 
+/* --ar-gap is the strip of page background around the bezel, so the TV reads
+   as a device sitting inside the browser window. One value for all four
+   sides, scaled on the viewport's shorter side so it stays even on phones,
+   landscape and wide monitors. Safe-area insets are added on top, so the gap
+   is measured from the visible area on notched devices. */
 .ar-wrap {
+  --ar-gap: clamp(6px, 1.2vmin, 14px);
+  display: flex;
   width: 100%;
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: clamp(20px, 3vw, 36px) 16px clamp(28px, 4vw, 48px);
+  height: 100%;
+  padding: calc(var(--ar-gap) + env(safe-area-inset-top, 0px)) calc(var(--ar-gap) + env(safe-area-inset-right, 0px))
+    calc(var(--ar-gap) + env(safe-area-inset-bottom, 0px)) calc(var(--ar-gap) + env(safe-area-inset-left, 0px));
 }
 
 .ar-bezel {
   position: relative;
-  width: 100%;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   background: linear-gradient(160deg, #211a13, #0c0a08);
-  border-radius: clamp(16px, 2vw, 30px);
-  padding: clamp(16px, 2vw, 26px) clamp(18px, 2.4vw, 32px) clamp(14px, 1.8vw, 22px);
-  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  border-radius: clamp(10px, 1.6vw, 24px);
+  padding: clamp(10px, 1.6vw, 22px) clamp(10px, 2vw, 30px) clamp(8px, 1.2vw, 16px);
+  /* Warm rim so the bezel edge separates from the page background even at
+     its darkest corner, plus a tight drop shadow that fits inside the gap. */
+  border: 1px solid rgba(255, 176, 138, 0.1);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.ar-bezel-top {
+  flex-shrink: 0;
+  padding: 0 6px clamp(8px, 1.1vw, 14px);
+}
+
+.ar-bezel-bottom {
+  flex-shrink: 0;
+  padding: clamp(8px, 1.2vw, 16px) 4px 0;
 }
 
 .ar-screw {
@@ -102,6 +131,8 @@
 
 .ar-screen {
   position: relative;
+  flex: 1;
+  min-height: 0;
   width: 100%;
   background: #0a0906;
   border-radius: clamp(8px, 1vw, 14px);
@@ -134,10 +165,37 @@
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.5) 100%);
 }
 
+/* The only scrolling layer. The grid, scanlines and vignette are siblings
+   pinned to the glass, so the page slides underneath them. */
 .ar-content {
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   color: #ffb08a;
+  outline: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 106, 61, 0.45) transparent;
+}
+
+.ar-content::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.ar-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ar-content::-webkit-scrollbar-thumb {
+  background: rgba(255, 106, 61, 0.4);
+  border-radius: 8px;
+}
+
+.ar-content::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 106, 61, 0.6);
 }
 
 .ar-knob {
@@ -150,13 +208,42 @@
 
 .ar-dial {
   position: relative;
-  width: clamp(34px, 3.4vw, 44px);
-  height: clamp(34px, 3.4vw, 44px);
+  width: clamp(30px, 3.4vw, 44px);
+  height: clamp(30px, 3.4vw, 44px);
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #3a2e20, #14100b);
   border: 3px solid #0c0a08;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
   flex-shrink: 0;
+  /* ArenaScreen sets --ar-dial-turn on the bezel as the screen scrolls. */
+  transform: rotate(var(--ar-dial-turn, 0deg));
+  transition: transform 0.22s cubic-bezier(0.2, 0.7, 0.3, 1), box-shadow 0.2s ease;
+}
+
+/* Knurled grip ring, so the turn reads even away from the needle. */
+.ar-dial::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(rgba(255, 255, 255, 0.07) 0deg 4deg, transparent 4deg 15deg);
+  -webkit-mask: radial-gradient(circle, transparent 58%, #000 61%);
+  mask: radial-gradient(circle, transparent 58%, #000 61%);
+  pointer-events: none;
+}
+
+.ar-bezel[data-dial-turning] .ar-dial {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.03), 0 0 10px rgba(255, 106, 61, 0.35);
+}
+
+.ar-bezel[data-dial-turning] .ar-dial i {
+  box-shadow: 0 0 8px rgba(255, 106, 61, 0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ar-dial {
+    transition: none;
+  }
 }
 
 .ar-dial i {
@@ -345,5 +432,68 @@
   .ar-nav-links {
     gap: 14px !important;
     flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 560px) {
+  .ar-pad {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .ar-bezel-label {
+    letter-spacing: 0.06em;
+  }
+
+  .ar-search {
+    flex: 1 1 100%;
+  }
+
+  .ar-nav-main {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+
+  .ar-nav-main .ar-nav-links {
+    flex-basis: 100%;
+  }
+
+  .ar-case-row {
+    flex-wrap: wrap;
+  }
+
+  .ar-case-row .ar-btn {
+    flex: 1 1 100% !important;
+    justify-content: center;
+    margin-top: 12px;
+  }
+
+  .ar-search input {
+    width: 100%;
+  }
+
+  .ar-stack-narrow {
+    flex-wrap: wrap;
+    row-gap: 12px;
+  }
+}
+
+/* Landscape phones: keep the bezel thin so the screen gets the height. */
+@media (max-height: 480px) {
+  .ar-bezel {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .ar-bezel-top {
+    padding-bottom: 6px;
+  }
+
+  .ar-bezel-bottom {
+    padding-top: 6px;
+  }
+
+  .ar-knob {
+    display: none;
   }
 }

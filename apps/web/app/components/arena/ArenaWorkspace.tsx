@@ -30,7 +30,7 @@ function SectionLabel({ children }: { children: string }) {
 function ScenarioCard({ ws }: { ws: CaseWorkspace }) {
   const passed = passedCount(ws.criteria);
   return (
-    <section className="ar-card" style={{ flex: '1 1 320px', minWidth: 280, padding: 20 }} aria-label="Scenario">
+    <section className="ar-card" style={{ flex: '1 1 320px', minWidth: 'min(280px, 100%)', padding: 20 }} aria-label="Scenario">
       <div className="ar-row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
         <SectionLabel>SCENARIO</SectionLabel>
         <ProgressRing

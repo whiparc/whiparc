@@ -31,7 +31,7 @@ export function ArenaNav({ active, variant }: { active: ArenaSection; variant: '
         borderBottom: '1px solid rgba(255,106,61,.2)',
       }}
     >
-      <div className="ar-row" style={{ gap: compact ? 36 : 40 }}>
+      <div className="ar-row ar-nav-main" style={{ gap: compact ? 36 : 40 }}>
         <Link href="/arena" className="ar-wordmark" style={compact ? { fontSize: 16 } : undefined}>
           whip<span>arc</span>
         </Link>
