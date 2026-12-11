@@ -4,11 +4,12 @@
 // Colours come from the "Whiparc Arena" design canvas.
 export const ARENA_PALETTE: Record<string, string> = {
   '--ground': '#0A0906',
-  '--panel': '#120E0A',
-  '--elevated': '#1A130D',
-  '--line': 'rgba(255,106,61,.2)',
-  // The canvas grid is fainter than panel borders, as on the CRT screens.
-  '--grid': 'rgba(255,106,61,.08)',
+  // Cards in the design are rgba(255,106,61,.05) over the screen colour.
+  '--panel': '#160E09',
+  '--elevated': '#1E110A',
+  '--line': 'rgba(255,106,61,.25)',
+  // The screen grid from the design: 28px lines.
+  '--grid': 'rgba(255,106,61,.055)',
   '--ink': '#FFD4B0',
   '--ink2': '#C98A64',
   '--ink3': '#A3826E',
