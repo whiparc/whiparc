@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArenaFrame } from './ArenaFrame';
 import { GuideTransmission } from './GuideTransmission';
-import { CASE_INTROS, CASES, caseNumber, type ArenaCase } from './arenaData';
+import { CASE_INTROS, CASE_WORKSPACES, CASES, caseNumber, type ArenaCase } from './arenaData';
 import { ArrowLeftIcon } from './icons';
 
 function Tag({ children, danger = false }: { children: string; danger?: boolean }) {
@@ -23,7 +23,8 @@ function Tag({ children, danger = false }: { children: string; danger?: boolean 
   );
 }
 
-function ConsoleFooter() {
+function ConsoleFooter({ href }: { href?: string }) {
+  const buttonStyle = { fontSize: 13, padding: '13px 30px', letterSpacing: '0.04em', boxShadow: '0 6px 18px rgba(255,106,61,.3)' };
   return (
     <div
       className="ar-row"
@@ -31,16 +32,22 @@ function ConsoleFooter() {
     >
       <div className="ar-knob" style={{ width: 13, height: 13 }} aria-hidden="true" />
       <div className="ar-knob" style={{ width: 13, height: 13 }} aria-hidden="true" />
-      {/* The playable console (Workspace) is not built yet, so this stays inert. */}
-      <span
-        className="ar-btn"
-        role="button"
-        aria-disabled="true"
-        title="The console opens once the challenge engine is ready"
-        style={{ fontSize: 13, padding: '13px 30px', letterSpacing: '0.04em', boxShadow: '0 6px 18px rgba(255,106,61,.3)' }}
-      >
-        ▶ ENTER THE CONSOLE
-      </span>
+      {href ? (
+        <Link href={href} className="ar-btn" style={buttonStyle}>
+          ▶ ENTER THE CONSOLE
+        </Link>
+      ) : (
+        // Cases without a console in the sample data keep the button inert.
+        <span
+          className="ar-btn"
+          role="button"
+          aria-disabled="true"
+          title="The console opens once the challenge engine is ready"
+          style={buttonStyle}
+        >
+          ▶ ENTER THE CONSOLE
+        </span>
+      )}
       <div className="ar-knob" style={{ width: 13, height: 13 }} aria-hidden="true" />
       <div className="ar-row" style={{ gap: 8, marginLeft: 4 }} aria-hidden="true">
         <span style={{ fontSize: 9, color: '#6B4A38', letterSpacing: '.08em' }}>SIGNAL</span>
@@ -62,7 +69,7 @@ export function ArenaCaseIntro({ arenaCase }: { arenaCase: ArenaCase }) {
       meta={`CASE ${num} OF ${CASES.length}`}
       metaColor="#F59E0B"
       monoBody
-      footer={<ConsoleFooter />}
+      footer={<ConsoleFooter href={CASE_WORKSPACES[arenaCase.num] ? `/arena/archive/${arenaCase.slug}/console` : undefined} />}
     >
       <div className="ar-pad" style={{ paddingTop: 'clamp(14px,1.6vw,18px)' }}>
         <Link href="/arena/archive" className="ar-row" style={{ gap: 7, fontSize: 11, color: '#A3826E', width: 'fit-content' }}>

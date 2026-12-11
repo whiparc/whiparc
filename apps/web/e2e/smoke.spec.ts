@@ -51,3 +51,11 @@ test("arena case intro opens from the archive", async ({ page }) => {
   await expect(page).toHaveURL(/\/arena\/archive\/the-pipeline-is-on-fire/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("The Pipeline Is On Fire");
 });
+
+test("arena console opens from the case file", async ({ page }) => {
+  await page.goto("/arena/archive/the-pipeline-is-on-fire");
+  await page.getByRole("link", { name: /Enter the console/i }).click();
+  await expect(page).toHaveURL(/\/arena\/archive\/the-pipeline-is-on-fire\/console/);
+  await page.getByRole("tab", { name: "Validation output" }).click();
+  await expect(page.getByText("2 / 3 checks passed")).toBeVisible();
+});
