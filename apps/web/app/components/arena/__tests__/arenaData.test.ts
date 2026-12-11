@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { CASES, caseNumber, caseStatus, filterCases, findCase, ringOffset, slugify, solvedCount } from '../arenaData';
+import {
+  CASES,
+  CASE_WORKSPACES,
+  caseNumber,
+  caseStatus,
+  filterCases,
+  findCase,
+  passedCount,
+  ringOffset,
+  slugify,
+  solvedCount,
+} from '../arenaData';
 
 describe('arena sample data', () => {
   it('has fifteen cases with unique slugs', () => {
@@ -53,5 +64,20 @@ describe('ringOffset', () => {
     expect(ringOffset(0, 15)).toBe(226.2);
     expect(ringOffset(20, 15)).toBe(0);
     expect(ringOffset(1, 0)).toBe(226.2);
+  });
+});
+
+describe('case workspaces', () => {
+  it('only exist for known cases', () => {
+    for (const num of Object.keys(CASE_WORKSPACES)) {
+      expect(CASES.some((c) => c.num === Number(num))).toBe(true);
+    }
+  });
+
+  it('counts passed checks as in the design', () => {
+    const ws = CASE_WORKSPACES[7];
+    expect(passedCount(ws.criteria)).toBe(2);
+    expect(passedCount(ws.output)).toBe(2);
+    expect(ws.output).toHaveLength(3);
   });
 });
