@@ -27,8 +27,8 @@ function ConsoleFooter({ href }: { href?: string }) {
   const buttonStyle = { fontSize: 13, padding: '13px 30px', letterSpacing: '0.04em', boxShadow: '0 6px 18px rgba(255,106,61,.3)' };
   return (
     <div
-      className="ar-row"
-      style={{ justifyContent: 'center', gap: 16, padding: 'clamp(14px,1.8vw,20px) 4px 4px', flexWrap: 'wrap' }}
+      className="ar-row ar-bezel-bottom"
+      style={{ justifyContent: 'center', gap: 16, flexWrap: 'wrap' }}
     >
       <div className="ar-knob" style={{ width: 13, height: 13 }} aria-hidden="true" />
       <div className="ar-knob" style={{ width: 13, height: 13 }} aria-hidden="true" />
