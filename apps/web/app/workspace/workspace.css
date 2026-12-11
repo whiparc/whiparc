@@ -263,3 +263,23 @@
 .wp-ws-danger:hover {
   background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
+
+/* Arena look (dark mode): the canvas reads as one of the Arena's CRT screens,
+   with faint scanlines, a vignette and an amber inner glow. The overlay takes
+   no pointer events, so dragging, connecting and selecting work as before. */
+.wp-root[data-look='arena'] main[data-tour='canvas']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, 0.42) 100%),
+    repeating-linear-gradient(rgba(0, 0, 0, 0) 0px, rgba(0, 0, 0, 0) 2px, rgba(0, 0, 0, 0.1) 3px);
+  box-shadow: inset 0 0 50px rgba(0, 0, 0, 0.6), inset 0 0 2px rgba(255, 106, 61, 0.3);
+}
+
+.wp-root[data-look='arena'] ::selection {
+  background: rgba(255, 106, 61, 0.35);
+  color: #ffd4b0;
+}
