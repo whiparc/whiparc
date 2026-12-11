@@ -38,7 +38,6 @@ import { createDefaultParametersForNode, getDefaultParametersForNode, isUnsetSub
 import { DEFAULT_INSTANCE_PARAMS, DEFAULT_SG_PARAMS } from '../lib/terraformDefaults';
 import type { Project } from '../lib/types';
 import { spaceGroteskFont, barlowFont, jetBrainsMonoFont } from '../fonts';
-import { THEME_PALETTES, type Theme } from '../components/ui/theme-palette';
 import { ARENA_PALETTE } from '../components/arena/arenaTheme';
 import { ProductTour } from '../components/ProductTour';
 import { getWorkspaceTourSteps } from './workspaceTour';
@@ -2911,7 +2910,6 @@ function WorkspaceContent() {
   const [searchQuery, setSearchQuery] = useState("");
   const [techFilter, setTechFilter] = useState("All");
   const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
-  const [theme, setTheme] = useState<Theme>('dark');
   const [activeView, setActiveView] = useState<WorkspaceView>('canvas');
 
   // First-visit guided tour. Starts by itself once for an account that has not
@@ -3815,8 +3813,8 @@ function WorkspaceContent() {
     );
   }
 
-  // Dark mode wears the Arena's amber-on-black look; light mode is unchanged.
-  const themePalette = theme === 'dark' ? ARENA_PALETTE : THEME_PALETTES[theme];
+  // The editor wears the Arena's amber-on-black look. The Arena redesign is dark only.
+  const themePalette = ARENA_PALETTE;
   const rootThemeStyle: React.CSSProperties = {
     ...(themePalette as unknown as React.CSSProperties),
     background: themePalette['--ground'],
@@ -3826,7 +3824,7 @@ function WorkspaceContent() {
   return (
     <div
       className={`flex-1 flex flex-col overflow-hidden relative wp-root ${spaceGroteskFont.variable} ${barlowFont.variable} ${jetBrainsMonoFont.variable}`}
-      data-look={theme === 'dark' ? 'arena' : undefined}
+      data-look="arena"
       style={{ ...rootThemeStyle, fontFamily: 'var(--font-body-marketing, inherit)', transition: 'background .3s ease, color .3s ease' }}
     >
       <WorkspaceHeaderV2
@@ -3834,8 +3832,7 @@ function WorkspaceContent() {
         projectDetails={projectDetails}
         activeView={activeView}
         onViewChange={setActiveView}
-        theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+        theme="dark"
         onExport={handleExportClick}
         onExportFormat={handleExportFormat}
         onDeploy={handleDeployClick}
