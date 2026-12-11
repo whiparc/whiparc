@@ -1,5 +1,6 @@
 import { Node, Edge } from '@xyflow/react';
 import { generateAnsibleYAML } from './exportYaml';
+import { DEFAULT_BUCKET_NAME, isUnsetSubnetId } from './nodeDefaults';
 
 // Canvas node `data.parameters` is a loosely-shaped, user-editable JSON bag —
 // different node "tech" types (Terraform/Ansible/Kubernetes) populate different
@@ -320,8 +321,10 @@ variable "gcp_ssh_pub_key" {
         const tagLines = tagsList.map((t: Tag) => `${t.key} = "${t.value}"`).join('\n    ');
 
         let subnetLine = '';
-        if (p.subnetId) {
-          const val = p.subnetId.trim();
+        // The retired placeholder ID counts as unset, so a canvas saved with it
+        // deploys like one with an empty field.
+        if (!isUnsetSubnetId(p.subnetId)) {
+          const val = (p.subnetId as string).trim();
           if (val.startsWith('aws_subnet.') || val.startsWith('var.')) {
             subnetLine = `\n  subnet_id     = ${val}`;
           } else {
@@ -663,7 +666,7 @@ ${ingressRules}${sshRuleStr}
 }\n\n`;
     }
     else if (id.startsWith('aws_s3_bucket') && hasAws) {
-      const name = p.bucketName || 'whiparc-user-bucket';
+      const name = p.bucketName || DEFAULT_BUCKET_NAME;
       const forceDestroy = p.forceDestroy !== false;
       const versioning = p.versioningEnabled !== false;
 
@@ -871,7 +874,7 @@ ${tfResourcesBlock}`;
     const id = node.id;
     const p: NodeParams = (node.data as unknown as CanvasNodeData)?.parameters || {};
     if (id.startsWith('aws_s3_bucket') && hasAws) {
-      const name = p.bucketName || 'whiparc-user-bucket';
+      const name = p.bucketName || DEFAULT_BUCKET_NAME;
       outputsTfContent += `output "${name}_bucket_arn" {
   value       = aws_s3_bucket.${name}.arn
   description = "ARN of the S3 bucket"
@@ -914,7 +917,7 @@ ${tfResourcesBlock}`;
       if (outputKey === 'sg_name') return `aws_security_group.${name}.name`;
     }
     if (id.startsWith('aws_s3_bucket')) {
-      const name = p.bucketName || 'whiparc-user-bucket';
+      const name = p.bucketName || DEFAULT_BUCKET_NAME;
       if (outputKey === 'bucket_name') return `aws_s3_bucket.${name}.id`;
       if (outputKey === 'bucket_arn') return `aws_s3_bucket.${name}.arn`;
     }

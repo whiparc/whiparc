@@ -5,6 +5,13 @@ import (
 	"strings"
 )
 
+// PlaceholderSubnetID is the subnet ID that EC2 nodes used to be created with.
+// It names no real subnet, so a deploy that used it failed (InvalidSubnetID.
+// NotFound on LocalStack). New nodes leave the field empty, and canvases saved
+// with the placeholder compile as if it were empty. Keep it equal to
+// PLACEHOLDER_SUBNET_ID in apps/web/app/lib/nodeDefaults.ts.
+const PlaceholderSubnetID = "subnet-0123456789abcdef0"
+
 type FileItem struct {
 	Path    string `json:"path"`
 	Content string `json:"content"`
@@ -333,7 +340,12 @@ variable "gcp_ssh_pub_key" {
 					}
 					var subnetLine string
 					autoSubnetBlock := ""
-					userSubnetID := getStringParam(p, "subnetId", "")
+					userSubnetID := strings.TrimSpace(getStringParam(p, "subnetId", ""))
+					if userSubnetID == PlaceholderSubnetID {
+						// Canvases saved before the default was emptied still carry the
+						// placeholder. It names no real subnet, so treat it as unset.
+						userSubnetID = ""
+					}
 					if userSubnetID != "" {
 						subnetLine = fmt.Sprintf("\n  subnet_id     = \"%s\"", userSubnetID)
 					} else {

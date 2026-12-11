@@ -201,3 +201,22 @@ describe("generateTerraformFiles posture settings", () => {
     expect(body).toMatch(/skip_final_snapshot = true\n  storage_encrypted = true\n  multi_az = true\n  publicly_accessible = true\n}/);
   });
 });
+
+// A canvas saved before the EC2 default was emptied carries a subnet ID that
+// exists nowhere. It must deploy like a canvas whose field is empty.
+describe("generateTerraformFiles with the retired placeholder subnet", () => {
+  const compile = (subnetId: string) =>
+    generateTerraformFiles([awsTarget("localstack", "us-east-1"), ec2({ instanceName: "web_server", subnetId })], []).mainTf;
+
+  it("compiles the placeholder exactly like an empty subnet", () => {
+    const empty = compile("");
+    expect(empty).toContain("subnet_id     = tolist(data.aws_subnets.default.ids)[0]");
+    expect(compile("subnet-0123456789abcdef0")).toBe(empty);
+    expect(compile("  subnet-0123456789abcdef0 ")).toBe(empty);
+    expect(empty).not.toContain("subnet-0123456789abcdef0");
+  });
+
+  it("keeps a subnet the user chose", () => {
+    expect(compile("subnet-0abc1234")).toContain('subnet_id     = "subnet-0abc1234"');
+  });
+});
