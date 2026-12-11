@@ -86,10 +86,6 @@ function CanvasPanel({ ws }: { ws: CaseWorkspace }) {
   return (
     <div style={{ position: 'relative', padding: '32px 20px', minHeight: 260 }}>
       <div style={{ position: 'relative', maxWidth: 600, margin: '0 auto' }}>
-        <div
-          aria-hidden="true"
-          style={{ height: 2, background: 'rgba(255,106,61,.25)', position: 'absolute', top: 27, left: 50, right: 50, zIndex: 0 }}
-        />
         <ol
           className="ar-row"
           style={{ listStyle: 'none', margin: 0, padding: 0, justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 20 }}
@@ -200,7 +196,6 @@ export function ArenaWorkspace({ arenaCase, workspace: ws }: { arenaCase: ArenaC
           <span
             role="button"
             aria-disabled="true"
-            title="Runs once the challenge engine is ready"
             style={{
               border: '1px solid rgba(255,106,61,.3)',
               color: '#FFD4B0',
@@ -217,7 +212,6 @@ export function ArenaWorkspace({ arenaCase, workspace: ws }: { arenaCase: ArenaC
             className="ar-btn"
             role="button"
             aria-disabled="true"
-            title="Validates once the challenge engine is ready"
             style={{ fontSize: 12, padding: '7px 16px', borderRadius: 7 }}
           >
             Validate
