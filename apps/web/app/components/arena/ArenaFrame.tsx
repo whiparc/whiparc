@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { barlowFont, jetBrainsMonoFont, spaceGroteskFont } from '../../fonts';
+import { ArenaScreen } from './ArenaScreen';
 import './arena.css';
 
 // The stroked "W" drawn on the bezel in the Arena design canvas.
@@ -16,8 +17,8 @@ function BezelMark() {
 export function SignalFooter() {
   return (
     <div
-      className="ar-row"
-      style={{ justifyContent: 'space-between', padding: 'clamp(12px,1.6vw,18px) 4px 2px' }}
+      className="ar-row ar-bezel-bottom"
+      style={{ justifyContent: 'space-between' }}
       aria-hidden="true"
     >
       <div className="ar-row" style={{ gap: 12 }}>
@@ -38,8 +39,10 @@ export function SignalFooter() {
 }
 
 /**
- * The display-unit bezel and CRT screen every Arena screen sits in.
- * `unit` is the label on the bezel (for example "DISPLAY UNIT · WD-01").
+ * The display-unit bezel and CRT screen every Arena screen sits in. The bezel
+ * is pinned to the browser viewport and never scrolls; the page content
+ * scrolls inside the screen (see ArenaScreen), and the SIGNAL dial turns
+ * with it. `unit` is the label on the bezel (for example "DISPLAY UNIT · WD-01").
  */
 export function ArenaFrame({
   unit,
@@ -65,7 +68,7 @@ export function ArenaFrame({
           <div className="ar-screw" style={{ left: 12 }} />
           <div className="ar-screw" style={{ right: 12 }} />
 
-          <div className="ar-row" style={{ justifyContent: 'space-between', padding: '2px 6px 14px', gap: 12 }}>
+          <div className="ar-row ar-bezel-top" style={{ justifyContent: 'space-between', gap: 12 }}>
             <div className="ar-row" style={{ gap: 9 }}>
               <BezelMark />
               <span className="ar-mono ar-bezel-label">WHIPARC {unit}</span>
@@ -82,7 +85,7 @@ export function ArenaFrame({
             <div className="ar-screen-grid" />
             <div className="ar-screen-scan" />
             <div className="ar-screen-vig" />
-            <div className="ar-content">{children}</div>
+            <ArenaScreen>{children}</ArenaScreen>
           </div>
 
           {footer ?? <SignalFooter />}

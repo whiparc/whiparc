@@ -91,7 +91,7 @@ export function ArenaArchive() {
             <li key={c.slug} style={{ width: '100%', maxWidth: 680, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
               {i > 0 && <div aria-hidden="true" style={{ width: 2, height: 24, background: 'rgba(255,106,61,.2)' }} />}
               <div
-                className="ar-row"
+                className="ar-row ar-case-row"
                 style={{
                   width: '100%',
                   maxWidth: 680,
@@ -123,7 +123,7 @@ export function ArenaArchive() {
                     </span>
                   )}
                 </div>
-                <div style={{ flex: 1 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <span className="ar-mono" style={{ fontSize: 10, fontWeight: 700, color: s.label, letterSpacing: '0.08em' }}>
                     CASE FILE NO. {caseNumber(c.num)}
                   </span>
