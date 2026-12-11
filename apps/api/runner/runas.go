@@ -2,6 +2,7 @@ package runner
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"os/user"
 	"strconv"
@@ -49,6 +50,11 @@ func configuredRunner() (*runnerIdentity, error) {
 	gidParsed, err := strconv.ParseUint(account.Gid, 10, 32)
 	if err != nil {
 		return nil, fmt.Errorf("%s=%s: unusable gid %q", runnerUserEnv, name, account.Gid)
+	}
+	// Bound both IDs to int32 so the int conversion below cannot overflow on a
+	// 32-bit platform.
+	if uidParsed > math.MaxInt32 || gidParsed > math.MaxInt32 {
+		return nil, fmt.Errorf("%s=%s: uid %q or gid %q is out of range", runnerUserEnv, name, account.Uid, account.Gid)
 	}
 	uid := int(uidParsed)
 	gid := int(gidParsed)
