@@ -10,14 +10,14 @@ test("landing page renders", async ({ page }) => {
 
 test("login page shows the sign-in form", async ({ page }) => {
   await page.goto("/login");
-  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "IDENTIFY OPERATOR" })).toBeVisible();
   await expect(page.getByPlaceholder("you@company.com")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 });
 
 test("login page switches to sign-up mode", async ({ page }) => {
   await page.goto("/login?mode=signup");
-  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "REGISTER OPERATOR" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
 });
 

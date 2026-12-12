@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArenaFrame } from './ArenaFrame';
+import { ArenaFrame, SignalDial } from './ArenaFrame';
 import { GuideTransmission } from './GuideTransmission';
 import { CASE_INTROS, CASE_WORKSPACES, CASES, caseNumber, type ArenaCase } from './arenaData';
 import { ArrowLeftIcon } from './icons';
@@ -24,35 +24,24 @@ function Tag({ children, danger = false }: { children: string; danger?: boolean 
 }
 
 function ConsoleFooter({ href }: { href?: string }) {
-  const buttonStyle = { fontSize: 13, padding: '13px 30px', letterSpacing: '0.04em', boxShadow: '0 6px 18px rgba(255,106,61,.3)' };
   return (
-    <div
-      className="ar-row ar-bezel-bottom"
-      style={{ justifyContent: 'center', gap: 16, flexWrap: 'wrap' }}
-    >
+    <div className="ar-row ar-bezel-bottom ar-console-footer">
       <div className="ar-knob" style={{ width: 13, height: 13 }} aria-hidden="true" />
       <div className="ar-knob" style={{ width: 13, height: 13 }} aria-hidden="true" />
       {href ? (
-        <Link href={href} className="ar-btn" style={buttonStyle}>
+        <Link href={href} className="ar-btn ar-console-btn">
           ▶ ENTER THE CONSOLE
         </Link>
       ) : (
         // Cases without a console in the sample data keep the button inert.
-        <span
-          className="ar-btn"
-          role="button"
-          aria-disabled="true"
-          style={buttonStyle}
-        >
+        <span className="ar-btn ar-console-btn" role="button" aria-disabled="true">
           ▶ ENTER THE CONSOLE
         </span>
       )}
       <div className="ar-knob" style={{ width: 13, height: 13 }} aria-hidden="true" />
-      <div className="ar-row" style={{ gap: 8, marginLeft: 4 }} aria-hidden="true">
-        <span style={{ fontSize: 9, color: '#6B4A38', letterSpacing: '.08em' }}>SIGNAL</span>
-        <div className="ar-dial" style={{ width: 34, height: 34 }}>
-          <i />
-        </div>
+      <div className="ar-row" style={{ gap: 10, marginLeft: 4 }} aria-hidden="true">
+        <span className="ar-signal">SIGNAL</span>
+        <SignalDial />
       </div>
     </div>
   );

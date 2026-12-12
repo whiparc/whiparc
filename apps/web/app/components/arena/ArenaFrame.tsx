@@ -14,6 +14,27 @@ function BezelMark() {
   );
 }
 
+/**
+ * The SIGNAL knob on the bezel's chin, from the "SIGNAL dial" board of the
+ * Arena design canvas. A raised, solid knob: its ridged edge, smoked amber
+ * ring, indicator and matte cap turn together as the screen scrolls
+ * (`--ar-dial-turn`, set by ArenaScreen), while its cast shadow and light
+ * stay put, so it reads as a physical dial turning under a fixed lamp.
+ * Decorative only.
+ */
+export function SignalDial() {
+  return (
+    <div className="ar-dial" aria-hidden="true">
+      <div className="ar-dial-turn">
+        <div className="ar-dial-ring" />
+        <span className="ar-dial-mark" />
+        <div className="ar-dial-cap" />
+      </div>
+      <div className="ar-dial-light" />
+    </div>
+  );
+}
+
 export function SignalFooter() {
   return (
     <div
@@ -27,12 +48,8 @@ export function SignalFooter() {
         <div className="ar-knob" />
       </div>
       <div className="ar-row" style={{ gap: 10 }}>
-        <span className="ar-mono" style={{ fontSize: 9, color: '#6B4A38', letterSpacing: '.08em' }}>
-          SIGNAL
-        </span>
-        <div className="ar-dial">
-          <i />
-        </div>
+        <span className="ar-signal">SIGNAL</span>
+        <SignalDial />
       </div>
     </div>
   );

@@ -1,52 +1,32 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, type CSSProperties } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Icon } from '@iconify/react';
 import { useAuthStore } from '../store/useAuthStore';
-import { spaceGroteskFont, barlowFont, jetBrainsMonoFont } from '../fonts';
-import { BlueprintCorners } from '../components/ui/BlueprintCorners';
-import { THEME_PALETTES, type Theme } from '../components/ui/theme-palette';
-import { BrandLogo } from '../components/brand/BrandLogo';
 import { buildOAuthLoginUrl, resolvePostAuthPath } from '../lib/oauthRedirect';
-import '../components/ui/blueprint.css';
-import './login.css';
+import { AccessTerminal, GitHubMark, GoogleMark, Spinner } from '../components/arena/ArenaAccess';
 
-const labelStyle: CSSProperties = {
-  fontFamily: 'var(--font-mono-marketing)',
-  fontSize: 10,
-  letterSpacing: '.1em',
-  textTransform: 'uppercase',
-  color: 'var(--ink2)',
-};
-
-const inputStyle: CSSProperties = {
-  height: 42,
-  padding: '0 13px',
-  border: '1px solid var(--line)',
-  background: 'var(--elevated)',
-  color: 'var(--ink)',
-  fontSize: 14,
-  fontFamily: 'var(--font-body-marketing), sans-serif',
-  outline: 'none',
-};
+// Login and sign-up in the Arena access terminal (Login & Sign up page of the
+// Arena design canvas). Dark only, so there is no theme toggle. The fields,
+// providers, messages, loading state and the flow logic below are unchanged
+// from the previous design.
 
 export function LoginPageV2() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { login, signup, isLoading, error, clearError } = useAuthStore();
 
-  const [theme, setTheme] = useState<Theme>('dark');
   const [email, setEmail] = useState(() => searchParams.get('email') ?? '');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
-  // The sign-in/sign-up mode toggle below navigates via a plain router.push
-  // of a hardcoded '/login' or '/login?mode=signup' — without this, that
-  // silently drops a `redirect` param (e.g. from the /templates "Get
-  // Started" flow) the moment someone switches modes on this page.
+  // The sign-in/sign-up mode switch below links to a hardcoded '/login' or
+  // '/login?mode=signup' — without this, that silently drops a `redirect`
+  // param (e.g. from the /templates "Get Started" flow) the moment someone
+  // switches modes on this page.
   const withRedirect = (path: string) => {
     const redirect = searchParams.get('redirect');
     if (!redirect) return path;
@@ -81,9 +61,18 @@ export function LoginPageV2() {
     clearError();
   }, [searchParams, clearError]);
 
+  // The mode switch sits at the bottom of the screen, and the screen inside the
+  // bezel keeps its scroll position across a query-only navigation, so start
+  // the other mode (and the already-registered notice) from the top.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    headingRef.current?.closest('.ar-content')?.scrollTo({ top: 0 });
+  }, [paramsKey]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setAttempt((n) => n + 1);
 
     const emailTrimmed = email.trim();
     const nameTrimmed = name.trim();
@@ -129,137 +118,116 @@ export function LoginPageV2() {
     router.push(await resolvePostAuthPath(redirect, token));
   };
 
-  const toggleMode = () => router.push(withRedirect(isSignUp ? '/login' : '/login?mode=signup'));
-
-  const palette = THEME_PALETTES[theme];
-  const rootVars = useMemo(
-    () =>
-      ({
-        ...palette,
-        background: palette['--ground'],
-        color: palette['--ink'],
-      }) as CSSProperties,
-    [palette]
-  );
+  // Switching between sign in and sign up is a link to the other mode, with
+  // any `redirect` param carried over (see withRedirect above).
+  const switchModeHref = withRedirect(isSignUp ? '/login' : '/login?mode=signup');
 
   const notification = error || formError;
 
+  // The error sits above the form, which can be out of view on a short screen
+  // after submitting. `attempt` covers the same message coming back twice.
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    errorRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [notification, attempt]);
+
   return (
-    <div
-      className={`${spaceGroteskFont.variable} ${barlowFont.variable} ${jetBrainsMonoFont.variable}`}
-      style={{
-        ...rootVars,
-        minHeight: '100vh',
-        position: 'relative',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        transition: 'background .3s ease, color .3s ease',
-        fontFamily: 'var(--font-body-marketing), system-ui, sans-serif',
-      }}
+    <AccessTerminal
+      transmission={
+        isSignUp
+          ? 'A new operator. Wonderful. Fill in the form and try not to set anything on fire before your first case.'
+          : 'Identify yourself, operator. The Archive doesn’t open for strangers, and I’ve already cleaned up after one today.'
+      }
     >
-      <div
-        style={{
-          position: 'absolute',
-          inset: '-10% -2% 0',
-          backgroundImage: 'linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px)',
-          backgroundSize: '74px 74px',
-          opacity: 0.5,
-          pointerEvents: 'none',
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          width: 620,
-          height: 620,
-          left: '50%',
-          top: '40%',
-          transform: 'translate(-50%,-50%)',
-          background: 'radial-gradient(circle,var(--accent) 0%,transparent 70%)',
-          opacity: 0.14,
-          pointerEvents: 'none',
-        }}
-      />
+      <div className="ac-head" aria-hidden="true">
+        ACTION LIST <span className="ac-slashes">{'////'}</span>
+      </div>
+      <h1 ref={headingRef} className="ac-title">
+        <span className="ac-ul">{isSignUp ? 'R' : 'I'}</span>
+        {isSignUp ? 'EGISTER OPERATOR' : 'DENTIFY OPERATOR'}
+      </h1>
+      <p className="ac-sub">
+        {isSignUp
+          ? 'Create your account. Join teams shipping infrastructure as diagrams.'
+          : 'Welcome back. Sign in to your workspace.'}
+      </p>
 
-      <header style={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px clamp(20px,4vw,40px)' }}>
-        <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-          <BrandLogo size={26} style={{ color: 'var(--ink)' }} />
-        </Link>
-        <button
-          type="button"
-          onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-          title="Toggle theme"
-          className="wp-login-theme-btn"
-          style={{ width: 32, height: 32, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink2)', cursor: 'pointer' }}
-        >
-          <Icon icon={theme === 'light' ? 'lucide:moon' : 'lucide:sun'} width={15} />
-        </button>
-      </header>
-
-      <main style={{ position: 'relative', zIndex: 1, flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px 20px 64px' }}>
-        <div className="wp-blueprint" style={{ position: 'relative', width: '100%', maxWidth: 416, background: 'var(--panel)', padding: 'clamp(28px,4vw,36px) clamp(24px,4vw,32px)' }}>
-          <BlueprintCorners />
-
-          <div style={{ textAlign: 'center' }}>
-            <h1 style={{ margin: 0, fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 24, letterSpacing: '-.01em', color: 'var(--ink)' }}>
-              {isSignUp ? 'Create your account' : 'Welcome back'}
-            </h1>
-            <p style={{ margin: '8px 0 0', fontSize: 13.5, lineHeight: 1.5, color: 'var(--ink2)' }}>
-              {isSignUp ? 'Join teams shipping infrastructure as diagrams.' : 'Sign in to your workspace.'}
-            </p>
+      {notice && !notification && (
+        <div className="ac-msg ac-note" role="status">
+          <span className="ac-msg-k" aria-hidden="true">
+            i
+          </span>
+          <div>
+            <span className="ac-msg-l">{'NOTE //'}</span>
+            <p>{notice}</p>
           </div>
+        </div>
+      )}
 
-          {notice && !notification && (
-            <div style={{ marginTop: 20, display: 'flex', gap: 10, padding: '11px 13px', border: '1px solid var(--accent)', background: 'color-mix(in srgb, var(--accent) 14%, transparent)' }}>
-              <Icon icon="lucide:info" width={15} style={{ flexShrink: 0, marginTop: 1, color: 'var(--accent-ink)' }} />
-              <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: 'var(--ink)' }}>{notice}</p>
-            </div>
-          )}
+      {notification && (
+        <div ref={errorRef} className="ac-msg ac-err" role="alert">
+          <span className="ac-msg-k" aria-hidden="true">
+            !
+          </span>
+          <div>
+            <span className="ac-msg-l">{'ERR //'}</span>
+            <p>{notification}</p>
+          </div>
+        </div>
+      )}
 
-          {notification && (
-            <div style={{ marginTop: 20, display: 'flex', gap: 10, padding: '11px 13px', border: '1px solid var(--danger)', background: 'color-mix(in srgb, var(--danger) 14%, transparent)' }}>
-              <Icon icon="lucide:alert-circle" width={15} style={{ flexShrink: 0, marginTop: 1, color: 'var(--danger)' }} />
-              <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: 'var(--ink)' }}>{notification}</p>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} style={{ marginTop: 22, display: 'grid', gap: 14 }}>
+      <ol className="ac-list">
+        <li className="ac-sel">
+          <div className="ac-item">
+            <span>
+              <span className="ac-mk" aria-hidden="true">
+                ▸
+              </span>
+              {isSignUp ? '1.CREATE ACCOUNT WITH EMAIL' : '1.SIGN IN WITH EMAIL'}
+            </span>
+          </div>
+          <form
+            onSubmit={handleSubmit}
+            className="ac-form"
+            aria-label={isSignUp ? 'Create account with email' : 'Sign in with email'}
+          >
             {isSignUp && (
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={labelStyle}>Full name</span>
+              <label className="ac-field">
+                <span className="ac-lab">
+                  <span>FULL NAME</span>
+                </span>
                 <input
                   type="text"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Richard Henricks"
-                  className="wp-login-input"
-                  style={inputStyle}
+                  className="ac-in"
                 />
               </label>
             )}
-            <label style={{ display: 'grid', gap: 6 }}>
-              <span style={labelStyle}>Email address</span>
+            <label className="ac-field">
+              <span className="ac-lab">
+                <span>EMAIL ADDRESS</span>
+              </span>
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@company.com"
-                className="wp-login-input"
-                style={inputStyle}
+                className="ac-in"
               />
             </label>
-            <label style={{ display: 'grid', gap: 6 }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-                <span style={labelStyle}>Password</span>
+            <label className="ac-field">
+              <span className="ac-lab">
+                <span>PASSWORD</span>
                 {!isSignUp && (
-                  <Link href="/forgot-password" className="wp-login-forgot" style={{ fontSize: 11.5, color: 'var(--accent-ink)' }}>
-                    Forgot?
+                  <Link href="/forgot-password" className="ac-link">
+                    FORGOT?
                   </Link>
                 )}
-              </div>
+              </span>
               <input
                 type="password"
                 required
@@ -267,75 +235,43 @@ export function LoginPageV2() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={isSignUp ? 'At least 8 characters' : '••••••••'}
                 autoComplete={isSignUp ? 'new-password' : 'current-password'}
-                className="wp-login-input"
-                style={inputStyle}
+                className="ac-in"
               />
             </label>
 
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="wp-blueprint wp-login-submit"
-              style={{
-                position: 'relative',
-                marginTop: 6,
-                height: 44,
-                background: 'var(--accent)',
-                color: 'var(--on-accent)',
-                border: 0,
-                fontFamily: 'var(--font-display)',
-                fontWeight: 600,
-                fontSize: 14.5,
-                cursor: isLoading ? 'default' : 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                opacity: isLoading ? 0.7 : 1,
-              }}
-            >
-              <BlueprintCorners />
-              {isLoading ? <Icon icon="lucide:loader-2" className="animate-spin" width={16} /> : isSignUp ? 'Create account' : 'Sign in'}
+            <button type="submit" disabled={isLoading} className="ac-go" aria-label={isLoading ? 'Working' : undefined}>
+              {isLoading ? (
+                <Spinner size={16} stroke={3} />
+              ) : (
+                <>
+                  <span aria-hidden="true">▶</span> {isSignUp ? 'CREATE ACCOUNT' : 'SIGN IN'}
+                </>
+              )}
             </button>
           </form>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '22px 0' }}>
-            <span style={{ flex: 1, height: 1, background: 'var(--line)' }} />
-            <span style={{ fontFamily: 'var(--font-mono-marketing)', fontSize: 10, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--ink3)' }}>or</span>
-            <span style={{ flex: 1, height: 1, background: 'var(--line)' }} />
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <a
-              href={buildOAuthLoginUrl('github', searchParams.get('redirect'))}
-              className="wp-login-oauth"
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, height: 42, border: '1px solid var(--line)', color: 'var(--ink)', fontSize: 13.5 }}
-            >
-              <Icon icon="mdi:github" width={16} />
-              GitHub
-            </a>
-            <a
-              href={buildOAuthLoginUrl('google', searchParams.get('redirect'))}
-              className="wp-login-oauth"
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, height: 42, border: '1px solid var(--line)', color: 'var(--ink)', fontSize: 13.5 }}
-            >
-              <Icon icon="flat-color-icons:google" width={16} />
-              Google
-            </a>
-          </div>
-
-          <p style={{ textAlign: 'center', margin: '22px 0 0', fontSize: 13, color: 'var(--ink2)' }}>
-            {isSignUp ? 'Already have an account?' : 'New to whiparc?'}{' '}
-            <button
-              type="button"
-              onClick={toggleMode}
-              className="wp-login-switch"
-              style={{ color: 'var(--accent-ink)', fontWeight: 600, cursor: 'pointer', background: 'none', border: 0, font: 'inherit', padding: 0 }}
-            >
-              {isSignUp ? 'Sign in' : 'Create account'}
-            </button>
-          </p>
-        </div>
-      </main>
-    </div>
+        </li>
+        <li>
+          <a className="ac-item" href={buildOAuthLoginUrl('github', searchParams.get('redirect'))}>
+            <span>2.CONTINUE WITH GITHUB</span>
+            <GitHubMark />
+          </a>
+        </li>
+        <li>
+          <a className="ac-item" href={buildOAuthLoginUrl('google', searchParams.get('redirect'))}>
+            <span>3.CONTINUE WITH GOOGLE</span>
+            <GoogleMark />
+          </a>
+        </li>
+        <li>
+          <Link className="ac-item" href={switchModeHref}>
+            <span style={{ display: 'block' }}>
+              <span className="ac-item-note">{isSignUp ? 'ALREADY HAVE AN ACCOUNT?' : 'NEW TO WHIPARC?'}</span>
+              {isSignUp ? '4.SIGN IN' : '4.CREATE ACCOUNT'}
+            </span>
+            <span aria-hidden="true">›</span>
+          </Link>
+        </li>
+      </ol>
+    </AccessTerminal>
   );
 }
