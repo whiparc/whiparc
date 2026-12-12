@@ -2,16 +2,20 @@
 
 import { useEffect, useRef, type ReactNode } from 'react';
 
-// How far the SIGNAL dial turns per pixel scrolled: one full turn per 720px.
-const DEG_PER_PX = 0.5;
-// How long the dial keeps its "turning" glow after the last scroll event.
-const SETTLE_MS = 160;
+// SIGNAL dial turn, from the "SIGNAL dial" board of the Arena design canvas:
+// it rests at -135deg and turns 0.4deg per pixel scrolled (one full turn per
+// 900px), easing toward that angle each frame so it feels weighty.
+const REST_DEG = -135;
+const DEG_PER_PX = 0.4;
+const EASE = 0.2;
+// Close enough to stop animating, in degrees.
+const SETTLED = 0.05;
 
 /**
  * The scrolling surface inside the CRT screen. The bezel stays fixed to the
  * viewport and only this layer scrolls, like a page on a monitor. While it
  * scrolls, it turns every SIGNAL dial on the bezel by writing
- * `--ar-dial-turn` (and `data-dial-turning`) on the enclosing `.ar-bezel`.
+ * `--ar-dial-turn` on the enclosing `.ar-bezel`.
  */
 export function ArenaScreen({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -20,22 +24,31 @@ export function ArenaScreen({ children }: { children: ReactNode }) {
     const screen = ref.current;
     if (!screen) return;
     const bezel = screen.closest<HTMLElement>('.ar-bezel');
-    let frame = 0;
-    let settle: ReturnType<typeof setTimeout> | undefined;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const targetAngle = () => REST_DEG + screen.scrollTop * DEG_PER_PX;
 
-    const turn = () => {
-      frame = 0;
-      bezel?.style.setProperty('--ar-dial-turn', `${screen.scrollTop * DEG_PER_PX}deg`);
+    let angle = targetAngle();
+    let frame = 0;
+    const apply = () => bezel?.style.setProperty('--ar-dial-turn', `${angle}deg`);
+
+    const step = () => {
+      const target = targetAngle();
+      angle += (target - angle) * EASE;
+      if (Math.abs(target - angle) < SETTLED) angle = target;
+      apply();
+      frame = angle === target ? 0 : requestAnimationFrame(step);
     };
     const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(turn);
-      if (bezel) bezel.dataset.dialTurning = 'true';
-      clearTimeout(settle);
-      settle = setTimeout(() => {
-        if (bezel) delete bezel.dataset.dialTurning;
-      }, SETTLE_MS);
+      if (reducedMotion.matches) {
+        angle = targetAngle();
+        apply();
+      } else if (!frame) {
+        frame = requestAnimationFrame(step);
+      }
     };
 
+    // Start at the angle for wherever the screen is already scrolled to.
+    apply();
     screen.addEventListener('scroll', onScroll, { passive: true });
     // The page itself never scrolls, so give the screen focus: arrow keys,
     // Page Up/Down and Space then scroll it without a click first.
@@ -44,7 +57,6 @@ export function ArenaScreen({ children }: { children: ReactNode }) {
     return () => {
       screen.removeEventListener('scroll', onScroll);
       cancelAnimationFrame(frame);
-      clearTimeout(settle);
     };
   }, []);
 
