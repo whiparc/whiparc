@@ -3,15 +3,18 @@ package runner
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
+
+	"api/dialcred"
 )
 
 type FileItem struct {
@@ -129,15 +132,57 @@ func isSandbox(canvasJSON string) bool {
 	return !hasCloudTarget
 }
 
+var awsRegionShape = regexp.MustCompile(`^[a-z]{2}(-[a-z]+)+-[0-9]$`)
+
+// targetAWSRegion is the region the generated AWS provider uses: the first AWS
+// Target's, or us-east-1. A value that is not shaped like a region falls back
+// too, since it goes into a request header below.
+func targetAWSRegion(canvasJSON string) string {
+	var canvas struct {
+		Nodes []struct {
+			ID   string                 `json:"id"`
+			Data map[string]interface{} `json:"data"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal([]byte(canvasJSON), &canvas); err == nil {
+		for _, node := range canvas.Nodes {
+			if !strings.HasPrefix(node.ID, "aws_target") {
+				continue
+			}
+			if region, _ := node.Data["region"].(string); awsRegionShape.MatchString(region) {
+				return region
+			}
+			break
+		}
+	}
+	return "us-east-1"
+}
+
+// registerAMIArgs builds the curl call that registers the sandbox image. AMIs
+// belong to a region, and LocalStack takes the region from the credential scope
+// of the Authorization header; without one it registers in us-east-1, where a
+// provider set to another region cannot find it. LocalStack does not check the
+// signature.
+// LocalStack likewise takes the account from the access key ID there: account
+// is a project's 12-digit ID, or "" for the default account.
+func registerAMIArgs(localstackHost, region, account string) []string {
+	accessKey := account
+	if accessKey == "" {
+		accessKey = "test"
+	}
+	return []string{
+		"-s", "-X", "POST", fmt.Sprintf("http://%s:4566/", localstackHost),
+		"-H", "Content-Type: application/x-www-form-urlencoded",
+		"-H", fmt.Sprintf("Authorization: AWS4-HMAC-SHA256 Credential=%s/20260101/%s/ec2/aws4_request, SignedHeaders=host, Signature=0", accessKey, region),
+		"-d", "Action=RegisterImage&Name=whiparc-ami&RootDeviceName=%2Fdev%2Fsda1&Version=2016-11-15",
+	}
+}
+
 // registerLocalStackAMI registers a dummy AMI in LocalStack and returns the assigned AMI ID.
 // LocalStack 3.x does not pre-seed any AMIs, so Terraform fails with "couldn't find resource"
 // unless we register one before running terraform apply.
-func registerLocalStackAMI(localstackHost string) (string, error) {
-	endpoint := fmt.Sprintf("http://%s:4566/", localstackHost)
-	body := "Action=RegisterImage&Name=whiparc-ami&RootDeviceName=%2Fdev%2Fsda1&Version=2016-11-15"
-	cmd := exec.Command("curl", "-s", "-X", "POST", endpoint,
-		"-H", "Content-Type: application/x-www-form-urlencoded",
-		"-d", body)
+func registerLocalStackAMI(localstackHost, region, account string) (string, error) {
+	cmd := childCommand(nil, "curl", registerAMIArgs(localstackHost, region, account)...)
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("curl failed: %w", err)
@@ -160,6 +205,14 @@ type AgentContext struct {
 	ProjectID     string
 	GatewayURL    string
 	PrivateKeyPEM string
+
+	// CheckRunCredentials reports, before any phase starts, whether the Gateway
+	// can accept run credentials, so a run fails early instead of after
+	// Terraform has applied. MintRunCredential returns the credential for one
+	// run's Ansible phase. Both are supplied by the caller, which holds the
+	// Gateway secret; this package never sees it.
+	CheckRunCredentials func() error
+	MintRunCredential   func(runID string) (string, error)
 }
 
 // localAgentHostsINI is the Ansible inventory for a local_agent run. The
@@ -270,46 +323,87 @@ func mergeEnvironments(base []string, overrides []string) []string {
 	return merged
 }
 
+// outputGrace is how long the output of a command that has exited may stay open,
+// because something it started in the background still holds it, before the
+// runner stops reading.
+const outputGrace = 2 * time.Second
+
 // Spawns a command, scans output line-by-line, and streams it with timestamps to logChan
 func spawnCommand(name string, args []string, dir string, env []string, redactor *SecretRedactor, logChan chan<- string) error {
 	ts := time.Now().Format("2006-01-02 15:04:05.000")
 	logChan <- fmt.Sprintf("[%s] [RUNNER] Executing: %s %s\n", ts, name, redactor.Scrub(strings.Join(args, " ")))
 
-	cmd := exec.Command(name, args...)
+	cmd := childCommand(env, name, args...)
 	cmd.Dir = dir
-	if len(env) > 0 {
-		cmd.Env = append(os.Environ(), env...)
-	}
 
-	stdout, err := cmd.StdoutPipe()
+	// The runner owns these pipes instead of using StdoutPipe and StderrPipe:
+	// cmd.Wait closes those as soon as the command exits, which loses output
+	// that has not been read yet.
+	stdout, stdoutW, err := os.Pipe()
 	if err != nil {
 		return err
 	}
-	stderr, err := cmd.StderrPipe()
+	defer stdout.Close()
+	stderr, stderrW, err := os.Pipe()
+	if err != nil {
+		stdoutW.Close()
+		return err
+	}
+	defer stderr.Close()
+	cmd.Stdout, cmd.Stderr = stdoutW, stderrW
+
+	err = cmd.Start()
+	// The child has its own copies; ours would keep the pipes open forever.
+	stdoutW.Close()
+	stderrW.Close()
 	if err != nil {
 		return err
 	}
-
-	if err := cmd.Start(); err != nil {
-		return err
+	if limit := commandTimeLimit(name, args); limit > 0 {
+		timer := time.AfterFunc(limit, func() { _ = cmd.Process.Kill() })
+		defer timer.Stop()
 	}
 
 	outputChan := make(chan string)
+	var scanners sync.WaitGroup
 	scan := func(r io.Reader) {
+		defer scanners.Done()
 		scanner := bufio.NewScanner(r)
 		for scanner.Scan() {
 			outputChan <- scanner.Text()
 		}
-		if err := scanner.Err(); err != nil {
+		// ErrClosed means the runner stopped reading after outputGrace.
+		if err := scanner.Err(); err != nil && !errors.Is(err, os.ErrClosed) {
 			outputChan <- fmt.Sprintf("[ERROR] failed to scan command output: %v", err)
+			// Keep draining so the child cannot block on a full pipe.
+			_, _ = io.Copy(io.Discard, r)
 		}
 	}
-
+	scanners.Add(2)
 	go scan(stdout)
 	go scan(stderr)
 
+	waited := make(chan error, 1)
 	go func() {
-		_ = cmd.Wait()
+		waitErr := cmd.Wait()
+		// Whatever the command left running would keep its pipes open and,
+		// when it runs as the runner account, still run after this run.
+		killProcessGroup(cmd)
+		scanned := make(chan struct{})
+		go func() {
+			scanners.Wait()
+			close(scanned)
+		}()
+		select {
+		case <-scanned:
+		case <-time.After(outputGrace):
+			stdout.Close()
+			stderr.Close()
+			<-scanned
+		}
+		waited <- waitErr
+		// Close the channel only after both scanners are done with it: a
+		// send on a closed channel panics the whole API.
 		close(outputChan)
 	}()
 
@@ -318,15 +412,17 @@ func spawnCommand(name string, args []string, dir string, env []string, redactor
 		logChan <- fmt.Sprintf("[%s] %s\n", tsLine, redactor.Scrub(line))
 	}
 
+	waitErr := <-waited
 	state := cmd.ProcessState
 	if state != nil && !state.Success() {
 		return fmt.Errorf("command failed with exit code %d", state.ExitCode())
 	}
-	return nil
+	return waitErr
 }
 
 func RunPipeline(
 	runID string,
+	projectID string,
 	canvasJSON string,
 	files []FileItem,
 	action string,
@@ -342,46 +438,9 @@ func RunPipeline(
 	isDocker := os.Getenv("IS_DOCKER") == "true"
 	isSandboxRun := isSandbox(canvasJSON)
 	isLocalAgentRun := agentCtx != nil && agentCtx.AgentID != ""
-	runDir := "/app/data/workspace/current"
-	if !isDocker {
-		runDir = "./data/workspace/current"
-	}
 	accumulatedLogs := ""
 
 	redactor := &SecretRedactor{secrets: secretsToMask}
-
-	// Write GCP credentials JSON if present
-	var gcpCredsFilePath string
-	for i, kv := range extraEnv {
-		if strings.HasPrefix(kv, "GOOGLE_CREDENTIALS_CONTENT=") {
-			content := strings.TrimPrefix(kv, "GOOGLE_CREDENTIALS_CONTENT=")
-			gcpCredsFilePath = filepath.Join(runDir, "gcp-creds-temp.json")
-			_ = os.WriteFile(gcpCredsFilePath, []byte(content), 0600)
-			extraEnv[i] = "GOOGLE_CREDENTIALS=" + content
-			extraEnv = append(extraEnv, "GOOGLE_APPLICATION_CREDENTIALS=" + gcpCredsFilePath)
-			break
-		}
-	}
-	if gcpCredsFilePath != "" {
-		defer os.Remove(gcpCredsFilePath)
-	}
-
-	// Write SSH PEM private key if present (only when NOT targeting the local sandbox)
-	var sshKeyFilePath string
-	if !isSandboxRun {
-		for i, kv := range extraEnv {
-			if strings.HasPrefix(kv, "ANSIBLE_SSH_KEY_CONTENT=") {
-				content := strings.TrimPrefix(kv, "ANSIBLE_SSH_KEY_CONTENT=")
-				sshKeyFilePath = filepath.Join(runDir, "ansible-ssh-key-temp.pem")
-				_ = os.WriteFile(sshKeyFilePath, []byte(content), 0600)
-				extraEnv[i] = "ANSIBLE_SSH_KEY_PATH=" + sshKeyFilePath
-				break
-			}
-		}
-	}
-	if sshKeyFilePath != "" {
-		defer os.Remove(sshKeyFilePath)
-	}
 
 	// Helper to emit logs with prepended timestamps
 	emit := func(msg string) {
@@ -402,7 +461,103 @@ func RunPipeline(
 		close(logChan)
 	}()
 
+	// Cleanups run before onComplete reports the run as finished, so that the
+	// project's next run can never overlap them.
+	var cleanups []func()
+	runCleanups := func() {
+		for _, cleanup := range cleanups {
+			cleanup()
+		}
+		cleanups = nil
+	}
+	defer runCleanups()
+	report := onComplete
+	onComplete = func(status string, logs string) {
+		runCleanups()
+		report(status, logs)
+	}
+
+	failSetup := func(err error) {
+		emit(fmt.Sprintf("[ERROR] Failed to prepare the run workspace: %v", err))
+		onComplete("FAILED", accumulatedLogs)
+	}
+
+	ws, err := newWorkspace(projectID, targetName(isSandboxRun))
+	if err != nil {
+		failSetup(err)
+		return
+	}
+	runDir := ws.dir
+
 	emit(fmt.Sprintf("[RUNNER] Starting pipeline run %s (Action: %s, Auto-Cleanup: %t)", runID, action, autoDestroy))
+	if line := describeRunner(isDocker); line != "" {
+		emit(line)
+	}
+
+	// Everything the API does inside the workspace goes through confined
+	// directories (see confined.go), and credential files live in secrets,
+	// outside every workspace. The runner account has to be able to traverse
+	// the workspace, hence 0755.
+	if err := os.MkdirAll(runDir, 0o755); err != nil {
+		failSetup(err)
+		return
+	}
+	runFiles, err := openConfinedDir(runDir)
+	if err != nil {
+		failSetup(err)
+		return
+	}
+	defer runFiles.Close()
+	if err := runFiles.handOver(); err != nil {
+		failSetup(fmt.Errorf("handing the workspace to the runner account: %w", err))
+		return
+	}
+	secrets, err := newSecretsDir()
+	if err != nil {
+		failSetup(err)
+		return
+	}
+	cleanups = append(cleanups, secrets.remove)
+
+	// Write GCP credentials JSON if present
+	for i, kv := range extraEnv {
+		if strings.HasPrefix(kv, "GOOGLE_CREDENTIALS_CONTENT=") {
+			content := strings.TrimPrefix(kv, "GOOGLE_CREDENTIALS_CONTENT=")
+			gcpCredsFilePath, err := secrets.write("gcp-creds.json", []byte(content))
+			if err != nil {
+				failSetup(err)
+				return
+			}
+			extraEnv[i] = "GOOGLE_CREDENTIALS=" + content
+			extraEnv = append(extraEnv, "GOOGLE_APPLICATION_CREDENTIALS="+gcpCredsFilePath)
+			break
+		}
+	}
+
+	// Write SSH PEM private key if present (only when NOT targeting the local sandbox)
+	var sshKeyFilePath string
+	if !isSandboxRun {
+		for i, kv := range extraEnv {
+			if strings.HasPrefix(kv, "ANSIBLE_SSH_KEY_CONTENT=") {
+				content := strings.TrimPrefix(kv, "ANSIBLE_SSH_KEY_CONTENT=")
+				sshKeyFilePath, err = secrets.write("ansible-ssh-key.pem", []byte(content))
+				if err != nil {
+					failSetup(err)
+					return
+				}
+				extraEnv[i] = "ANSIBLE_SSH_KEY_PATH=" + sshKeyFilePath
+				break
+			}
+		}
+	}
+
+	// Both file-writing loops below join these paths onto runDir, so the whole
+	// list has to pass before either one writes anything.
+	if err := ValidateFiles(files); err != nil {
+		emit(fmt.Sprintf("[ERROR] %v", err))
+		onComplete("FAILED", accumulatedLogs)
+		return
+	}
 
 	localstackHost := "localhost"
 	if isDocker {
@@ -475,7 +630,38 @@ func RunPipeline(
 	if len(extraEnv) > 0 {
 		tfEnv = mergeEnvironments(tfEnv, extraEnv)
 	}
-	tfDir := filepath.Join(runDir, "terraform")
+	cacheEnv, err := pluginCacheEnv(ws)
+	if err != nil {
+		failSetup(err)
+		return
+	}
+	tfEnv = mergeEnvironments(tfEnv, cacheEnv)
+	tfDir := ws.terraformDir()
+
+	// Terraform's pointer to the backend the directory was last initialised
+	// with, relative to runDir.
+	backendPointerRel := filepath.Join("terraform", ".terraform", "terraform.tfstate")
+
+	// A local_agent deploy that will run Ansible needs the Gateway to accept run
+	// credentials. Find out now, before Terraform changes anything.
+	if isLocalAgentRun && hasAnsibleNodes && action != "destroy" && action != "plan" {
+		var err error
+		if agentCtx.CheckRunCredentials == nil {
+			err = errors.New("no run credential source configured")
+		} else {
+			err = agentCtx.CheckRunCredentials()
+		}
+		if err != nil {
+			emit(fmt.Sprintf("[ERROR] Sandbox Agent Gateway cannot accept this run: %v", err))
+			emitSliceStatus(allNodeIDs, "failed")
+			onComplete("FAILED", accumulatedLogs)
+			return
+		}
+	}
+
+	ensureStateBucket := func() {
+		_ = spawnCommand("curl", []string{"-X", "PUT", fmt.Sprintf("http://%s:4566/%s", localstackHost, managedStateBucket)}, runDir, nil, redactor, logChan)
+	}
 
 	// ==========================================
 	// ACTION: DESTROY
@@ -487,10 +673,41 @@ func RunPipeline(
 		emitSliceStatus(ansibleNodeIDs, "completed")
 		emitSliceStatus(k8sNodeIDs, "completed")
 
-		if hasTfNodes && fileExists(filepath.Join(tfDir, "main.tf")) {
+		// What gets destroyed is decided by what this project applied, not by
+		// the nodes currently on the canvas.
+		other := ws.sibling(otherTarget(ws.target))
+		applied := ws.appliedState()
+		otherApplied := other.appliedState() != ""
+		hasConfig := fileExists(filepath.Join(tfDir, "main.tf"))
+
+		refuse := func(msg string) {
+			emit("[ERROR] " + msg)
+			emitSliceStatus(tfNodeIDs, "failed")
+			onComplete("FAILED", accumulatedLogs)
+		}
+
+		switch {
+		case applied == "" && otherApplied:
+			refuse(fmt.Sprintf("Nothing is applied on this project's %s target, but its %s target still has applied infrastructure. Set the canvas target to match it and destroy again.", ws.target, other.target))
+			return
+		case applied != "" && !hasConfig:
+			refuse("This project has Terraform state but no matching configuration (it was adopted from the old shared workspace). Run Plan to review the changes, then Deploy once, then Destroy.")
+			return
+		case hasConfig:
+			if otherApplied {
+				emit(fmt.Sprintf("[WARNING] This project's %s target also has applied infrastructure. This run does not destroy it.", other.target))
+			}
 			emit("\n=========================================")
 			emit("[PHASE DESTROY] AWS Teardown (Terraform)")
 			emit("=========================================\n")
+
+			if isDocker && isSandboxRun && ws.usesManagedBucket(ws.terraformDir()) {
+				ensureStateBucket()
+			}
+			if err := runTerraformInit(ws, tfDir, false, tfEnv, redactor, logChan); err != nil {
+				refuse(fmt.Sprintf("Terraform init failed: %v", err))
+				return
+			}
 
 			var tfDestroyWg sync.WaitGroup
 			tfDestroyWg.Add(1)
@@ -513,13 +730,14 @@ func RunPipeline(
 			tfDestroyWg.Wait()
 
 			if destroyErr != nil {
-				emit(fmt.Sprintf("[ERROR] Terraform destroy failed: %v", destroyErr))
-				emitSliceStatus(tfNodeIDs, "failed")
-				onComplete("FAILED", accumulatedLogs)
+				refuse(fmt.Sprintf("Terraform destroy failed: %v", destroyErr))
 				return
 			}
+			if err := ws.markDestroyed(); err != nil {
+				emit(fmt.Sprintf("[WARNING] Failed to record the teardown: %v", err))
+			}
 			emitSliceStatus(tfNodeIDs, "completed")
-		} else {
+		default:
 			emit("[RUNNER] No active Terraform configurations found. Skip teardown.")
 			emitSliceStatus(tfNodeIDs, "completed")
 		}
@@ -533,8 +751,9 @@ func RunPipeline(
 	// ACTION: PLAN (DRY RUN)
 	// ==========================================
 	// Deliberately Terraform-only and read-only, per product-memory 08.5 item
-	// A9's "keep v1 simple" scoping: writes the compiled files, runs `terraform
-	// init` + `plan` (no -auto-approve — plan never mutates state), and stops.
+	// A9's "keep v1 simple" scoping: writes the compiled Terraform files to a
+	// scratch directory (see preparePlanDir), runs `terraform init` + `plan`
+	// (no -auto-approve — plan never mutates state), and stops.
 	// No Ansible/Kubernetes phases (a "dry run" of a config-management/K8s
 	// apply isn't the same operation and isn't what this feature asks for),
 	// no local_agent/SSH routing (never reached, since Ansible is skipped),
@@ -544,30 +763,37 @@ func RunPipeline(
 	if action == "plan" {
 		emitSliceStatus(allNodeIDs, "pending")
 
+		var mainTf string
+		hasMainTf := false
+		others := map[string]string{}
 		for _, file := range files {
-			fullPath := filepath.Join(runDir, file.Path)
-			dirPath := filepath.Dir(fullPath)
-			if err := os.MkdirAll(dirPath, 0755); err != nil {
-				emit(fmt.Sprintf("[ERROR] Failed to create dir %s: %v", dirPath, err))
-				onComplete("FAILED", accumulatedLogs)
-				return
+			name, ok := terraformFileName(file.Path)
+			if !ok {
+				continue
 			}
-			content := file.Content
-			if file.Path == "terraform/main.tf" {
-				content = strings.ReplaceAll(content, "http://localhost:4566", fmt.Sprintf("http://%s:4566", localstackHost))
+			if name == "main.tf" {
+				mainTf, hasMainTf = file.Content, true
+			} else {
+				others[name] = file.Content
 			}
-			if err := os.WriteFile(fullPath, []byte(content), 0644); err != nil {
-				emit(fmt.Sprintf("[ERROR] Failed to write file %s: %v", file.Path, err))
-				onComplete("FAILED", accumulatedLogs)
-				return
-			}
-			emit(fmt.Sprintf("[COMPILER] Created %s", file.Path))
 		}
 
-		if !hasTfNodes || !fileExists(filepath.Join(tfDir, "main.tf")) {
+		if !hasTfNodes || !hasMainTf {
 			emit("\n[RUNNER] No Terraform configuration on this canvas — nothing to plan.")
 			onComplete("SUCCESS", accumulatedLogs)
 			return
+		}
+
+		cleanupPlan, err := ws.preparePlanDir(mainTf, others, localstackHost)
+		cleanups = append(cleanups, cleanupPlan)
+		if err != nil {
+			failSetup(err)
+			return
+		}
+		planDir := ws.planDir()
+		emit("[COMPILER] Created terraform/main.tf")
+		if ws.appliedState() == stateInS3 && !ws.usesManagedBucket(planDir) {
+			emit("[WARNING] The applied state is in the sandbox S3 backend but the planned configuration has none, so this plan compares against an empty state.")
 		}
 
 		emit("\n=========================================")
@@ -576,7 +802,7 @@ func RunPipeline(
 
 		if isDocker && isSandboxRun {
 			emit("[RUNNER] Ensuring LocalStack S3 state bucket exists...")
-			_ = spawnCommand("curl", []string{"-X", "PUT", fmt.Sprintf("http://%s:4566/whiparc-state-bucket", localstackHost)}, runDir, nil, redactor, logChan)
+			ensureStateBucket()
 			// Deliberately no AMI pre-registration here (unlike the deploy
 			// path): a plan never calls the provider to validate a new
 			// resource's own attribute values like an AMI ID, only init's
@@ -584,14 +810,14 @@ func RunPipeline(
 			// harmless for a plan and patching it would be dead work.
 		}
 
-		_ = os.Remove(filepath.Join(tfDir, ".terraform", "terraform.tfstate"))
-		if err := spawnCommand("terraform", []string{"init", "-reconfigure", "-input=false", "-force-copy"}, tfDir, tfEnv, redactor, logChan); err != nil {
+		// Never -force-copy here: a plan must not move state.
+		if err := runTerraformInit(ws, planDir, false, tfEnv, redactor, logChan); err != nil {
 			emit(fmt.Sprintf("[ERROR] Terraform init failed: %v", err))
 			onComplete("FAILED", accumulatedLogs)
 			return
 		}
 
-		planErr := spawnCommand("terraform", []string{"plan", "-input=false"}, tfDir, tfEnv, redactor, logChan)
+		planErr := spawnCommand("terraform", []string{"plan", "-input=false"}, planDir, tfEnv, redactor, logChan)
 		if planErr != nil {
 			emit(fmt.Sprintf("[ERROR] Terraform plan failed: %v", planErr))
 			onComplete("FAILED", accumulatedLogs)
@@ -609,21 +835,57 @@ func RunPipeline(
 	emitSliceStatus(allNodeIDs, "pending")
 	emitSliceStatus(targetNodeIDs, "completed")
 
-	for _, file := range files {
-		fullPath := filepath.Join(runDir, file.Path)
-		dirPath := filepath.Dir(fullPath)
+	if err := ws.clearRunFiles(); err != nil {
+		failSetup(err)
+		return
+	}
 
-		if err := os.MkdirAll(dirPath, 0755); err != nil {
-			emit(fmt.Sprintf("[ERROR] Failed to create dir %s: %v", dirPath, err))
-			onComplete("FAILED", accumulatedLogs)
+	// The applied Terraform configuration is replaced only by a run that is
+	// going to apply a new one. Otherwise it stays, so that destroy can still
+	// find resources after the Terraform nodes have left the canvas.
+	runTerraform := false
+	if hasTfNodes {
+		for _, file := range files {
+			if name, ok := terraformFileName(file.Path); ok && name == "main.tf" {
+				runTerraform = true
+			}
+		}
+	}
+	// keepNewConfig is set once the new configuration is good enough to apply.
+	// A run that ends before that puts the previous files back, so a broken
+	// deploy cannot leave destroy without a usable configuration.
+	keepNewConfig := false
+	previousState := ws.appliedState()
+	if runTerraform {
+		previous, err := ws.readTerraformConfig("terraform")
+		if err != nil {
+			failSetup(err)
 			return
 		}
+		cleanups = append(cleanups, func() {
+			if keepNewConfig {
+				return
+			}
+			if err := ws.restoreTerraformConfig("terraform", previous); err != nil {
+				emit(fmt.Sprintf("[WARNING] Failed to restore the previous Terraform configuration: %v", err))
+			}
+		})
+		if err := ws.removeTerraformConfig("terraform"); err != nil {
+			failSetup(err)
+			return
+		}
+	}
 
+	for _, file := range files {
+		if !runTerraform && strings.HasPrefix(path.Clean(file.Path), "terraform/") {
+			emit(fmt.Sprintf("[COMPILER] Ignored %s (this run does not apply Terraform; the applied configuration is kept)", file.Path))
+			continue
+		}
 		content := file.Content
 
 		// --- LOCAL SANDBOX OVERRIDES ---
 		if file.Path == "terraform/main.tf" {
-			content = strings.ReplaceAll(content, "http://localhost:4566", fmt.Sprintf("http://%s:4566", localstackHost))
+			content = ws.prepareMainTf(content, localstackHost)
 		}
 
 		if file.Path == "ansible/hosts.ini" && isLocalAgentRun {
@@ -686,7 +948,7 @@ ansible_python_interpreter=/usr/bin/python3`, "__COLON__", ":")
 			content = strings.ReplaceAll(content, "__APP_SRC_DIR__", appDir)
 		}
 
-		if err := os.WriteFile(fullPath, []byte(content), 0644); err != nil {
+		if err := runFiles.writeFile(file.Path, []byte(content), 0644); err != nil {
 			emit(fmt.Sprintf("[ERROR] Failed to write file %s: %v", file.Path, err))
 			onComplete("FAILED", accumulatedLogs)
 			return
@@ -707,7 +969,7 @@ ansible_python_interpreter=/usr/bin/python3`, "__COLON__", ":")
 			branch = "main"
 		}
 		appDir := filepath.Join(runDir, "app")
-		_ = os.RemoveAll(appDir)
+		_ = runFiles.removeAll("app")
 
 		cloneArgs := []string{"clone", "--branch", branch, "--depth", "1", repoConfig.URL, appDir}
 		if err := spawnCommand("git", cloneArgs, runDir, nil, redactor, logChan); err != nil {
@@ -726,19 +988,18 @@ ansible_python_interpreter=/usr/bin/python3`, "__COLON__", ":")
 
 	appDir := filepath.Join(runDir, "app")
 	if !fileExists(appDir) {
-		_ = os.MkdirAll(appDir, 0755)
-		_ = os.WriteFile(filepath.Join(appDir, "placeholder.txt"), []byte("placeholder"), 0644)
+		_ = runFiles.writeFile(filepath.Join("app", "placeholder.txt"), []byte("placeholder"), 0644)
 	}
 
 	// Phase 1: Terraform (Provisioning)
-	if hasTfNodes && fileExists(filepath.Join(tfDir, "main.tf")) {
+	if runTerraform {
 		emit("\n=========================================")
 		emit("[PHASE 01] Cloud Infrastructure Provisioning")
 		emit("=========================================\n")
 		if isDocker {
-			mainTfPath := filepath.Join(tfDir, "main.tf")
+			mainTfRel := filepath.Join("terraform", "main.tf")
 			isLocalStack := false
-			if content, err := os.ReadFile(mainTfPath); err == nil {
+			if content, err := runFiles.readFile(mainTfRel); err == nil {
 				if strings.Contains(string(content), "whiparc-state-bucket") {
 					isLocalStack = true
 				}
@@ -749,38 +1010,63 @@ ansible_python_interpreter=/usr/bin/python3`, "__COLON__", ":")
 
 			if isLocalStack {
 				emit("[RUNNER] Ensuring LocalStack S3 state bucket exists...")
-				_ = spawnCommand("curl", []string{"-X", "PUT", fmt.Sprintf("http://%s:4566/whiparc-state-bucket", localstackHost)}, runDir, nil, redactor, logChan)
+				ensureStateBucket()
 
 				emit("[RUNNER] Pre-registering dummy AMI in LocalStack...")
-				if amiID, err := registerLocalStackAMI(localstackHost); err != nil {
+				account := ""
+				if ws.target == targetSandbox {
+					account = ws.localStackAccount()
+				}
+				if amiID, err := registerLocalStackAMI(localstackHost, targetAWSRegion(canvasJSON), account); err != nil {
 					emit(fmt.Sprintf("[RUNNER] Warning: AMI pre-registration failed: %v", err))
 				} else {
 					emit(fmt.Sprintf("[RUNNER] Registered LocalStack AMI: %s — patching main.tf", amiID))
-					if content, err := os.ReadFile(mainTfPath); err == nil {
+					if content, err := runFiles.readFile(mainTfRel); err == nil {
 						re := regexp.MustCompile(`ami\s*=\s*"[^"]*"`)
 						patched := re.ReplaceAllString(string(content), fmt.Sprintf(`ami = "%s"`, amiID))
-						_ = os.WriteFile(mainTfPath, []byte(patched), 0644)
+						_ = runFiles.writeFile(mainTfRel, []byte(patched), 0644)
 					}
 				}
 			}
 		}
 
 		// Clean up previous backend state pointer to avoid "Unsetting previously set backend s3" init errors when switching targets
-		_ = os.Remove(filepath.Join(tfDir, ".terraform", "terraform.tfstate"))
+		_ = runFiles.remove(backendPointerRel)
 
 		// -force-copy answers "yes" to Terraform's backend state-migration
-		// prompt automatically. Without it, `-input=false` (required since
-		// this runs unattended) makes init fail outright with "Can't ask
-		// approval for state migration" whenever the backend config changes
-		// between runs of the same workspace and existing state needs
-		// migrating — e.g. LocalStack sandbox runs re-targeting the same
-		// state bucket after prior runs. Safe to force here: this is
-		// throwaway sandbox/live state Terraform manages itself, not a
-		// destructive action on user data.
-		if err := spawnCommand("terraform", []string{"init", "-reconfigure", "-input=false", "-force-copy"}, tfDir, tfEnv, redactor, logChan); err != nil {
+		// prompt, which -input=false would otherwise turn into a failure. Only
+		// sandbox runs get it: a sandbox project can go from local state to the
+		// S3 backend, and both describe the same LocalStack resources. A live
+		// target never changes backend, so a prompt there should stop the run.
+		if err := runTerraformInit(ws, tfDir, ws.target == targetSandbox, tfEnv, redactor, logChan); err != nil {
 			emit(fmt.Sprintf("[ERROR] Terraform init failed: %v", err))
 			emitSliceStatus(tfNodeIDs, "failed")
 			onComplete("FAILED", accumulatedLogs)
+			return
+		}
+
+		location := stateInLocal
+		if ws.usesManagedBucket(ws.terraformDir()) {
+			location = stateInS3
+		}
+		// If init moved the state to another backend, the new configuration is
+		// the only one that matches it, whatever happens next.
+		if previousState != "" && previousState != location {
+			keepNewConfig = true
+			if err := ws.markApplied(location); err != nil {
+				failSetup(err)
+				return
+			}
+		}
+		if err := spawnCommand("terraform", []string{"validate"}, tfDir, tfEnv, redactor, logChan); err != nil {
+			emit(fmt.Sprintf("[ERROR] Terraform configuration is invalid: %v", err))
+			emitSliceStatus(tfNodeIDs, "failed")
+			onComplete("FAILED", accumulatedLogs)
+			return
+		}
+		keepNewConfig = true
+		if err := ws.markApplied(location); err != nil {
+			failSetup(err)
 			return
 		}
 
@@ -811,36 +1097,34 @@ ansible_python_interpreter=/usr/bin/python3`, "__COLON__", ":")
 		}
 
 		// Resolve public IP in hosts.ini from Terraform outputs
-		hostsPath := filepath.Join(runDir, "ansible", "hosts.ini")
-		if fileExists(hostsPath) {
-			hostsBytes, err := os.ReadFile(hostsPath)
+		hostsRel := filepath.Join("ansible", "hosts.ini")
+		if fileExists(filepath.Join(runDir, hostsRel)) {
+			hostsBytes, err := runFiles.readFile(hostsRel)
 			if err == nil {
 				hostsContent := string(hostsBytes)
 				
 				// Resolve AWS Public IP
-				cmdAws := exec.Command("terraform", "output", "-raw", "web_server_public_ip")
+				cmdAws := childCommand(tfEnv, "terraform", "output", "-raw", "web_server_public_ip")
 				cmdAws.Dir = tfDir
-				cmdAws.Env = append(os.Environ(), tfEnv...)
 				if out, err := cmdAws.Output(); err == nil {
 					publicIP := strings.TrimSpace(string(out))
 					if publicIP != "" && !strings.Contains(publicIP, "No outputs") {
 						re := regexp.MustCompile(`aws_instance\.[a-zA-Z0-9_-]+\.public_ip`)
 						hostsContent = re.ReplaceAllString(hostsContent, publicIP)
-						_ = os.WriteFile(hostsPath, []byte(hostsContent), 0644)
+						_ = runFiles.writeFile(hostsRel, []byte(hostsContent), 0644)
 						emit(fmt.Sprintf("[RUNNER] Resolved AWS public IP: %s", publicIP))
 					}
 				}
 
 				// Resolve GCP Public IP
-				cmdGcp := exec.Command("terraform", "output", "-raw", "gcp_instance_public_ip")
+				cmdGcp := childCommand(tfEnv, "terraform", "output", "-raw", "gcp_instance_public_ip")
 				cmdGcp.Dir = tfDir
-				cmdGcp.Env = append(os.Environ(), tfEnv...)
 				if out, err := cmdGcp.Output(); err == nil {
 					publicIP := strings.TrimSpace(string(out))
 					if publicIP != "" && !strings.Contains(publicIP, "No outputs") {
 						re := regexp.MustCompile(`google_compute_instance\.[a-zA-Z0-9_-]+\.public_ip`)
 						hostsContent = re.ReplaceAllString(hostsContent, publicIP)
-						_ = os.WriteFile(hostsPath, []byte(hostsContent), 0644)
+						_ = runFiles.writeFile(hostsRel, []byte(hostsContent), 0644)
 						emit(fmt.Sprintf("[RUNNER] Resolved GCP public IP: %s", publicIP))
 					}
 				}
@@ -848,12 +1132,15 @@ ansible_python_interpreter=/usr/bin/python3`, "__COLON__", ":")
 		}
 
 		// Invoke dynamic parameter passing hydrator bridge
-		if err := HydrateDynamicParameters(runDir, "terraform"); err != nil {
+		if err := HydrateDynamicParameters(runDir, "terraform", tfEnv); err != nil {
 			emit(fmt.Sprintf("[WARNING] Hydration of dynamic parameters failed: %v", err))
 		} else {
 			emit("[RUNNER] Hydrated all dynamic variable parameter expressions successfully")
 		}
 
+		emitSliceStatus(tfNodeIDs, "completed")
+	} else if hasTfNodes {
+		emit("\n[PHASE 01] Skipped (this run did not include terraform/main.tf)")
 		emitSliceStatus(tfNodeIDs, "completed")
 	} else {
 		emit("\n[PHASE 01] Skipped (No Terraform provisioning nodes present on canvas)")
@@ -873,10 +1160,9 @@ ansible_python_interpreter=/usr/bin/python3`, "__COLON__", ":")
 			// Per-installation key uploaded once during pairing (see
 			// obsidian_memory/08.4) — decrypted by the caller and handed in via
 			// agentCtx, never persisted server-side outside the vault.
-			tmpKeyPath := fmt.Sprintf("/tmp/agent_key_%s", runID)
-			_ = os.WriteFile(tmpKeyPath, []byte(agentCtx.PrivateKeyPEM), 0600)
-			defer os.Remove(tmpKeyPath)
-			activeKeyPath = tmpKeyPath
+			if p, err := secrets.write("agent-key", []byte(agentCtx.PrivateKeyPEM)); err == nil {
+				activeKeyPath = p
+			}
 		} else if sshKeyFilePath != "" {
 			activeKeyPath = sshKeyFilePath
 		} else if isSandboxRun {
@@ -893,11 +1179,10 @@ ansible_python_interpreter=/usr/bin/python3`, "__COLON__", ":")
 				keySourcePath = "../../sandbox/id_rsa"
 			}
 			if fileExists(keySourcePath) {
-				tmpKeyPath := fmt.Sprintf("/tmp/id_rsa_%s", runID)
 				keyData, _ := os.ReadFile(keySourcePath)
-				_ = os.WriteFile(tmpKeyPath, keyData, 0600)
-				defer os.Remove(tmpKeyPath)
-				activeKeyPath = tmpKeyPath
+				if p, err := secrets.write("sandbox-key", keyData); err == nil {
+					activeKeyPath = p
+				}
 			}
 		}
 
@@ -930,6 +1215,23 @@ ansible_python_interpreter=/usr/bin/python3`, "__COLON__", ":")
 			ansibleArgs = append(ansibleArgs, "-vvv")
 		}
 
+		var runCredential string
+		if isLocalAgentRun {
+			var err error
+			if agentCtx.MintRunCredential == nil {
+				err = errors.New("no run credential source configured")
+			} else {
+				runCredential, err = agentCtx.MintRunCredential(runID)
+			}
+			if err != nil {
+				emit(fmt.Sprintf("[ERROR] Could not create a Gateway credential for this run: %v", err))
+				emitSliceStatus(ansibleNodeIDs, "failed")
+				onComplete("FAILED", accumulatedLogs)
+				return
+			}
+			redactor.secrets = append(redactor.secrets, runCredential)
+		}
+
 		ansibleIdx := 0
 		var ansibleWg sync.WaitGroup
 		ansibleWg.Add(1)
@@ -949,7 +1251,17 @@ ansible_python_interpreter=/usr/bin/python3`, "__COLON__", ":")
 				}
 			}
 		}()
-		ansibleErr := spawnCommand("ansible-playbook", ansibleArgs, ansibleDir, mergeEnvironments(nil, extraEnv), redactor, ansibleWrapped)
+		ansibleEnv := mergeEnvironments(nil, extraEnv)
+		if isLocalAgentRun {
+			// The ProxyCommand from localAgentHostsINI (`whiparc sandbox
+			// proxy`) runs underneath ansible-playbook and authenticates to
+			// the Gateway's /runner/dial with this credential. It names one
+			// project, one agent and one run and expires; the client's
+			// playbook can read it, but it opens nothing else. The
+			// deployment-wide Gateway secret is never passed to a child.
+			ansibleEnv = append(ansibleEnv, dialcred.EnvVar+"="+runCredential)
+		}
+		ansibleErr := spawnCommand("ansible-playbook", ansibleArgs, ansibleDir, ansibleEnv, redactor, ansibleWrapped)
 		close(ansibleWrapped)
 		ansibleWg.Wait()
 		if ansibleErr != nil {
@@ -978,7 +1290,11 @@ ansible_python_interpreter=/usr/bin/python3`, "__COLON__", ":")
 			kubectlArgs = append(kubectlArgs, "--v=6")
 		}
 
-		if err := spawnCommand("kubectl", kubectlArgs, k8sDir, mergeEnvironments(nil, extraEnv), redactor, logChan); err != nil {
+		// kubectl has no per-run cluster credential; it targets whatever
+		// cluster the operator configured for the API.
+		kubectlEnv := mergeEnvironments(hostEnv("KUBECONFIG", "KUBERNETES_SERVICE_HOST", "KUBERNETES_SERVICE_PORT"), extraEnv)
+
+		if err := spawnCommand("kubectl", kubectlArgs, k8sDir, kubectlEnv, redactor, logChan); err != nil {
 			emit(fmt.Sprintf("[ERROR] kubectl apply failed: %v", err))
 			emitSliceStatus(k8sNodeIDs, "failed")
 			onComplete("FAILED", accumulatedLogs)
@@ -990,14 +1306,18 @@ ansible_python_interpreter=/usr/bin/python3`, "__COLON__", ":")
 		emitSliceStatus(k8sNodeIDs, "completed")
 	}
 
-	if autoDestroy && hasTfNodes && fileExists(filepath.Join(tfDir, "main.tf")) {
+	if autoDestroy && runTerraform {
 		if onStatusChange != nil {
 			onStatusChange("CLEANUP")
 		}
 		emit("\n=========================================")
 		emit("[PHASE CLEANUP] Ephemeral Auto-Destruction")
 		emit("=========================================\n")
-		_ = spawnCommand("terraform", []string{"destroy", "-auto-approve"}, tfDir, tfEnv, redactor, logChan)
+		if err := spawnCommand("terraform", []string{"destroy", "-auto-approve"}, tfDir, tfEnv, redactor, logChan); err != nil {
+			emit(fmt.Sprintf("[WARNING] Auto-cleanup failed, so resources may remain. Run Destroy to retry: %v", err))
+		} else if err := ws.markDestroyed(); err != nil {
+			emit(fmt.Sprintf("[WARNING] Failed to record the teardown: %v", err))
+		}
 	}
 
 	emit("\n[RUNNER] Pipeline execution completed successfully!")

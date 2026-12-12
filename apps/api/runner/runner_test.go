@@ -209,3 +209,25 @@ func TestCLIHelperPathRespectsOverrideEnvVar(t *testing.T) {
 		t.Errorf("cliHelperPath() with override = %q, want %q", got, "/opt/whiparc/bin/whiparc")
 	}
 }
+
+// The sandbox image has to be registered in the region the provider uses, or a
+// LocalStack run for any region but us-east-1 cannot find it.
+func TestTargetAWSRegion(t *testing.T) {
+	cases := []struct{ name, canvas, want string }{
+		{"no target", `{"nodes":[{"id":"nginx_1","data":{}}]}`, "us-east-1"},
+		{"untouched target", `{"nodes":[{"id":"aws_target_1","data":{"tech":"Target"}}]}`, "us-east-1"},
+		{"chosen region", `{"nodes":[{"id":"aws_target_1","data":{"region":"ap-south-1"}}]}`, "ap-south-1"},
+		{"first target decides", `{"nodes":[{"id":"aws_target_1","data":{"region":"eu-west-1"}},{"id":"aws_target_2","data":{"region":"ap-south-1"}}]}`, "eu-west-1"},
+		{"not a region", `{"nodes":[{"id":"aws_target_1","data":{"region":"us-east-1/s3\r\nX: y"}}]}`, "us-east-1"},
+		{"unreadable", `nope`, "us-east-1"},
+	}
+	for _, c := range cases {
+		if got := targetAWSRegion(c.canvas); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+	args := strings.Join(registerAMIArgs("localhost", "ap-south-1", ""), " ")
+	if !strings.Contains(args, "Credential=test/20260101/ap-south-1/ec2/aws4_request") {
+		t.Errorf("the registration does not name the region: %s", args)
+	}
+}

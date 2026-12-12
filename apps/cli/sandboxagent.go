@@ -14,6 +14,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -393,26 +394,41 @@ func sandboxProxyCmd() *cobra.Command {
 	return cmd
 }
 
-func runSandboxProxy(cmd *cobra.Command, args []string) {
-	agentID, _ := cmd.Flags().GetString("agent-id")
-	service, _ := cmd.Flags().GetString("service")
-	gatewayURL, _ := cmd.Flags().GetString("gateway")
-	projectID, _ := cmd.Flags().GetString("project")
-	if projectID == "" {
-		projectID = os.Getenv("WHIPARC_AGENT_PROJECT_ID")
-	}
-	// Read from the environment, not a flag, so the secret never shows up in
-	// `ps`/process logs on the Runner's host — set on the Runner's process env
-	// alongside GATEWAY_URL (see apps/api/runner/runner.go's local_agent branch).
-	secret := os.Getenv("WHIPARC_GATEWAY_SECRET")
+// The proxy authenticates to the Gateway's /runner/dial with the per-run
+// credential the API's runner puts in this process's environment: it names one
+// project, one agent and one run, expires, and opens nothing but /runner/dial.
+// The deployment-wide Gateway secret is the older mechanism and is only read as
+// a fallback, for a runner that predates run credentials. A current runner never
+// sets it, because this process is started underneath a client-supplied
+// playbook.
+const (
+	runCredentialEnv          = "WHIPARC_RUN_CREDENTIAL"
+	runCredentialHeader       = "X-Gateway-Run-Credential"
+	legacyGatewaySecretEnv    = "WHIPARC_GATEWAY_SECRET"
+	legacyGatewaySecretHeader = "X-Gateway-Runner-Secret"
+)
 
-	if agentID == "" || service == "" || gatewayURL == "" || projectID == "" || secret == "" {
-		log.Fatal("sandbox proxy: --agent-id, --service, --gateway, a project id, and WHIPARC_GATEWAY_SECRET are all required")
+// proxyDialHeader picks the authentication header for /runner/dial. The run
+// credential wins; when it is set the legacy secret is never sent, even if it
+// is also present in the environment.
+func proxyDialHeader(getenv func(string) string) (http.Header, error) {
+	header := http.Header{}
+	if credential := getenv(runCredentialEnv); credential != "" {
+		header.Set(runCredentialHeader, credential)
+		return header, nil
 	}
+	if secret := getenv(legacyGatewaySecretEnv); secret != "" {
+		header.Set(legacyGatewaySecretHeader, secret)
+		return header, nil
+	}
+	return nil, fmt.Errorf("%s is required", runCredentialEnv)
+}
 
+// proxyDialURL builds the Gateway's /runner/dial WebSocket URL.
+func proxyDialURL(gatewayURL, agentID, service, projectID string) (string, error) {
 	u, err := url.Parse(gatewayURL)
 	if err != nil {
-		log.Fatalf("sandbox proxy: invalid gateway url: %v", err)
+		return "", err
 	}
 	switch u.Scheme {
 	case "http":
@@ -426,10 +442,36 @@ func runSandboxProxy(cmd *cobra.Command, args []string) {
 	q.Set("service", service)
 	q.Set("project_id", projectID)
 	u.RawQuery = q.Encode()
+	return u.String(), nil
+}
 
-	dialer := websocket.DefaultDialer
-	header := map[string][]string{"X-Gateway-Runner-Secret": {secret}}
-	ws, _, err := dialer.Dial(u.String(), header)
+func runSandboxProxy(cmd *cobra.Command, args []string) {
+	agentID, _ := cmd.Flags().GetString("agent-id")
+	service, _ := cmd.Flags().GetString("service")
+	gatewayURL, _ := cmd.Flags().GetString("gateway")
+	projectID, _ := cmd.Flags().GetString("project")
+	if projectID == "" {
+		projectID = os.Getenv("WHIPARC_AGENT_PROJECT_ID")
+	}
+	// Read from the environment, not a flag, so the credential never shows up in
+	// `ps`/process logs on the Runner's host — set by the Runner on the
+	// ansible-playbook process (see apps/api/runner/runner.go's local_agent
+	// branch).
+	header, authErr := proxyDialHeader(os.Getenv)
+
+	if agentID == "" || service == "" || gatewayURL == "" || projectID == "" {
+		log.Fatal("sandbox proxy: --agent-id, --service, --gateway and a project id are all required")
+	}
+	if authErr != nil {
+		log.Fatalf("sandbox proxy: %v (the runner sets it for each local_agent run)", authErr)
+	}
+
+	dialURL, err := proxyDialURL(gatewayURL, agentID, service, projectID)
+	if err != nil {
+		log.Fatalf("sandbox proxy: invalid gateway url: %v", err)
+	}
+
+	ws, _, err := websocket.DefaultDialer.Dial(dialURL, header)
 	if err != nil {
 		log.Fatalf("sandbox proxy: dial gateway: %v", err)
 	}

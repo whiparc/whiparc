@@ -55,6 +55,16 @@ FROM ghcr.io/whiparc/whiparc-runner-base:${BASE_IMAGE_TAG}
 ENV IS_DOCKER=true
 ENV PORT=8080
 
+# Terraform, Ansible, kubectl and git run client-supplied content, so the API
+# starts them as this account instead of as itself. The API stays root so that it
+# can; the account has no supplementary groups. As the API's own user, a child can
+# read the API's environment and memory through /proc, however few variables it
+# was handed. See apps/api/runner/runas.go. Created here, not in the base image,
+# so it exists whichever BASE_IMAGE_TAG this builds on. Set WHIPARC_RUNNER_USER
+# empty to run children as the API's own user again.
+RUN useradd --system --uid 10001 --user-group --create-home --home-dir /home/runner --shell /bin/sh runner
+ENV WHIPARC_RUNNER_USER=runner
+
 WORKDIR /app
 COPY --link --from=builder-api /out/api-server .
 COPY --link --from=builder-cli /out/whiparc /usr/local/bin/whiparc

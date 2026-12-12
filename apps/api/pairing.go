@@ -27,9 +27,11 @@ import (
 // outbound tunnel, and calls back into these endpoints over HTTP so this API
 // stays the single source of truth for pairing state.
 
-// gatewayRunnerSecret authenticates the Gateway's server-to-server callback
-// and, indirectly, the "whiparc sandbox proxy" ProxyCommand helper the
-// Runner spawns — both present it as X-Gateway-Runner-Secret.
+// gatewayRunnerSecret authenticates the Gateway's server-to-server callbacks
+// and this API's own calls to the Gateway, as X-Gateway-Runner-Secret. It is
+// never given to a process the runner starts: the "whiparc sandbox proxy"
+// ProxyCommand helper authenticates with a per-run credential derived from it
+// (see run_credential.go and package dialcred).
 func gatewayRunnerSecret() string {
 	return os.Getenv("GATEWAY_RUNNER_SECRET")
 }
@@ -549,6 +551,9 @@ func resolvePairedAgent(projectID string) *runner.AgentContext {
 		ProjectID:     projectID,
 		GatewayURL:    gatewayBaseURL(),
 		PrivateKeyPEM: string(plainText),
+
+		CheckRunCredentials: checkGatewayAcceptsRunCredentials,
+		MintRunCredential:   mintRunCredential(projectID, agentID),
 	}
 }
 
