@@ -10,14 +10,14 @@ test("landing page renders", async ({ page }) => {
 
 test("login page shows the sign-in form", async ({ page }) => {
   await page.goto("/login");
-  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "IDENTIFY OPERATOR" })).toBeVisible();
   await expect(page.getByPlaceholder("you@company.com")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 });
 
 test("login page switches to sign-up mode", async ({ page }) => {
   await page.goto("/login?mode=signup");
-  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "REGISTER OPERATOR" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
 });
 
@@ -30,4 +30,32 @@ test("docs page renders", async ({ page }) => {
   await page.goto("/docs");
   await expect(page).toHaveTitle(/Whiparc/);
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+});
+
+test("arena landing renders", async ({ page }) => {
+  await page.goto("/arena");
+  await expect(page).toHaveTitle(/Whiparc Arena/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Debug real infra.");
+});
+
+test("arena challenges filter by category", async ({ page }) => {
+  await page.goto("/arena/challenges");
+  await page.getByRole("button", { name: "Security" }).click();
+  await expect(page.getByText("Zero Trust, Zero Downtime")).toBeVisible();
+  await expect(page.getByText("The VPC That Cried Wolf")).toHaveCount(0);
+});
+
+test("arena case intro opens from the archive", async ({ page }) => {
+  await page.goto("/arena/archive");
+  await page.getByRole("link", { name: /Open case/i }).click();
+  await expect(page).toHaveURL(/\/arena\/archive\/the-pipeline-is-on-fire/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("The Pipeline Is On Fire");
+});
+
+test("arena console opens from the case file", async ({ page }) => {
+  await page.goto("/arena/archive/the-pipeline-is-on-fire");
+  await page.getByRole("link", { name: /Enter the console/i }).click();
+  await expect(page).toHaveURL(/\/arena\/archive\/the-pipeline-is-on-fire\/console/);
+  await page.getByRole("tab", { name: "Validation output" }).click();
+  await expect(page.getByText("2 / 3 checks passed")).toBeVisible();
 });

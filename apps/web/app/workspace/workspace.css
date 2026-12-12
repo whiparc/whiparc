@@ -263,3 +263,18 @@
 .wp-ws-danger:hover {
   background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
+
+/* Arena look: the canvas reads as the design's CRT screen, with its
+   scanlines, vignette and inner shadow (values from the Workspace design).
+   The overlay takes no pointer events, so the editor works as before. */
+.wp-root[data-look='arena'] main[data-tour='canvas']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.5) 100%),
+    repeating-linear-gradient(rgba(0, 0, 0, 0) 0px, rgba(0, 0, 0, 0) 2px, rgba(0, 0, 0, 0.26) 3px);
+  box-shadow: inset 0 0 50px rgba(0, 0, 0, 0.8), inset 0 0 2px rgba(255, 106, 61, 0.3);
+}

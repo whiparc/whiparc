@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Icon } from '@iconify/react';
+import { AccessStatusScreen } from '../../components/arena/ArenaAccess';
 import { useAuthStore } from '../../store/useAuthStore';
 import { resolvePostAuthPath } from '../../lib/oauthRedirect';
 
@@ -38,25 +38,9 @@ export default function OAuthCallbackPage() {
     };
   }, [router, setSessionFromToken]);
 
-  return (
-    <div className="min-h-screen w-full bg-background flex items-center justify-center text-slate-400">
-      {error ? (
-        <div className="flex flex-col items-center gap-3 text-center px-6">
-          <Icon icon="lucide:alert-circle" className="text-3xl text-red-400" />
-          <p className="text-sm font-medium">{error}</p>
-          <button
-            onClick={() => router.replace('/login')}
-            className="text-primary hover:underline text-sm font-semibold cursor-pointer"
-          >
-            Back to sign in
-          </button>
-        </div>
-      ) : (
-        <div className="flex flex-col items-center gap-3">
-          <Icon icon="lucide:loader-2" className="animate-spin text-3xl text-primary" />
-          <p className="text-sm font-medium tracking-wide">Completing sign-in...</p>
-        </div>
-      )}
-    </div>
-  );
+  // Shown in the Arena access terminal, like /login.
+  if (error) {
+    return <AccessStatusScreen state="failed" message={error} onBack={() => router.replace('/login')} />;
+  }
+  return <AccessStatusScreen state="completing" />;
 }
