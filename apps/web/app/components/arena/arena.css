@@ -104,7 +104,7 @@
 
 .ar-bezel-bottom {
   flex-shrink: 0;
-  padding: clamp(8px, 1.2vw, 16px) 4px 0;
+  padding: var(--ar-chin-pad) 4px 0;
 }
 
 .ar-screw {
@@ -178,6 +178,8 @@
   outline: none;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 106, 61, 0.45) transparent;
+  /* A control focused near the bottom scrolls clear of the raised dial. */
+  scroll-padding-bottom: calc(var(--ar-dial-lift, 0px) + 12px);
 }
 
 .ar-content::-webkit-scrollbar {
@@ -206,56 +208,165 @@
   border: 1px solid #33353d;
 }
 
+/* SIGNAL dial: a raised, solid knob from the "SIGNAL dial" board of the
+   Arena design canvas, in the spirit of soft-touch hardware knobs, in Arena's
+   dark amber. It is the last item in the bezel's bottom row and rises over
+   the screen's bottom edge (margin-top -45% of its size), casting its shadow
+   onto the glass. Layers, bottom to top: cast shadow (fixed, on .ar-dial),
+   then the ridged edge, smoked amber ring, indicator and matte cap, which
+   turn together (.ar-dial-turn, angle from --ar-dial-turn set by
+   ArenaScreen), then the light (fixed), so the ridges move under a lamp
+   that stays put. */
+.ar-bezel {
+  --ar-chin-pad: clamp(8px, 1.2vw, 16px);
+  /* 84px at 1440 wide, 62px at 834, 52px at 390 and below. */
+  --ar-dial-size: clamp(52px, calc(3.6vw + 32px), 88px);
+  /* How far the knob reaches over the glass: its lift less the chin padding. */
+  --ar-dial-lift: max(0px, calc(var(--ar-dial-size) * 0.45 - var(--ar-chin-pad)));
+}
+
 .ar-dial {
   position: relative;
-  width: clamp(30px, 3.4vw, 44px);
-  height: clamp(30px, 3.4vw, 44px);
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #3a2e20, #14100b);
-  border: 3px solid #0c0a08;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+  z-index: 10;
+  width: var(--ar-dial-size);
+  height: var(--ar-dial-size);
+  margin-top: calc(var(--ar-dial-size) * -0.45);
   flex-shrink: 0;
-  /* ArenaScreen sets --ar-dial-turn on the bezel as the screen scrolls. */
-  transform: rotate(var(--ar-dial-turn, 0deg));
-  transition: transform 0.22s cubic-bezier(0.2, 0.7, 0.3, 1), box-shadow 0.2s ease;
-}
-
-/* Knurled grip ring, so the turn reads even away from the needle. */
-.ar-dial::before {
-  content: '';
-  position: absolute;
-  inset: 1px;
   border-radius: 50%;
-  background: repeating-conic-gradient(rgba(255, 255, 255, 0.07) 0deg 4deg, transparent 4deg 15deg);
-  -webkit-mask: radial-gradient(circle, transparent 58%, #000 61%);
-  mask: radial-gradient(circle, transparent 58%, #000 61%);
+  background: #0c0907;
   pointer-events: none;
+  /* 1. Cast shadow: edge line, key shadow down, contact shadow, and a soft
+     halo that darkens the screen edge it covers. */
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.85),
+    0 calc(var(--ar-dial-size) * 0.12) calc(var(--ar-dial-size) * 0.26) rgba(0, 0, 0, 0.62),
+    0 calc(var(--ar-dial-size) * 0.03) calc(var(--ar-dial-size) * 0.06) rgba(0, 0, 0, 0.55),
+    0 0 calc(var(--ar-dial-size) * 0.3) calc(var(--ar-dial-size) * 0.04) rgba(0, 0, 0, 0.35);
 }
 
-.ar-bezel[data-dial-turning] .ar-dial {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.03), 0 0 10px rgba(255, 106, 61, 0.35);
+/* Keeps the last line of content scrollable clear of the raised knob. */
+.ar-content::after {
+  content: '';
+  display: block;
+  height: var(--ar-dial-lift);
 }
 
-.ar-bezel[data-dial-turning] .ar-dial i {
-  box-shadow: 0 0 8px rgba(255, 106, 61, 0.95);
+/* 2. Ridged edge: 60 ridges round the rim, 2.4deg light and 3.6deg dark. */
+.ar-dial-turn {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, #3b2d21 0deg 2.4deg, #140f0a 2.4deg 6deg);
+  transform: rotate(var(--ar-dial-turn, -135deg));
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ar-dial {
-    transition: none;
+/* 3. Smoked amber ring: a clear-look rim with a soft amber inner glow. */
+.ar-dial-ring {
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, rgba(255, 106, 61, 0.05) 58%, rgba(255, 160, 110, 0.2) 80%, rgba(255, 106, 61, 0.08) 100%),
+    #1a130e;
+  border: 1px solid rgba(255, 190, 150, 0.22);
+  box-shadow: inset 0 0 calc(var(--ar-dial-size) * 0.08) rgba(255, 106, 61, 0.25), 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+/* 4. Indicator: an amber pill near the top, with a glow. */
+.ar-dial-mark {
+  position: absolute;
+  top: 10.5%;
+  left: 50%;
+  width: 6%;
+  min-width: 3px;
+  height: 14%;
+  border-radius: 99px;
+  background: #ff6a3d;
+  transform: translateX(-50%);
+  box-shadow: 0 0 6px rgba(255, 106, 61, 0.9), 0 0 2px #ffb08a;
+}
+
+/* 5. Matte cap: a solid disc with fine circular grain and its own shadow. */
+.ar-dial-cap {
+  position: absolute;
+  inset: 24%;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(circle, rgba(255, 255, 255, 0.022) 0 1px, rgba(255, 255, 255, 0) 1px 3px),
+    radial-gradient(circle at 38% 30%, #46372b, #2a2018 48%, #16100b 100%);
+  box-shadow:
+    0 calc(var(--ar-dial-size) * 0.03) calc(var(--ar-dial-size) * 0.05) rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.5);
+}
+
+/* 6. Light: highlight top left, shade bottom right; it never turns. */
+.ar-dial-light {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 232, 214, 0.22), rgba(255, 232, 214, 0) 40%),
+    radial-gradient(circle at 72% 88%, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0) 55%);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 220, 0.14), inset 0 -1px 0 rgba(0, 0, 0, 0.6);
+}
+
+/* The SIGNAL label beside the knob, engraved into the bezel. */
+.ar-signal {
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9px;
+  color: #6b4a38;
+  letter-spacing: 0.08em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.05), 0 -1px 0 rgba(0, 0, 0, 0.6);
+}
+
+/* Landscape phones: the chin padding drops to 6px (below), so the lift
+   follows it, and the knob stays at the smallest size. */
+@media (max-height: 480px) {
+  .ar-bezel {
+    --ar-chin-pad: 6px;
+    --ar-dial-size: 52px;
   }
 }
 
-.ar-dial i {
-  position: absolute;
-  top: 14%;
-  left: 50%;
-  width: 2px;
-  height: 22%;
-  background: #ff6a3d;
-  transform: translateX(-50%);
-  border-radius: 2px;
-  box-shadow: 0 0 4px rgba(255, 106, 61, 0.6);
+/* The case intro's chin: the console button sits beside the knob. */
+.ar-console-footer {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.ar-console-btn {
+  font-size: 13px;
+  padding: 13px 30px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(255, 106, 61, 0.3);
+}
+
+/* Phones: keep one row. If the knob wraps under the button, its raised half
+   covers the button, so the decorative screws (and then the label) go. */
+@media (max-width: 560px) {
+  .ar-console-footer {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .ar-console-footer .ar-knob {
+    display: none;
+  }
+
+  .ar-console-btn {
+    padding: 12px 14px;
+  }
+}
+
+@media (max-width: 360px) {
+  .ar-console-footer .ar-signal {
+    display: none;
+  }
 }
 
 /* Shared pieces */
