@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { WorkspaceLink } from './ArenaAccountLinks';
 import { ArenaFrame } from './ArenaFrame';
 import { ArenaNav } from './ArenaNav';
 import { ProgressRing } from './ProgressRing';
@@ -52,9 +53,15 @@ export function ArenaLanding() {
           Whiparc Arena drops you into broken Terraform and Ansible, running in a live sandbox. Fix it, and a real
           validator checks the deployed resources — not your wording.
         </p>
-        <Link href="/arena/challenges" className="ar-btn" style={{ fontSize: 13, padding: '11px 20px' }}>
-          Try the Top 15 free
-        </Link>
+        <div className="ar-row" style={{ gap: 12, flexWrap: 'wrap' }}>
+          <Link href="/arena/challenges" className="ar-btn" style={{ fontSize: 13, padding: '11px 20px' }}>
+            Try the Top 15 free
+          </Link>
+          <WorkspaceLink />
+        </div>
+        <p className="ar-mono" style={{ fontSize: 11, lineHeight: 1.6, color: '#A3826E', margin: '12px 0 0' }}>
+          Advanced? Skip the cases and build your own infrastructure in the workspace.
+        </p>
       </section>
 
       <div className="ar-card" style={{ margin: '0 clamp(20px,3vw,40px) 32px', overflow: 'hidden' }}>
