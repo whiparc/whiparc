@@ -5,7 +5,7 @@ import { FlameIcon } from './icons';
 export type ArenaSection = 'home' | 'archive' | 'challenges' | 'leaderboard';
 
 const LINKS: Array<{ id: ArenaSection; label: string; href: string }> = [
-  { id: 'home', label: 'Home', href: '/arena' },
+  { id: 'home', label: 'Home', href: '/' },
   { id: 'archive', label: 'The Archive', href: '/arena/archive' },
   { id: 'challenges', label: 'Challenges', href: '/arena/challenges' },
   { id: 'leaderboard', label: 'Leaderboard', href: '/arena/profile' },
@@ -32,7 +32,7 @@ export function ArenaNav({ active, variant }: { active: ArenaSection; variant: '
       }}
     >
       <div className="ar-row ar-nav-main" style={{ gap: compact ? 36 : 40 }}>
-        <Link href="/arena" className="ar-wordmark" style={compact ? { fontSize: 16 } : undefined}>
+        <Link href="/" className="ar-wordmark" style={compact ? { fontSize: 16 } : undefined}>
           whip<span>arc</span>
         </Link>
         <div className="ar-row ar-nav-links" style={{ gap: compact ? 18 : 22 }}>

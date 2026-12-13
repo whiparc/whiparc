@@ -1,5 +1,11 @@
-import MarketingPageV2 from './components/landing-v2/MarketingPageV2';
+import type { Metadata } from 'next';
+import { ArenaLanding } from './components/arena/ArenaLanding';
 
-export default function LandingPage() {
-  return <MarketingPageV2 />;
+export const metadata: Metadata = {
+  title: 'Whiparc Arena - Debug real infra',
+  description: 'Fix broken Terraform and Ansible in a live sandbox. A real validator checks the deployed resources.',
+};
+
+export default function HomePage() {
+  return <ArenaLanding />;
 }
