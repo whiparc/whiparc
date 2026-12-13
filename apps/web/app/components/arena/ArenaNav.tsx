@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { StartFreeLink } from './ArenaAccountLinks';
 import { PLAYER } from './arenaData';
 import { FlameIcon } from './icons';
 
@@ -50,11 +51,7 @@ export function ArenaNav({ active, variant }: { active: ArenaSection; variant: '
         </div>
       </div>
 
-      {variant === 'landing' && (
-        <Link href="/arena/challenges" className="ar-btn" style={{ fontSize: 12, padding: '8px 16px', borderRadius: 6 }}>
-          Start free
-        </Link>
-      )}
+      {variant === 'landing' && <StartFreeLink />}
 
       {variant === 'player' && (
         <div className="ar-row" style={{ gap: 18 }}>

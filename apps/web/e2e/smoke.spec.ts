@@ -14,6 +14,22 @@ test("old arena landing path redirects to the home page", async ({ page }) => {
   await expect(page).toHaveURL((url) => url.pathname === "/");
 });
 
+test("Start free opens sign-up, which links to sign-in", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Start free" }).click();
+  await expect(page.getByRole("heading", { name: "REGISTER OPERATOR" })).toBeVisible();
+  await page.getByRole("link", { name: /SIGN IN/ }).click();
+  await expect(page.getByRole("heading", { name: "IDENTIFY OPERATOR" })).toBeVisible();
+});
+
+test("signed-out workspace link goes through sign-in and keeps the destination", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Open the workspace" }).click();
+  await expect(page.getByRole("heading", { name: "IDENTIFY OPERATOR" })).toBeVisible();
+  await page.getByRole("link", { name: /CREATE ACCOUNT/ }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("redirect") === "/workspace");
+});
+
 test("login page shows the sign-in form", async ({ page }) => {
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "IDENTIFY OPERATOR" })).toBeVisible();

@@ -246,13 +246,18 @@ export const useAuthStore = create<AuthState>()(
               Authorization: `Bearer ${token}`,
             },
           });
+          // The session can end or change while this request is in flight (the
+          // email verification banner refetches on window focus, so a sign-out
+          // click can race it). A reply for an old token must not restore a
+          // signed-out user or sign out a newer session.
           if (!res.ok) {
-            if (res.status === 401) {
+            if (res.status === 401 && get().token === token) {
               get().logout();
             }
             return null;
           }
           const data = await res.json();
+          if (get().token !== token) return null;
           const fetchedUser: User = {
             id: data.id || data.user?.id,
             email: data.email || data.user?.email,
@@ -499,6 +504,10 @@ export const useAuthStore = create<AuthState>()(
         state?.setHasHydrated(true);
         if (state?.token) {
           state.fetchMe();
+        } else if (state?.user) {
+          // A stored user with no token is a signed-out browser left behind by
+          // the race fetchMe now guards against.
+          state.logout();
         }
       },
     }
