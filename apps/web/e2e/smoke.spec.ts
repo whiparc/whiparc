@@ -3,9 +3,15 @@ import { expect, test } from "@playwright/test";
 // These tests need only the Next.js app. They cover routes that render without
 // a signed-in session, so a broken build, layout or auth guard fails fast.
 
-test("landing page renders", async ({ page }) => {
+test("home page renders the arena landing", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle(/Whiparc/);
+  await expect(page).toHaveTitle(/Whiparc Arena/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Debug real infra.");
+});
+
+test("old arena landing path redirects to the home page", async ({ page }) => {
+  await page.goto("/arena");
+  await expect(page).toHaveURL((url) => url.pathname === "/");
 });
 
 test("login page shows the sign-in form", async ({ page }) => {
@@ -30,12 +36,6 @@ test("docs page renders", async ({ page }) => {
   await page.goto("/docs");
   await expect(page).toHaveTitle(/Whiparc/);
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-});
-
-test("arena landing renders", async ({ page }) => {
-  await page.goto("/arena");
-  await expect(page).toHaveTitle(/Whiparc Arena/);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Debug real infra.");
 });
 
 test("arena challenges filter by category", async ({ page }) => {

@@ -66,7 +66,7 @@ screenshot for visual changes) for anything the tests do not cover.
 | :--- | :--- |
 | `app/<route>/page.tsx` | One folder per route: `dashboard`, `workspace`, `templates`, `runs`, `credentials`, `team`, `account`, `docs`, `login`, ... |
 | `app/workspace/` | The canvas editor and its panels |
-| `app/components/` | Shared components, including canvas nodes and edges (`canvas/`) and landing sections (`landing-v2/`) |
+| `app/components/` | Shared components, including canvas nodes and edges (`canvas/`) and the Arena screens, whose landing is the home page (`arena/`) |
 | `app/store/` | Zustand stores for the canvas and the session |
 | `app/lib/` | Compilers (`exportYaml.ts`, `bundleGenerator.ts`), shared types and hooks |
 | `public/brand/` | Logo and icon SVGs |

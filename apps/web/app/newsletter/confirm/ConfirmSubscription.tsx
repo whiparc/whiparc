@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { AuthPageShell, AuthSpinner, AuthHeading, AuthNotice, AuthPrimaryButton, AuthTextLink } from '../../components/ui/AuthPageShell';
+import { AuthPageShell, AuthSpinner, AuthHeading, AuthNotice, AuthPrimaryButton } from '../../components/ui/AuthPageShell';
 import { postCapture } from '../../lib/capture';
 
 type Status = 'confirming' | 'confirmed' | 'error';
@@ -57,8 +57,9 @@ function ConfirmContent() {
           <div role="alert">
             <AuthNotice tone="error">{error}</AuthNotice>
           </div>
-          <AuthPrimaryButton href="/#top">Subscribe again from the footer</AuthPrimaryButton>
-          <AuthTextLink href="/">Back to whiparc</AuthTextLink>
+          <AuthPrimaryButton href="/" arrow>
+            Back to whiparc
+          </AuthPrimaryButton>
         </>
       )}
     </AuthPageShell>
