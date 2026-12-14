@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useAuthStore } from '../../store/useAuthStore';
 import { AccessStatusScreen } from './ArenaAccess';
 import { signUpThen } from './ArenaAccountLinks';
+import { useAccountNotice } from './accountNotice';
 
 /**
  * Keeps signed-out visitors out of the Arena screens, including by typed or
@@ -20,8 +21,9 @@ export function ArenaGate({ children }: { children: ReactNode }) {
 
   // A rejected (expired or forged) token is cleared by fetchMe on load, which
   // lands here as signed out.
+  // Signing out or deleting from the account menu goes home instead.
   useEffect(() => {
-    if (hasHydrated && !token) router.replace(signUpThen(pathname));
+    if (hasHydrated && !token) router.replace(useAccountNotice.getState().leaving ? '/' : signUpThen(pathname));
   }, [hasHydrated, token, pathname, router]);
 
   if (!allowed) return <AccessStatusScreen state="loading" />;

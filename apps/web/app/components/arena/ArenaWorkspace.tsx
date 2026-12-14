@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { ArenaAccount } from './ArenaAccount';
 import { ArenaFrame } from './ArenaFrame';
 import { ProgressRing } from './ProgressRing';
 import { DIFFICULTY_COLOR, passedCount, type ArenaCase, type CaseWorkspace, type CheckState } from './arenaData';
@@ -169,6 +170,7 @@ export function ArenaWorkspace({ arenaCase, workspace: ws }: { arenaCase: ArenaC
     <ArenaFrame unit="HANDLER UNIT · WD-03" meta={ws.session}>
       <div
         className="ar-row"
+        data-am-bar
         style={{
           justifyContent: 'space-between',
           gap: 12,
@@ -216,6 +218,8 @@ export function ArenaWorkspace({ arenaCase, workspace: ws }: { arenaCase: ArenaC
           >
             Validate
           </span>
+          <span aria-hidden="true" style={{ width: 1, height: 20, background: 'rgba(255,106,61,.25)', margin: '0 4px' }} />
+          <ArenaAccount />
         </div>
       </div>
 

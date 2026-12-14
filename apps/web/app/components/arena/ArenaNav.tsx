@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ArenaAccount } from './ArenaAccount';
 import { ArenaLink } from './ArenaAccountLinks';
 import { PLAYER } from './arenaData';
 import { FlameIcon } from './icons';
@@ -13,9 +14,10 @@ const LINKS: Array<{ id: ArenaSection; label: string; href: string }> = [
 ];
 
 /**
- * Top bar inside the screen. `landing` hides Home and shows "Start free";
- * `player` shows the streak, points and avatar; `compact` is the smaller bar
- * used on The Archive and Profile.
+ * Top bar inside the screen. `landing` hides Home and, signed out, shows
+ * "Sign in" and "Start free"; `player` shows the streak and points; `compact`
+ * is the smaller bar used on The Archive and Profile. Signed in, every bar
+ * ends in the profile icon that opens the account menu.
  */
 export function ArenaNav({ active, variant }: { active: ArenaSection; variant: 'landing' | 'player' | 'compact' }) {
   const compact = variant === 'compact';
@@ -56,41 +58,36 @@ export function ArenaNav({ active, variant }: { active: ArenaSection; variant: '
         </div>
       </div>
 
-      {variant === 'landing' && (
-        <ArenaLink href="/arena/challenges" className="ar-btn" style={{ fontSize: 12, padding: '8px 16px', borderRadius: 6 }}>
-          Start free
-        </ArenaLink>
-      )}
-
-      {variant === 'player' && (
-        <div className="ar-row" style={{ gap: 18 }}>
-          <div className="ar-row ar-mono" style={{ gap: 6, fontSize: 11, fontWeight: 600, color: '#F59E0B' }}>
-            <FlameIcon size={13} />
-            <span>{PLAYER.streakDays} DAY STREAK</span>
-          </div>
-          <span className="ar-mono" style={{ fontSize: 11, color: '#A3826E' }}>
-            {PLAYER.headerPoints.toLocaleString('en-US')} PTS
-          </span>
-          <ArenaLink
-            href="/arena/profile"
-            aria-label="Your profile"
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: '50%',
-              background: '#FF6A3D',
-              color: '#0A0906',
-              fontSize: 11,
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            {PLAYER.initials}
-          </ArenaLink>
-        </div>
-      )}
+      <div className="ar-row ar-nav-right" style={{ gap: 18 }}>
+        {variant === 'player' && (
+          <>
+            <div className="ar-row ar-mono" style={{ gap: 6, fontSize: 11, fontWeight: 600, color: '#F59E0B' }}>
+              <FlameIcon size={13} />
+              <span>
+                {PLAYER.streakDays}
+                <span className="ar-not-phone"> DAY STREAK</span>
+              </span>
+            </div>
+            <span className="ar-mono ar-not-phone" style={{ fontSize: 11, color: '#A3826E' }}>
+              {PLAYER.headerPoints.toLocaleString('en-US')} PTS
+            </span>
+          </>
+        )}
+        <ArenaAccount
+          signedOut={
+            variant === 'landing' ? (
+              <div className="ar-row" style={{ gap: 16 }}>
+                <Link href="/login" className="ar-signin ar-mono">
+                  SIGN IN
+                </Link>
+                <ArenaLink href="/arena/challenges" className="ar-btn" style={{ fontSize: 12, padding: '8px 16px', borderRadius: 6 }}>
+                  Start free
+                </ArenaLink>
+              </div>
+            ) : undefined
+          }
+        />
+      </div>
     </nav>
   );
 }

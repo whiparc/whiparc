@@ -1,9 +1,11 @@
 import { ArenaLink, WorkspaceLink } from './ArenaAccountLinks';
 import { ArenaFrame } from './ArenaFrame';
 import { ArenaNav } from './ArenaNav';
+import { ArcieDock, ArcieHero, ArcieSpot, ArcieStage, HeroBubble, SectionBubble, SoundToggle } from './ArcieStage';
 import { ProgressRing } from './ProgressRing';
 import { CASES, DIFFICULTY_COLOR, LANDING_PREVIEW, solvedCount } from './arenaData';
 import { FlameIcon, TerminalIcon, UsersIcon } from './icons';
+import './landing.css';
 
 const FEATURES = [
   {
@@ -23,122 +25,192 @@ const FEATURES = [
   },
 ];
 
+/** The dashed path he walks in along. */
+function Trail({ side }: { side: 'left' | 'right' }) {
+  return (
+    <svg className={`al-trail al-trail-${side}`} width="170" height="130" viewBox="0 0 170 130" aria-hidden="true">
+      <path
+        d={side === 'left' ? 'M0 30 C60 10 120 20 170 120' : 'M170 30 C110 10 50 20 0 120'}
+        fill="none"
+        stroke="rgba(255,106,61,.32)"
+        strokeWidth="2"
+        strokeDasharray="2 9"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export function ArenaLanding() {
   const solved = solvedCount();
 
   return (
-    <ArenaFrame unit="DISPLAY UNIT · WD-01">
-      <ArenaNav active="home" variant="landing" />
+    <ArenaFrame unit="DISPLAY UNIT · WD-01" shortUnit="WD-01" shortMeta="SESSION 0417">
+      <ArcieStage>
+        <ArenaNav active="home" variant="landing" />
 
-      <section className="ar-pad" style={{ paddingTop: 'clamp(40px,5vw,72px)', paddingBottom: 'clamp(24px,3vw,40px)', maxWidth: 720 }}>
-        <div className="ar-row" style={{ gap: 8, fontSize: 11, fontWeight: 600, color: '#F59E0B', marginBottom: 18 }}>
-          <span style={{ width: 7, height: 7, background: '#F59E0B', display: 'inline-block' }} />
-          <span className="ar-mono">* OPEN SOURCE · DEVOPS ARENA *</span>
-        </div>
-        <h1
-          style={{
-            fontSize: 'clamp(32px,4vw,48px)',
-            lineHeight: 1.1,
-            fontWeight: 600,
-            color: '#FFD4B0',
-            marginBottom: 18,
-            textShadow: '0 0 12px rgba(255,106,61,.3)',
-          }}
-        >
-          <span style={{ display: 'block' }}>Debug real infra.</span>
-          <span style={{ display: 'block', color: '#FF6A3D' }}>Not trivia.</span>
-        </h1>
-        <p style={{ fontSize: 15, lineHeight: 1.6, color: '#C98A64', maxWidth: 560, margin: '0 0 24px' }}>
-          Whiparc Arena drops you into broken Terraform and Ansible, running in a live sandbox. Fix it, and a real
-          validator checks the deployed resources — not your wording.
-        </p>
-        <div className="ar-row" style={{ gap: 12, flexWrap: 'wrap' }}>
-          <ArenaLink href="/arena/challenges" className="ar-btn" style={{ fontSize: 13, padding: '11px 20px' }}>
-            Try the Top 15 free
-          </ArenaLink>
-          <WorkspaceLink />
-        </div>
-        <p className="ar-mono" style={{ fontSize: 11, lineHeight: 1.6, color: '#A3826E', margin: '12px 0 0' }}>
-          Advanced? Skip the cases and build your own infrastructure in the workspace.
-        </p>
-      </section>
+        <section className="al-hero">
+          <div className="al-halo" aria-hidden="true" />
+          <div className="al-floor" aria-hidden="true" />
 
-      <div className="ar-card" style={{ margin: '0 clamp(20px,3vw,40px) 32px', overflow: 'hidden' }}>
-        <div
-          className="ar-row"
-          style={{ justifyContent: 'space-between', padding: '10px 18px', borderBottom: '1px dashed rgba(255,106,61,.3)' }}
-        >
-          <span className="ar-mono" style={{ fontSize: 10, fontWeight: 700, color: '#A3826E', letterSpacing: '.05em' }}>
-            CASE · PIPELINE-07 · SANDBOX: US-EAST-1
-          </span>
-          <span className="ar-mono" style={{ fontSize: 9, fontWeight: 700, color: '#EF4444' }}>
-            ● FAILING
-          </span>
-        </div>
-        <div
-          className="ar-mono"
-          style={{ padding: '18px 22px', fontSize: 12, lineHeight: 1.8, color: '#C98A64', overflowX: 'auto', whiteSpace: 'pre' }}
-        >
-          <div style={{ color: '#6B4A38' }}>{'resource "aws_security_group" "web" {'}</div>
-          <div style={{ background: 'rgba(239,68,68,.1)', margin: '0 -22px', padding: '1px 22px', color: '#EF4444' }}>
-            {'  ingress { from_port = 0, to_port = 65535, cidr_blocks = ["0.0.0.0/0"] }'}
+          <div className="al-hero-left">
+            <div className="al-say">
+              <span className="al-say-text ar-mono">
+                <span className="al-say-dot" aria-hidden="true" />
+                SAY HI. ARCIE&apos;S WATCHING.
+              </span>
+              <SoundToggle />
+            </div>
+            <h1 className="al-h1">
+              <span>Debug </span>
+              <span>real infra. </span>
+              <span className="al-accent">Not trivia.</span>
+            </h1>
           </div>
-          <div style={{ color: '#EF4444', fontSize: 10, marginTop: 2 }}>
-            {'  // validator: open to the world on a public subnet'}
-          </div>
-          <div style={{ color: '#6B4A38' }}>{'}'}</div>
-        </div>
-      </div>
 
-      <div className="ar-pad ar-feature-grid" style={{ paddingBottom: 32 }}>
-        {FEATURES.map((f) => (
-          <div key={f.title} className="ar-card" style={{ padding: 20 }}>
-            {f.icon}
-            <h3 style={{ fontSize: 14, marginTop: 14, color: '#FFD4B0' }}>{f.title}</h3>
-            <p style={{ fontSize: 12, color: '#A3826E', lineHeight: 1.55, margin: '8px 0 0' }}>{f.body}</p>
+          <div className="al-hero-center">
+            <div className="al-hero-bubble-wrap">
+              <HeroBubble />
+            </div>
+            <ArcieHero />
           </div>
-        ))}
-      </div>
 
-      <section className="ar-pad" style={{ paddingBottom: 'clamp(28px,3.5vw,44px)' }}>
-        <div className="ar-row" style={{ justifyContent: 'space-between', marginBottom: 16 }}>
-          <div className="ar-row" style={{ gap: 16 }}>
-            <h2 style={{ fontSize: 19, color: '#FFD4B0' }}>* WHIPARC TOP 15 *</h2>
-            <ProgressRing done={solved} total={CASES.length} size={46} label={`${solved}/${CASES.length}`} />
+          <div className="al-hero-right">
+            <p className="al-lead">
+              Broken Terraform and Ansible, running in a live sandbox. Fix it, and a real validator checks what you
+              deployed, not your wording.
+            </p>
+            <div className="al-actions">
+              <ArenaLink href="/arena/challenges" className="al-btn-p">
+                <span>Try the Top 15 free</span>
+                <span aria-hidden="true">→</span>
+              </ArenaLink>
+              <WorkspaceLink className="al-btn-o" />
+            </div>
+            <p className="al-note ar-mono">Advanced? Build your own infra on the canvas, outside the cases.</p>
           </div>
-          <ArenaLink href="/arena/challenges" className="ar-mono" style={{ fontSize: 12, color: '#FF6A3D', fontWeight: 700 }}>
-            SEE ALL {CASES.length} →
-          </ArenaLink>
+        </section>
+
+        <div className="al-scroll-hint ar-mono">
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#FF6A3D"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+          <span>SCROLL · ARCIE WILL SHOW YOU AROUND</span>
         </div>
-        <div className="ar-card" style={{ overflow: 'hidden' }}>
-          {LANDING_PREVIEW.map((c) => (
-            <div
-              key={c.slug}
-              className="ar-row ar-table-row"
-              style={{ justifyContent: 'space-between', padding: '13px 20px', borderBottomColor: 'rgba(255,106,61,.18)' }}
-            >
-              <div className="ar-row" style={{ gap: 14 }}>
-                <span style={{ fontSize: 13, fontWeight: 600, color: '#FFD4B0' }}>{c.title}</span>
-                <span className="ar-mono ar-hide-narrow" style={{ fontSize: 10, color: '#A3826E', textTransform: 'uppercase' }}>
-                  {c.category}
+
+        <div className="al-sec al-sec-wide-first al-sec-case" data-arcie="case">
+          <div className="al-mid">
+            <div className="ar-card" style={{ overflow: 'hidden' }}>
+              <div
+                className="ar-row"
+                style={{
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  padding: '10px 18px',
+                  borderBottom: '1px dashed rgba(255,106,61,.3)',
+                }}
+              >
+                <span className="ar-mono" style={{ fontSize: 10, fontWeight: 700, color: '#A3826E', letterSpacing: '.05em' }}>
+                  CASE · PIPELINE-07 · SANDBOX: US-EAST-1
+                </span>
+                <span className="ar-mono" style={{ fontSize: 9, fontWeight: 700, color: '#EF4444', whiteSpace: 'nowrap' }}>
+                  ● FAILING
                 </span>
               </div>
-              <div className="ar-row" style={{ gap: 18 }}>
-                <span className="ar-mono" style={{ fontSize: 11, fontWeight: 700, color: DIFFICULTY_COLOR[c.difficulty] }}>
-                  {c.difficulty}
-                </span>
-                <span className="ar-mono" style={{ fontSize: 11, fontWeight: 700, color: '#F59E0B', width: 60, textAlign: 'right' }}>
-                  {c.points} pts
-                </span>
+              <div className="al-code ar-mono">
+                <div style={{ color: '#6B4A38' }}>{'resource "aws_security_group" "web" {'}</div>
+                <div
+                  style={{ background: 'rgba(239,68,68,.1)', margin: '0 -22px', padding: '1px 22px', color: '#EF4444', whiteSpace: 'pre' }}
+                >
+                  {'  ingress { from_port = 0, to_port = 65535, cidr_blocks = ["0.0.0.0/0"] }'}
+                </div>
+                <div style={{ color: '#EF4444', fontSize: 10, marginTop: 2 }}>
+                  {'  // validator: open to the world on a public subnet'}
+                </div>
+                <div style={{ color: '#6B4A38' }}>{'}'}</div>
               </div>
             </div>
-          ))}
+          </div>
+          <div className="al-lane">
+            <Trail side="left" />
+            <SectionBubble id="case" />
+            <ArcieSpot id="case" />
+          </div>
         </div>
-      </section>
 
-      <div className="ar-row" style={{ justifyContent: 'center', paddingBottom: 20, fontSize: 10, color: '#6B4A38' }}>
-        <span>▌ CASE ARCHIVE SYNCED — WHIPARC CORE BSL · CLI MIT</span>
-      </div>
+        <div className="al-sec al-sec-lane-first" data-arcie="how">
+          <div className="al-lane">
+            <Trail side="right" />
+            <SectionBubble id="how" />
+            <ArcieSpot id="how" />
+          </div>
+          <div className="al-mid al-cards">
+            {FEATURES.map((f) => (
+              <div key={f.title} className="ar-card">
+                {f.icon}
+                <h3>{f.title}</h3>
+                <p>{f.body}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="al-sec al-sec-wide-first" data-arcie="top">
+          <div>
+            <div className="al-top-head">
+              <div className="al-top-title">
+                <h2>* WHIPARC TOP 15 *</h2>
+                <ProgressRing done={solved} total={CASES.length} size={46} label={`${solved}/${CASES.length}`} />
+              </div>
+              <ArenaLink href="/arena/challenges" className="al-see-all ar-mono">
+                SEE ALL {CASES.length} →
+              </ArenaLink>
+            </div>
+            <div className="ar-card" style={{ overflow: 'hidden' }}>
+              {LANDING_PREVIEW.map((c) => (
+                <div key={c.slug} className="al-case">
+                  <div className="al-case-main">
+                    <span className="al-case-title">{c.title}</span>
+                    <span className="al-case-meta ar-mono">
+                      {c.category}
+                      <span className="al-case-meta-diff">
+                        {' · '}
+                        <span style={{ color: DIFFICULTY_COLOR[c.difficulty] }}>{c.difficulty}</span>
+                      </span>
+                    </span>
+                  </div>
+                  <div className="al-case-side ar-mono">
+                    <span className="al-case-diff" style={{ color: DIFFICULTY_COLOR[c.difficulty] }}>
+                      {c.difficulty}
+                    </span>
+                    <span className="al-case-pts">{c.points} pts</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="al-lane">
+            <Trail side="left" />
+            <SectionBubble id="top" />
+            <ArcieSpot id="top" />
+          </div>
+        </div>
+
+        <div className="al-sync">▌ CASE ARCHIVE SYNCED — WHIPARC CORE BSL · CLI MIT</div>
+
+        {/* Last, so that it can stick to the bottom of the screen all the way up. */}
+        <ArcieDock />
+      </ArcieStage>
     </ArenaFrame>
   );
 }

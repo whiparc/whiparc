@@ -37,6 +37,7 @@ const LINK_ERROR_MESSAGES: Record<string, string> = {
   already_linked: 'That account is already linked to a different Whiparc user.',
   provider_linked: "You already have a different account linked for that provider — unlink it first.",
   link_failed: 'Something went wrong while linking that provider. Please try again.',
+  cancelled: 'Connecting was cancelled. Nothing changed.',
 };
 
 function AccountContent() {

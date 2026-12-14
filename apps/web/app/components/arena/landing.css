@@ -1,0 +1,736 @@
+/* Home page: the "Landing v2, Arcie hero" boards of the Whiparc Arena design
+   canvas. The desktop board is 1440 wide and the phone board 390. Container
+   queries follow the width of the CRT screen, not the window; the widths in
+   between, which have no board, stack the hero and keep Arcie walking. */
+
+.al {
+  position: relative;
+  container: al / inline-size;
+  line-height: normal;
+}
+
+/* The board's nav is quieter than the colour links inherit from the screen. */
+.ar-root .al .ar-wordmark {
+  color: #ffd4b0;
+}
+
+.ar-root .al a.ar-navlink {
+  color: #a3826e;
+}
+
+.ar-root .al a.ar-navlink:hover {
+  color: #ffd4b0;
+}
+
+/* Hero */
+
+.al-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px minmax(0, 1fr);
+  grid-template-areas: 'left arcie right';
+  gap: 24px;
+  align-items: end;
+  padding: 40px clamp(20px, 3vw, 40px) 48px;
+  /* The board's height, shortened when the screen is, so he stays in view. */
+  min-height: clamp(420px, min(52vw, calc(100dvh - 258px)), 740px);
+}
+
+.al-halo,
+.al-floor {
+  position: absolute;
+  left: 50%;
+  pointer-events: none;
+}
+
+.al-halo {
+  top: 46%;
+  width: min(760px, 100%);
+  height: 560px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, rgba(255, 140, 60, 0.16), rgba(255, 106, 61, 0.05) 55%, rgba(255, 106, 61, 0));
+}
+
+.al-floor {
+  bottom: 52px;
+  width: min(520px, 100%);
+  height: 70px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 106, 61, 0.12), rgba(255, 106, 61, 0));
+  border-top: 1px solid rgba(255, 106, 61, 0.12);
+}
+
+.al-hero-left {
+  grid-area: left;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-bottom: 6px;
+}
+
+.al-hero-center {
+  grid-area: arcie;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  margin: 0 -30px;
+}
+
+.al-hero-right {
+  grid-area: right;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: flex-start;
+  padding-bottom: 6px;
+  max-width: 440px;
+  justify-self: end;
+}
+
+.al-say {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.al-say-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ffd4b0;
+}
+
+.al-say-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff6a3d;
+  box-shadow: 0 0 10px #ff6a3d;
+  animation: al-say 1.6s ease-in-out infinite;
+}
+
+@keyframes al-say {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.al-sound {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 106, 61, 0.35);
+  border-radius: 999px;
+  background: transparent;
+  color: #ffd4b0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.al-sound:hover,
+.al-sound[aria-pressed='true'] {
+  border-color: #ff6a3d;
+}
+
+.al-h1 {
+  font-size: clamp(40px, 4.4vw, 66px);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  line-height: 0.98;
+  color: #ffd4b0;
+  text-shadow: 0 0 18px rgba(255, 106, 61, 0.28);
+}
+
+.al-h1 span {
+  display: block;
+}
+
+.al-h1 .al-accent {
+  color: #ff6a3d;
+}
+
+.al-lead {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.6;
+  color: #c98a64;
+}
+
+.al-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.al-btn-p,
+.al-btn-o {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border-radius: 8px;
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ar-root a.al-btn-p {
+  padding: 12px 20px;
+  background: #ff6a3d;
+  color: #0a0906;
+  box-shadow: 0 8px 20px rgba(255, 106, 61, 0.25);
+}
+
+.ar-root a.al-btn-o {
+  padding: 11px 20px;
+  border: 1px solid rgba(255, 106, 61, 0.45);
+  color: #ffd4b0;
+}
+
+.ar-root a.al-btn-o:hover {
+  border-color: #ff6a3d;
+  background: rgba(255, 106, 61, 0.1);
+}
+
+.al-note {
+  margin: 0;
+  font-size: 11px;
+  color: #a3826e;
+}
+
+.al-scroll-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 0 10px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #6b4a38;
+}
+
+/* Arcie */
+
+/* His home. Sized from the screen height so a short window still fits him. */
+.al-hero-spot {
+  position: relative;
+  flex-shrink: 0;
+  width: clamp(260px, calc((100dvh - 390px) * 0.923), 400px);
+  aspect-ratio: 240 / 260;
+}
+
+.al-walker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.al-walker svg {
+  filter: drop-shadow(0 0 30px rgba(255, 170, 60, 0.22)) drop-shadow(0 26px 30px rgba(0, 0, 0, 0.5));
+}
+
+.al-walker-small svg {
+  filter: drop-shadow(0 0 22px rgba(255, 170, 60, 0.18)) drop-shadow(0 18px 22px rgba(0, 0, 0, 0.5));
+}
+
+.al-spot {
+  flex-shrink: 0;
+  width: 220px;
+  max-width: 100%;
+  aspect-ratio: 240 / 260;
+}
+
+/* Speech bubbles */
+
+.al-bubble {
+  position: relative;
+  padding: 12px 15px;
+  background: #1a120b;
+  border: 1px solid rgba(255, 106, 61, 0.55);
+  border-radius: 14px;
+  color: #ffd4b0;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  box-shadow: 0 0 24px rgba(255, 106, 61, 0.16), 0 12px 24px rgba(0, 0, 0, 0.45);
+}
+
+.al-bubble b {
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.1em;
+  color: #f59e0b;
+}
+
+.al-tail {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: #1a120b;
+  border-right: 1px solid rgba(255, 106, 61, 0.55);
+  border-bottom: 1px solid rgba(255, 106, 61, 0.55);
+}
+
+.al-hero-bubble-wrap {
+  position: absolute;
+  left: 58%;
+  top: -78px;
+  width: 260px;
+  z-index: 3;
+}
+
+.al-hero-bubble .al-tail-down {
+  left: 34px;
+  bottom: -8px;
+  transform: rotate(45deg);
+}
+
+.al-section-bubble {
+  max-width: 300px;
+}
+
+.al-section-bubble .al-tail-down {
+  left: 50%;
+  bottom: -8px;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.al-tail-right {
+  right: -8px;
+  bottom: 18px;
+  transform: rotate(-45deg);
+}
+
+/* Sections */
+
+.al-sec {
+  display: grid;
+  gap: 40px;
+  align-items: end;
+  padding: 44px clamp(20px, 3vw, 40px);
+}
+
+.al-sec-wide-first {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+}
+
+.al-sec-lane-first {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+}
+
+.al-mid {
+  align-self: center;
+}
+
+.al-lane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  min-height: 380px;
+}
+
+.al-trail {
+  position: absolute;
+  bottom: 60px;
+  pointer-events: none;
+}
+
+.al-trail-left {
+  left: -30px;
+}
+
+.al-trail-right {
+  right: -30px;
+}
+
+.al-code {
+  overflow-x: auto;
+  padding: 18px 22px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: #c98a64;
+}
+
+.al-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+/* The icon sits on a text line, as drawn. */
+.al-cards .ar-card {
+  padding: 20px;
+}
+
+.al-cards svg {
+  display: inline-block;
+}
+
+.al-cards h3 {
+  margin-top: 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffd4b0;
+}
+
+.al-cards p {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #a3826e;
+}
+
+.al-top-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.al-top-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.al-top-title h2 {
+  font-size: 19px;
+  font-weight: 700;
+  color: #ffd4b0;
+}
+
+.ar-root a.al-see-all {
+  padding: 12px 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ff6a3d;
+}
+
+.al-case {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 20px;
+  border-bottom: 1px dashed rgba(255, 106, 61, 0.18);
+}
+
+.al-case-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.al-case-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffd4b0;
+}
+
+.al-case-meta {
+  font-size: 10px;
+  color: #a3826e;
+  text-transform: uppercase;
+}
+
+.al-case-meta-diff {
+  display: none;
+  text-transform: none;
+}
+
+.al-case-side {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.al-case-pts {
+  width: 50px;
+  text-align: right;
+  color: #f59e0b;
+}
+
+.al-sync {
+  padding: 8px 0 20px;
+  text-align: center;
+  font-size: 10px;
+  color: #6b4a38;
+}
+
+.al-dock {
+  display: none;
+}
+
+/* Narrower than the desktop board: Arcie moves above the two text columns. */
+@container al (max-width: 1099px) {
+  .al-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'arcie arcie'
+      'left right';
+    min-height: 0;
+    padding-top: 88px;
+  }
+
+  .al-hero-center {
+    margin: 0;
+  }
+
+  /* Smaller, so the headline still shows under him. */
+  .al-hero-spot {
+    width: clamp(220px, calc((100dvh - 560px) * 0.923), 320px);
+  }
+
+  .al-halo {
+    top: 30%;
+  }
+
+  .al-floor {
+    display: none;
+  }
+
+  .al-h1 {
+    font-size: clamp(34px, 6cqw, 56px);
+  }
+
+  .al-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .al-spot {
+    width: 190px;
+  }
+
+  .al-case-meta {
+    display: none;
+  }
+}
+
+/* Phone board. */
+@container al (max-width: 699px) {
+  .al .ar-nav-links {
+    display: none;
+  }
+
+  .al .ar-nav .ar-btn {
+    padding: 10px 14px !important;
+  }
+
+  .al-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    padding: 20px 16px 28px;
+  }
+
+  .al-halo {
+    top: 210px;
+    width: 340px;
+    height: 340px;
+  }
+
+  .al-hero-left,
+  .al-hero-right {
+    display: contents;
+  }
+
+  .al-say {
+    order: 1;
+    position: relative;
+    gap: 10px;
+  }
+
+  .al-say-text {
+    gap: 7px;
+    font-size: 10px;
+  }
+
+  .al-hero-center {
+    order: 2;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .al-h1 {
+    order: 3;
+    position: relative;
+    font-size: 40px;
+  }
+
+  .al-lead {
+    order: 4;
+    position: relative;
+    font-size: 14px;
+  }
+
+  .al-actions {
+    order: 5;
+    position: relative;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .al-btn-p,
+  .al-btn-o {
+    justify-content: center;
+  }
+
+  .al-note {
+    order: 6;
+    position: relative;
+    line-height: 1.5;
+  }
+
+  .al-hero-spot {
+    width: 200px;
+  }
+
+  .al-walker svg {
+    filter: drop-shadow(0 0 22px rgba(255, 170, 60, 0.2)) drop-shadow(0 16px 18px rgba(0, 0, 0, 0.5));
+  }
+
+  .al-hero-bubble-wrap {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: auto;
+    max-width: 250px;
+  }
+
+  .al-hero-bubble {
+    font-size: 13px;
+  }
+
+  .al-hero-bubble .al-tail-down {
+    left: 50%;
+    transform: translateX(-50%) rotate(45deg);
+  }
+
+  .al-scroll-hint,
+  .al-lane {
+    display: none;
+  }
+
+  .al-sec {
+    display: block;
+    padding: 0 16px 24px;
+  }
+
+  .al-sec-case {
+    padding-top: 12px;
+    padding-bottom: 20px;
+  }
+
+  .al-top-title h2 {
+    font-size: 17px;
+  }
+
+  .al-case {
+    padding: 12px 14px;
+  }
+
+  .al-case-main {
+    display: block;
+  }
+
+  .al-case-title,
+  .al-case-meta {
+    display: block;
+  }
+
+  .al-case-meta {
+    margin-top: 2px;
+  }
+
+  .al-case-meta-diff {
+    display: inline;
+  }
+
+  .al-case-diff {
+    display: none;
+  }
+
+  .al-case-pts {
+    width: auto;
+  }
+
+  /* Room for the corner copy, so it never hides the last rows for good. */
+  .al-sync {
+    padding: 0 12px calc(130px + var(--ar-dial-lift, 0px));
+    font-size: 9px;
+  }
+
+  .al-dock {
+    display: block;
+    position: sticky;
+    bottom: calc(10px + var(--ar-dial-lift, 0px));
+    height: 0;
+    z-index: 4;
+  }
+
+  .al-dock-inner {
+    position: absolute;
+    right: 10px;
+    bottom: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 6px;
+    width: max-content;
+    pointer-events: none;
+  }
+
+  .al-dock-bubble {
+    max-width: 200px;
+    margin-bottom: 14px;
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+
+  .al-dock-arcie {
+    width: 78px;
+    flex-shrink: 0;
+  }
+
+  .al-dock-arcie svg {
+    filter: drop-shadow(0 0 12px rgba(255, 170, 60, 0.25)) drop-shadow(0 8px 10px rgba(0, 0, 0, 0.5));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .al-say-dot {
+    animation: none;
+  }
+}
