@@ -63,14 +63,19 @@ export function SignalFooter() {
  */
 export function ArenaFrame({
   unit,
+  shortUnit,
   meta = 'SESSION 0417 · UPTIME 02:14:09',
+  shortMeta,
   metaColor,
   monoBody = false,
   footer,
   children,
 }: {
   unit: string;
+  /** Shorter bezel labels for phones. Without them the full label stays. */
+  shortUnit?: string;
   meta?: string;
+  shortMeta?: string;
   metaColor?: string;
   monoBody?: boolean;
   footer?: ReactNode;
@@ -88,7 +93,8 @@ export function ArenaFrame({
           <div className="ar-row ar-bezel-top" style={{ justifyContent: 'space-between', gap: 12 }}>
             <div className="ar-row" style={{ gap: 9 }}>
               <BezelMark />
-              <span className="ar-mono ar-bezel-label">WHIPARC {unit}</span>
+              <span className={`ar-mono ar-bezel-label ${shortUnit ? 'ar-not-phone' : ''}`}>WHIPARC {unit}</span>
+              {shortUnit && <span className="ar-mono ar-bezel-label ar-phone-only">{shortUnit}</span>}
             </div>
             <span
               className="ar-mono ar-bezel-meta ar-hide-narrow"
@@ -96,6 +102,7 @@ export function ArenaFrame({
             >
               {meta}
             </span>
+            {shortMeta && <span className="ar-mono ar-bezel-meta ar-phone-only">{shortMeta}</span>}
           </div>
 
           <div className="ar-screen">

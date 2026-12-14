@@ -12,6 +12,13 @@ import { AccessTerminal, GitHubMark, GoogleMark, Spinner } from '../components/a
 // providers, messages, loading state and the flow logic below are unchanged
 // from the previous design.
 
+// What the address can ask the screen to say. Only these words are ever shown.
+const REDIRECT_NOTICES = new Map([
+  ['exists', 'You already have an account with this email — sign in below.'],
+  ['oauth_cancelled', 'Sign-in was cancelled. Pick a way in when you’re ready.'],
+  ['oauth_failed', 'GitHub or Google could not sign you in. Please try again.'],
+]);
+
 export function LoginPageV2() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -37,11 +44,9 @@ export function LoginPageV2() {
   // than mirrored into state by an effect.
   const isSignUp = searchParams.get('mode') === 'signup';
   // Informational (non-error) notice passed via redirect, e.g. after a signup
-  // attempt on an already-registered email bounces here.
-  const notice =
-    searchParams.get('notice') === 'exists'
-      ? 'You already have an account with this email — sign in below.'
-      : null;
+  // attempt on an already-registered email bounces here, or from the API when
+  // GitHub or Google sends the visitor back without signing them in.
+  const notice = REDIRECT_NOTICES.get(searchParams.get('notice') ?? '') ?? null;
 
   // Navigating between login/signup (or arriving with a new email/notice) is a
   // fresh start for the form: drop the previous attempt's error and let any

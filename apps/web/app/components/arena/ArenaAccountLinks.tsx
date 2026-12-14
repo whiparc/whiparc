@@ -34,11 +34,11 @@ export function ArenaLink({ href, ...props }: Omit<ComponentProps<typeof Link>, 
  * now that is the dashboard, where a project opens in the workspace editor.
  * Signed out, it goes through sign-in and resumes at the dashboard.
  */
-export function WorkspaceLink() {
+export function WorkspaceLink({ className = 'ar-ghost-btn' }: { className?: string }) {
   const signedIn = useSignedIn();
 
   return (
-    <Link href={signedIn ? '/dashboard' : '/login?redirect=/dashboard'} className="ar-ghost-btn">
+    <Link href={signedIn ? '/dashboard' : '/login?redirect=/dashboard'} className={className}>
       Open the workspace
     </Link>
   );

@@ -522,6 +522,52 @@
   gap: 14px;
 }
 
+/* Bezel labels that swap for shorter ones on a phone. */
+.ar-phone-only {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .ar-phone-only {
+    display: inline;
+  }
+
+  .ar-not-phone {
+    display: none;
+  }
+}
+
+/* The right end of the top bar: streak, points and the profile icon, or Sign
+   in and Start free. */
+.ar-root a.ar-signin {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  color: #ffd4b0;
+}
+
+/* Phones: the right end stays beside the wordmark; the links go below. */
+@media (max-width: 720px) {
+  .ar-nav .ar-nav-main {
+    display: contents;
+  }
+
+  .ar-nav .ar-wordmark {
+    order: 1;
+  }
+
+  .ar-nav .ar-nav-right {
+    order: 2;
+    margin-left: auto;
+  }
+
+  .ar-nav .ar-nav-links {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+
 /* Text for screen readers only. */
 .ar-sr-only {
   position: absolute;
