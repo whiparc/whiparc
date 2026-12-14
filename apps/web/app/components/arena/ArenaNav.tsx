@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { StartFreeLink } from './ArenaAccountLinks';
+import { ArenaLink } from './ArenaAccountLinks';
 import { PLAYER } from './arenaData';
 import { FlameIcon } from './icons';
 
@@ -37,21 +37,30 @@ export function ArenaNav({ active, variant }: { active: ArenaSection; variant: '
           whip<span>arc</span>
         </Link>
         <div className="ar-row ar-nav-links" style={{ gap: compact ? 18 : 22 }}>
-          {links.map((l) => (
-            <Link
-              key={l.id}
-              href={l.href}
-              className="ar-navlink"
-              aria-current={l.id === active ? 'page' : undefined}
-              style={compact ? { fontSize: 10 } : undefined}
-            >
-              {l.label}
-            </Link>
-          ))}
+          {links.map((l) => {
+            // Home is where signed-out visitors start, so only the other
+            // links go through sign-in.
+            const NavLink = l.id === 'home' ? Link : ArenaLink;
+            return (
+              <NavLink
+                key={l.id}
+                href={l.href}
+                className="ar-navlink"
+                aria-current={l.id === active ? 'page' : undefined}
+                style={compact ? { fontSize: 10 } : undefined}
+              >
+                {l.label}
+              </NavLink>
+            );
+          })}
         </div>
       </div>
 
-      {variant === 'landing' && <StartFreeLink />}
+      {variant === 'landing' && (
+        <ArenaLink href="/arena/challenges" className="ar-btn" style={{ fontSize: 12, padding: '8px 16px', borderRadius: 6 }}>
+          Start free
+        </ArenaLink>
+      )}
 
       {variant === 'player' && (
         <div className="ar-row" style={{ gap: 18 }}>
@@ -62,7 +71,7 @@ export function ArenaNav({ active, variant }: { active: ArenaSection; variant: '
           <span className="ar-mono" style={{ fontSize: 11, color: '#A3826E' }}>
             {PLAYER.headerPoints.toLocaleString('en-US')} PTS
           </span>
-          <Link
+          <ArenaLink
             href="/arena/profile"
             aria-label="Your profile"
             style={{
@@ -79,7 +88,7 @@ export function ArenaNav({ active, variant }: { active: ArenaSection; variant: '
             }}
           >
             {PLAYER.initials}
-          </Link>
+          </ArenaLink>
         </div>
       )}
     </nav>

@@ -1,5 +1,4 @@
-import Link from 'next/link';
-import { WorkspaceLink } from './ArenaAccountLinks';
+import { ArenaLink, WorkspaceLink } from './ArenaAccountLinks';
 import { ArenaFrame } from './ArenaFrame';
 import { ArenaNav } from './ArenaNav';
 import { ProgressRing } from './ProgressRing';
@@ -54,9 +53,9 @@ export function ArenaLanding() {
           validator checks the deployed resources — not your wording.
         </p>
         <div className="ar-row" style={{ gap: 12, flexWrap: 'wrap' }}>
-          <Link href="/arena/challenges" className="ar-btn" style={{ fontSize: 13, padding: '11px 20px' }}>
+          <ArenaLink href="/arena/challenges" className="ar-btn" style={{ fontSize: 13, padding: '11px 20px' }}>
             Try the Top 15 free
-          </Link>
+          </ArenaLink>
           <WorkspaceLink />
         </div>
         <p className="ar-mono" style={{ fontSize: 11, lineHeight: 1.6, color: '#A3826E', margin: '12px 0 0' }}>
@@ -107,9 +106,9 @@ export function ArenaLanding() {
             <h2 style={{ fontSize: 19, color: '#FFD4B0' }}>* WHIPARC TOP 15 *</h2>
             <ProgressRing done={solved} total={CASES.length} size={46} label={`${solved}/${CASES.length}`} />
           </div>
-          <Link href="/arena/challenges" className="ar-mono" style={{ fontSize: 12, color: '#FF6A3D', fontWeight: 700 }}>
+          <ArenaLink href="/arena/challenges" className="ar-mono" style={{ fontSize: 12, color: '#FF6A3D', fontWeight: 700 }}>
             SEE ALL {CASES.length} →
-          </Link>
+          </ArenaLink>
         </div>
         <div className="ar-card" style={{ overflow: 'hidden' }}>
           {LANDING_PREVIEW.map((c) => (
