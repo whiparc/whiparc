@@ -41,9 +41,12 @@ echo "backup-postgres: dumping database to ${dump_file} (using $("$pg_dump_bin" 
 "$pg_dump_bin" "$DATABASE_URL" --no-owner --no-acl | gzip > "$dump_file"
 
 echo "backup-postgres: uploading to r2://${R2_BUCKET}/backups/whiparc-${timestamp}.sql.gz"
+# R2 only accepts its own region names, so pass --region auto rather than
+# inheriting an AWS region from the environment or ~/.aws/config.
 AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
 AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
 	aws s3 cp "$dump_file" "s3://${R2_BUCKET}/backups/whiparc-${timestamp}.sql.gz" \
-	--endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+	--endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
+	--region auto
 
 echo "backup-postgres: done"
