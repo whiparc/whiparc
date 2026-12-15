@@ -158,13 +158,25 @@ function StatusRow() {
  * The login / sign-up terminal: glyph rail, locked modules with the guide's
  * transmission, the action list (`children`) and the status row.
  */
-export function AccessTerminal({ transmission, children }: { transmission: string; children: ReactNode }) {
+export function AccessTerminal({
+  transmission,
+  guide,
+  children,
+}: {
+  transmission: string;
+  /** Arcie, holding the action list's top edge. */
+  guide?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <AccessFrame>
       <div className="ac-panel">
         <Glyphs />
         <Modules transmission={transmission} />
-        <div className="ac-actions">{children}</div>
+        <div className="ac-actions">
+          {guide}
+          {children}
+        </div>
         <StatusRow />
       </div>
     </AccessFrame>

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useAuthStore } from '../store/useAuthStore';
 import { buildOAuthLoginUrl, resolvePostAuthPath } from '../lib/oauthRedirect';
 import { AccessTerminal, GitHubMark, GoogleMark, Spinner } from '../components/arena/ArenaAccess';
+import { AccessArcie } from '../components/arena/screenGuides';
 
 // Login and sign-up in the Arena access terminal (Login & Sign up page of the
 // Arena design canvas). Dark only, so there is no theme toggle. The fields,
@@ -22,13 +23,17 @@ const REDIRECT_NOTICES = new Map([
 export function LoginPageV2() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { login, signup, isLoading, error, clearError } = useAuthStore();
+  const { token, login, signup, isLoading, error, clearError } = useAuthStore();
 
   const [email, setEmail] = useState(() => searchParams.get('email') ?? '');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // What Arcie, on the card, is reacting to.
+  const [passwordFocused, setPasswordFocused] = useState(false);
+  const [nameMissing, setNameMissing] = useState(false);
+  const [edited, setEdited] = useState(false);
 
   // The sign-in/sign-up mode switch below links to a hardcoded '/login' or
   // '/login?mode=signup' — without this, that silently drops a `redirect`
@@ -58,6 +63,9 @@ export function LoginPageV2() {
   if (paramsKey !== seenParamsKey) {
     setSeenParamsKey(paramsKey);
     setFormError(null);
+    setPasswordFocused(false);
+    setNameMissing(false);
+    setEdited(false);
     const prefillEmail = searchParams.get('email');
     if (prefillEmail) setEmail(prefillEmail);
   }
@@ -78,6 +86,8 @@ export function LoginPageV2() {
     e.preventDefault();
     setFormError(null);
     setAttempt((n) => n + 1);
+    setNameMissing(false);
+    setEdited(false);
 
     const emailTrimmed = email.trim();
     const nameTrimmed = name.trim();
@@ -136,8 +146,34 @@ export function LoginPageV2() {
     errorRef.current?.scrollIntoView({ block: 'nearest' });
   }, [notification, attempt]);
 
+  // A complaint stands until the visitor starts correcting it.
+  const complaint = edited
+    ? null
+    : error?.includes('Invalid email or password')
+      ? 'wrong'
+      : nameMissing || formError === 'Please enter your full name.'
+        ? 'name'
+        : formError === 'Password must be at least 8 characters.'
+          ? 'short'
+          : null;
+  const redirected = searchParams.get('notice');
+  // Read from the session itself, so no other line shows in between.
+  const arcieMoment = attempt > 0 && token
+    ? 'done'
+    : isLoading
+      ? 'busy'
+      : (complaint ??
+        (passwordFocused
+          ? 'password'
+          : redirected === 'exists'
+            ? 'exists'
+            : redirected === 'oauth_failed' || redirected === 'oauth_cancelled'
+              ? 'failed'
+              : 'arrive'));
+
   return (
     <AccessTerminal
+      guide={<AccessArcie signUp={isSignUp} moment={arcieMoment} />}
       transmission={
         isSignUp
           ? 'A new operator. Wonderful. Fill in the form and try not to set anything on fire before your first case.'
@@ -205,7 +241,15 @@ export function LoginPageV2() {
                   type="text"
                   required
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setNameMissing(false);
+                    setEdited(true);
+                  }}
+                  onInvalid={() => {
+                    setNameMissing(true);
+                    setEdited(false);
+                  }}
                   placeholder="Richard Henricks"
                   className="ac-in"
                 />
@@ -228,7 +272,7 @@ export function LoginPageV2() {
               <span className="ac-lab">
                 <span>PASSWORD</span>
                 {!isSignUp && (
-                  <Link href="/forgot-password" className="ac-link">
+                  <Link href="/forgot-password" className="ac-link" data-arcie-say="forgot">
                     FORGOT?
                   </Link>
                 )}
@@ -237,7 +281,12 @@ export function LoginPageV2() {
                 type="password"
                 required
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setEdited(true);
+                }}
+                onFocus={() => setPasswordFocused(true)}
+                onBlur={() => setPasswordFocused(false)}
                 placeholder={isSignUp ? 'At least 8 characters' : '••••••••'}
                 autoComplete={isSignUp ? 'new-password' : 'current-password'}
                 className="ac-in"
@@ -256,13 +305,13 @@ export function LoginPageV2() {
           </form>
         </li>
         <li>
-          <a className="ac-item" href={buildOAuthLoginUrl('github', searchParams.get('redirect'))}>
+          <a className="ac-item" data-arcie-say="provider" href={buildOAuthLoginUrl('github', searchParams.get('redirect'))}>
             <span>2.CONTINUE WITH GITHUB</span>
             <GitHubMark />
           </a>
         </li>
         <li>
-          <a className="ac-item" href={buildOAuthLoginUrl('google', searchParams.get('redirect'))}>
+          <a className="ac-item" data-arcie-say="provider" href={buildOAuthLoginUrl('google', searchParams.get('redirect'))}>
             <span>3.CONTINUE WITH GOOGLE</span>
             <GoogleMark />
           </a>

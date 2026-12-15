@@ -3,7 +3,7 @@
 // in the character's own 240 x 260 SVG coordinates.
 
 export type BrowShape = 'soft' | 'raised' | 'flat' | 'cocked';
-export type EyeShape = 'open' | 'closed' | 'wink';
+export type EyeShape = 'open' | 'wide' | 'half' | 'closed' | 'wink';
 export type MouthShape = 'smile' | 'grin' | 'smirk' | 'yawn' | 'gasp' | 'talk' | 'hum';
 
 export interface Arm {
@@ -113,11 +113,49 @@ export const POSES = {
     left: LEFT_RAISED,
     right: RIGHT_DOWN,
   },
+  // Signal lost: shown once after an account is deleted.
+  lost: { left: LEFT_DOWN, right: RIGHT_DOWN, mouth: 'hum', blush: false, rest: { x: 0, y: 0 }, bars: true },
   // Small in the corner of a phone screen.
   docked: { ...IDLE_FACE, rest: { x: -3, y: 0 }, mirrored: true, left: LEFT_RAISED, right: RIGHT_DOWN },
 } satisfies Record<string, Pose>;
 
 export type PoseName = keyof typeof POSES;
+
+// The Arena screens past the landing page ("Arcie - every screen" on the design
+// canvas) name a pose and a face separately, so those are kept apart here.
+
+export const ARMS = {
+  rest: { left: LEFT_DOWN, right: RIGHT_DOWN },
+  point: { left: LEFT_DOWN, right: RIGHT_POINTING },
+  peek: { left: LEFT_DOWN, right: RIGHT_DOWN, lean: true },
+  talk: { left: LEFT_RAISED, right: RIGHT_DOWN },
+  stretch: { left: POSES.stretch.left, right: POSES.stretch.right },
+  tune: { left: LEFT_DOWN, right: POSES.tune.right },
+  knob: { left: LEFT_DOWN, right: POSES.channel.right },
+  wave: { left: LEFT_DOWN, right: POSES.wave.right, waving: true },
+} satisfies Record<string, Pick<Pose, 'left' | 'right' | 'lean' | 'waving'>>;
+
+export const FACES = {
+  smile: { brows: 'soft', eyes: 'open', mouth: 'smile', blush: true },
+  happy: { brows: 'soft', eyes: 'open', mouth: 'grin', blush: true },
+  talk: { brows: 'raised', eyes: 'open', mouth: 'talk', blush: true },
+  wide: { brows: 'raised', eyes: 'wide', mouth: 'gasp', blush: false },
+  curious: { brows: 'cocked', eyes: 'open', mouth: 'gasp', blush: false },
+  focused: { brows: 'flat', eyes: 'open', mouth: 'smirk', blush: false },
+  yawn: { brows: 'raised', eyes: 'closed', mouth: 'yawn', blush: false },
+  half: { brows: 'flat', eyes: 'half', mouth: 'smile', blush: false },
+  closed: { brows: 'soft', eyes: 'closed', mouth: 'smile', blush: true },
+  wink: { brows: 'cocked', eyes: 'wink', mouth: 'smirk', blush: true },
+  // Test bars over the screen instead of a face.
+  static: { mouth: 'hum', blush: false, bars: true },
+} satisfies Record<string, Pick<Pose, 'brows' | 'eyes' | 'mouth' | 'blush' | 'bars'>>;
+
+export type ArmsName = keyof typeof ARMS;
+export type FaceName = keyof typeof FACES;
+
+export function composePose(arms: ArmsName, face: FaceName, mirrored: boolean): Pose {
+  return { ...ARMS[arms], ...FACES[face], rest: { x: 0, y: 0 }, mirrored };
+}
 
 export interface Boot {
   x: number;

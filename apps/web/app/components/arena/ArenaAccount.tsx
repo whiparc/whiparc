@@ -9,9 +9,11 @@ import AvatarFace from '../AvatarFace';
 import { fetchSignInMethods, type SignInMethods } from './accountApi';
 import { initialsOf, padPosition, readLinkReturn, type AccountView, type LinkNotice } from './accountLogic';
 import { useAccountNotice } from './accountNotice';
+import { useArcieStore } from './arcieStore';
 import { AccountDelete } from './AccountDelete';
 import { AccountPad, type AccountUser } from './AccountPad';
 import { CaretIcon } from './accountIcons';
+import { AccountArcie } from './screenGuides';
 import './account.css';
 
 // The menu, the delete console and the toasts are drawn on the screen glass
@@ -144,6 +146,13 @@ function AccountMenu({ user }: { user: AccountUser }) {
     openAt('signin');
   }, [openAt]);
 
+  // The menu brings its own Arcie, so the screen's steps aside.
+  useEffect(() => {
+    if (!open && !deleting) return;
+    useArcieStore.setState({ menuOpen: true });
+    return () => useArcieStore.setState({ menuOpen: false });
+  }, [open, deleting]);
+
   const cancelDelete = useCallback(() => {
     setDeleting(false);
     iconRef.current?.focus();
@@ -259,6 +268,7 @@ function AccountMenu({ user }: { user: AccountUser }) {
                 }}
               />
             )}
+            <AccountArcie view={view} deleting={deleting} />
           </div>,
           screen,
         )}

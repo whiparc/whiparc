@@ -168,6 +168,7 @@
 /* Action list */
 
 .ac-actions {
+  position: relative;
   padding: clamp(24px, 2.6vw, 36px) clamp(20px, 2.6vw, 40px) clamp(18px, 2vw, 28px) clamp(20px, 2vw, 28px);
   border-left: 1px dashed rgba(255, 106, 61, 0.25);
 }

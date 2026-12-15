@@ -103,9 +103,12 @@
 /* Menu */
 
 .am .pad {
+  /* Under the profile icon, unless that would push the card off the left edge:
+     on tablet widths the top bar wraps and the icon moves in from the right. */
+  --am-pad-right: max(6px, min(var(--am-right), calc(100cqw - 646px)));
   position: absolute;
   top: var(--am-top);
-  right: var(--am-right);
+  right: var(--am-pad-right);
   width: 640px;
   max-width: calc(100% - 24px);
   background: #0b0907;
@@ -120,7 +123,8 @@
 .am .pad-notch {
   position: absolute;
   top: -7.5px;
-  right: 24px;
+  /* Stays under the icon when the card has been moved. */
+  right: calc(24px + var(--am-right) - var(--am-pad-right));
   width: 12px;
   height: 12px;
   background: #0b0907;

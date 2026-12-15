@@ -3,6 +3,7 @@ import { ArenaFrame, SignalDial } from './ArenaFrame';
 import { GuideTransmission } from './GuideTransmission';
 import { CASE_INTROS, CASE_WORKSPACES, CASES, caseNumber, type ArenaCase } from './arenaData';
 import { ArrowLeftIcon } from './icons';
+import { CaseArcie } from './screenGuides';
 
 function Tag({ children, danger = false }: { children: string; danger?: boolean }) {
   return (
@@ -29,7 +30,7 @@ function ConsoleFooter({ href }: { href?: string }) {
       <div className="ar-knob" style={{ width: 13, height: 13 }} aria-hidden="true" />
       <div className="ar-knob" style={{ width: 13, height: 13 }} aria-hidden="true" />
       {href ? (
-        <Link href={href} className="ar-btn ar-console-btn">
+        <Link href={href} className="ar-btn ar-console-btn" data-arcie-say="enter">
           ▶ ENTER THE CONSOLE
         </Link>
       ) : (
@@ -57,10 +58,11 @@ export function ArenaCaseIntro({ arenaCase }: { arenaCase: ArenaCase }) {
       meta={`CASE ${num} OF ${CASES.length}`}
       metaColor="#F59E0B"
       monoBody
+      guide={<CaseArcie arenaCase={arenaCase} />}
       footer={<ConsoleFooter href={CASE_WORKSPACES[arenaCase.num] ? `/arena/archive/${arenaCase.slug}/console` : undefined} />}
     >
       <div className="ar-pad" style={{ paddingTop: 'clamp(14px,1.6vw,18px)' }}>
-        <Link href="/arena/archive" className="ar-row" style={{ gap: 7, fontSize: 11, color: '#A3826E', width: 'fit-content' }}>
+        <Link href="/arena/archive" className="ar-row" data-arcie-say="return" style={{ gap: 7, fontSize: 11, color: '#A3826E', width: 'fit-content' }}>
           <ArrowLeftIcon />
           <span>RETURN TO ARCHIVE</span>
         </Link>
@@ -113,7 +115,7 @@ export function ArenaCaseIntro({ arenaCase }: { arenaCase: ArenaCase }) {
 
         {intro && <GuideTransmission message={intro.transmission} variant="panel" />}
 
-        <div style={{ borderTop: '1px dashed rgba(255,106,61,.2)', paddingTop: 16 }}>
+        <div data-arcie-say="reading" style={{ borderTop: '1px dashed rgba(255,106,61,.2)', paddingTop: 16 }}>
           <div style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.1em', color: '#A3826E', marginBottom: 8 }}>CASE BRIEF</div>
           <p style={{ fontSize: 12, lineHeight: 1.68, color: '#C98A64', margin: 0 }}>
             {intro?.brief ?? 'The brief for this case file arrives with the challenge engine.'}
