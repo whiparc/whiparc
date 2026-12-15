@@ -7,6 +7,7 @@ import { ArenaFrame } from './ArenaFrame';
 import { ProgressRing } from './ProgressRing';
 import { DIFFICULTY_COLOR, passedCount, type ArenaCase, type CaseWorkspace, type CheckState } from './arenaData';
 import { ArrowLeftIcon, Line } from './icons';
+import { ConsoleArcie } from './screenGuides';
 
 const STATE_COLOR: Record<CheckState, string> = { pass: '#22C55E', fail: '#EF4444' };
 const CHECK_PATH = 'M20 6L9 17l-5-5';
@@ -167,7 +168,11 @@ export function ArenaWorkspace({ arenaCase, workspace: ws }: { arenaCase: ArenaC
   const diffColor = DIFFICULTY_COLOR[arenaCase.difficulty];
 
   return (
-    <ArenaFrame unit="HANDLER UNIT · WD-03" meta={ws.session}>
+    <ArenaFrame
+      unit="HANDLER UNIT · WD-03"
+      meta={ws.session}
+      guide={<ConsoleArcie caseNum={arenaCase.num} showingChecks={tab === 'output'} />}
+    >
       <div
         className="ar-row"
         data-am-bar

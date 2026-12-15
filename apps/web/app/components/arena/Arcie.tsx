@@ -18,6 +18,7 @@ export function Arcie({
   walkingLeft = false,
   surprised = false,
   still = false,
+  holding = false,
 }: {
   pose: Pose;
   /** Pupil offset as seen on screen, whichever way the body faces. */
@@ -28,8 +29,10 @@ export function Arcie({
   walkingLeft?: boolean;
   /** The cursor is over him: round eyes, raised brows, small "o". */
   surprised?: boolean;
-  /** Reduced motion: no bob, blink or wave. */
+  /** Reduced motion: no bob or wave. He still blinks. */
   still?: boolean;
+  /** Peeking over an edge and holding it with both hands, as on sign-in. */
+  holding?: boolean;
 }) {
   const id = `arcie${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const url = (name: string) => `url(#${id}-${name})`;
@@ -48,10 +51,61 @@ export function Arcie({
       ? { brows: 'raised', eyes: 'open', mouth: 'gasp', blush: false }
       : pose;
 
-  const blink = useBlink(face.eyes === 'open' && !still);
+  const blink = useBlink(face.eyes === 'open' || face.eyes === 'wide');
   const pupilX = useTransform(gaze.x, (v) => (mirrored ? -v : v));
 
   const loop = { duration: 2.6, ease: 'easeInOut' as const, repeat: Infinity };
+
+  const screenFace = (
+    <>
+      {face.bars && <TestBars />}
+      {face.blush && (
+        <g filter={url('soft')} opacity=".55">
+          <ellipse cx="62" cy="138" rx="6" ry="3.5" fill="#FF6A3D" />
+          <ellipse cx="110" cy="138" rx="6" ry="3.5" fill="#FF6A3D" />
+        </g>
+      )}
+      {face.brows && (
+        <path d={BROWS[face.brows]} fill="none" stroke="#FFB08A" strokeWidth="2.6" strokeLinecap="round" opacity=".9" />
+      )}
+      <Eyes shape={face.eyes} blink={blink} surprised={surprised} glow={url('glow')} x={pupilX} y={gaze.y} />
+      <Mouth shape={face.mouth} glow={url('glow')} />
+
+      {/* Glass glare and inner edge of the screen. */}
+      <path d="M51 104 Q52 96 62 96 H86 Q64 100 56 126 Z" fill="#FFFFFF" opacity=".09" />
+      <rect x="45" y="91" width="82" height="74" rx="13" fill="none" stroke="#000000" strokeWidth="3" opacity=".35" />
+      <Controls knob={url('knob')} />
+    </>
+  );
+
+  if (holding) {
+    return (
+      <svg
+        viewBox="0 26 240 156"
+        width="100%"
+        role="img"
+        aria-label={label}
+        style={{ display: 'block', overflow: 'visible', height: 'auto' }}
+      >
+        <Defs id={id} />
+        <clipPath id={`${id}-edge`}>
+          <rect x="-40" y="0" width="300" height="169" />
+        </clipPath>
+        <g transform="translate(20 0)">
+          <g clipPath={url('edge')}>
+            <Body url={url} low />
+            {screenFace}
+            {/* The shade the edge he holds casts on him. */}
+            <rect x="34" y="158" width="130" height="12" fill="#000000" opacity=".22" />
+          </g>
+          <Limb d="M36 136 C22 140 12 152 10 163" />
+          <Limb d="M156 136 C170 140 180 152 182 163" />
+          <Grip x={10} fill={url('glove')} />
+          <Grip x={182} fill={url('glove')} />
+        </g>
+      </svg>
+    );
+  }
 
   return (
     <svg
@@ -87,23 +141,7 @@ export function Arcie({
               <Foot boot={legs.rightBoot} fill={url('boot')} />
               <Body url={url} />
 
-              {face.bars && <TestBars />}
-              {face.blush && (
-                <g filter={url('soft')} opacity=".55">
-                  <ellipse cx="62" cy="138" rx="6" ry="3.5" fill="#FF6A3D" />
-                  <ellipse cx="110" cy="138" rx="6" ry="3.5" fill="#FF6A3D" />
-                </g>
-              )}
-              {face.brows && (
-                <path d={BROWS[face.brows]} fill="none" stroke="#FFB08A" strokeWidth="2.6" strokeLinecap="round" opacity=".9" />
-              )}
-              <Eyes shape={face.eyes} blink={blink} surprised={surprised} glow={url('glow')} x={pupilX} y={gaze.y} />
-              <Mouth shape={face.mouth} glow={url('glow')} />
-
-              {/* Glass glare and inner edge of the screen. */}
-              <path d="M51 104 Q52 96 62 96 H86 Q64 100 56 126 Z" fill="#FFFFFF" opacity=".09" />
-              <rect x="45" y="91" width="82" height="74" rx="13" fill="none" stroke="#000000" strokeWidth="3" opacity=".35" />
-              <Controls knob={url('knob')} />
+              {screenFace}
 
               <Hand arm={left} fill={url('glove')} />
               {pose.waving && !walking ? (
@@ -182,7 +220,7 @@ function Eyes({
 
   const lid = (d: string) => <path d={d} fill="none" stroke="#FFD4B0" strokeWidth="2.8" strokeLinecap="round" />;
 
-  if (shape === 'closed' || (shape === 'open' && blink === 'closed')) {
+  if (shape === 'closed' || (blink === 'closed' && (shape === 'open' || shape === 'wide'))) {
     return (
       <g filter={glow}>
         {lid('M63 121 Q72 127 81 121')}
@@ -206,7 +244,7 @@ function Eyes({
     );
   }
 
-  if (blink === 'half') {
+  if (shape === 'half' || blink === 'half') {
     return (
       <>
         <g filter={glow}>
@@ -220,8 +258,9 @@ function Eyes({
     );
   }
 
-  const ry = surprised ? 13 : 11.5;
-  const pupil = surprised ? 3.6 : 4.8;
+  const wide = surprised || shape === 'wide';
+  const ry = wide ? 13 : 11.5;
+  const pupil = wide ? 3.6 : 4.8;
   return (
     <>
       <g filter={glow}>
@@ -286,6 +325,20 @@ function Mouth({ shape, glow }: { shape: Pose['mouth']; glow: string }) {
   }
 }
 
+/** A glove curled over the edge: the palm, then three fingers below it. */
+function Grip({ x, fill }: { x: number; fill: string }) {
+  const glove = { fill, stroke: '#3A2A1E' };
+  return (
+    <>
+      <ellipse cx={x} cy="166" rx="11" ry="7.5" strokeWidth="1.5" {...glove} />
+      <ellipse cx={x - 3} cy="163.5" rx="3.5" ry="2" fill="#FFFFFF" opacity=".7" />
+      {[-6.5, 0, 6.5].map((dx) => (
+        <ellipse key={dx} cx={x + dx} cy="175" rx="3.3" ry="5" strokeWidth="1.3" {...glove} />
+      ))}
+    </>
+  );
+}
+
 /** An arm or leg: a dark outline stroke with the yellow tube on top. */
 function Limb({ d }: { d: string }) {
   return (
@@ -339,15 +392,19 @@ function Foot({ boot, fill }: { boot: Boot; fill: string }) {
 }
 
 /** Antennae, the three stacked layers that make the box, and the screen. */
-function Body({ url }: { url: (name: string) => string }) {
+function Body({ url, low = false }: { url: (name: string) => string; low?: boolean }) {
+  // Shorter antennae when he holds a card, to fit under the top bar.
+  const [left, right] = low ? [{ x: 72, y: 40 }, { x: 132, y: 36 }] : [{ x: 64, y: 24 }, { x: 138, y: 18 }];
   return (
     <>
-      <path d="M92 72 L64 24" stroke="#3A2A1E" strokeWidth="2.6" strokeLinecap="round" />
-      <path d="M112 70 L138 18" stroke="#3A2A1E" strokeWidth="2.6" strokeLinecap="round" />
-      <circle cx="64" cy="24" r="5" fill={url('ball')} stroke="#3A2A1E" strokeWidth="1.2" />
-      <circle cx="138" cy="18" r="5" fill={url('ball')} stroke="#3A2A1E" strokeWidth="1.2" />
-      <circle cx="62.6" cy="22.4" r="1.5" fill="#FFFFFF" opacity=".9" />
-      <circle cx="136.6" cy="16.4" r="1.5" fill="#FFFFFF" opacity=".9" />
+      <path d={`M92 ${low ? 74 : 72} L${left.x} ${left.y}`} stroke="#3A2A1E" strokeWidth="2.6" strokeLinecap="round" />
+      <path d={`M112 ${low ? 72 : 70} L${right.x} ${right.y}`} stroke="#3A2A1E" strokeWidth="2.6" strokeLinecap="round" />
+      {[left, right].map((tip) => (
+        <g key={tip.x}>
+          <circle cx={tip.x} cy={tip.y} r="5" fill={url('ball')} stroke="#3A2A1E" strokeWidth="1.2" />
+          <circle cx={tip.x - 1.4} cy={tip.y - 1.6} r="1.5" fill="#FFFFFF" opacity=".9" />
+        </g>
+      ))}
       <rect x="46" y="68" width="124" height="100" rx="18" fill="#9A6A18" stroke="#3A2A1E" strokeWidth="2" />
       <rect x="40" y="73" width="124" height="100" rx="18" fill={url('side')} />
       <ellipse cx="104" cy="71" rx="15" ry="5" fill="#6B4A38" stroke="#3A2A1E" strokeWidth="1.5" />

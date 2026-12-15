@@ -1,0 +1,585 @@
+/* Where Arcie stands on each Arena screen, from the "Arcie - every screen" page
+   of the Arena design canvas. He is drawn over the whole window, bezel and all,
+   except inside the account menu (over the screen glass) and on sign-in and
+   sign-up (on the card he holds). Classes are prefixed sa-. */
+
+.sa-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+
+/* Only his painted parts take the pointer, so the page shows through around
+   him. */
+.sa-layer .sa-btn {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 0;
+  pointer-events: none;
+}
+
+.sa-btn svg * {
+  cursor: pointer;
+  pointer-events: visiblePainted;
+}
+
+.sa-layer .sa-btn:focus-visible {
+  outline: 2px solid #ff6a3d;
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
+.sa-body {
+  position: absolute;
+}
+
+/* Bubble */
+
+.sa-bubble {
+  position: absolute;
+  padding: 10px 14px;
+  background: #1a120b;
+  border: 1px solid rgba(255, 106, 61, 0.55);
+  border-radius: 14px;
+  color: #ffd4b0;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: left;
+  box-shadow: 0 0 24px rgba(255, 106, 61, 0.16), 0 12px 24px rgba(0, 0, 0, 0.45);
+}
+
+.sa-bubble b {
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.1em;
+  color: #f59e0b;
+}
+
+.sa-tail {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: #1a120b;
+  border-right: 1px solid rgba(255, 106, 61, 0.55);
+  border-bottom: 1px solid rgba(255, 106, 61, 0.55);
+  /* Points down unless a spot says otherwise. */
+  bottom: -8px;
+  transform: rotate(45deg);
+}
+
+/* Mute button */
+
+.sa-layer .sa-sound {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 32px;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 106, 61, 0.35);
+  border-radius: 999px;
+  background: rgba(10, 9, 6, 0.86);
+  color: #ffd4b0;
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.sa-layer .sa-sound:hover,
+.sa-layer .sa-sound[aria-pressed='true'] {
+  border-color: #ff6a3d;
+}
+
+.sa-layer .sa-sound-ico,
+.sa-layer[data-spot='console'] .sa-sound {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+
+.sa-sound-ico span,
+.sa-layer[data-spot='console'] .sa-sound span {
+  display: none;
+}
+
+/* Challenges: bottom-left lane. */
+[data-spot='challenges'] .sa-body {
+  left: 30px;
+  bottom: 18px;
+  width: 130px;
+}
+[data-spot='challenges'] .sa-bubble {
+  left: 24px;
+  bottom: 176px;
+  width: 300px;
+}
+[data-spot='challenges'] .sa-tail {
+  left: 44px;
+}
+[data-spot='challenges'] > .sa-sound {
+  left: 420px;
+  bottom: 26px;
+}
+
+/* The Archive: right lane. */
+[data-spot='archive'] .sa-body {
+  right: 40px;
+  bottom: 18px;
+  width: 130px;
+}
+[data-spot='archive'] .sa-bubble {
+  right: 30px;
+  bottom: 176px;
+  width: 300px;
+}
+[data-spot='archive'] .sa-tail {
+  right: 44px;
+}
+[data-spot='archive'] > .sa-sound {
+  right: 420px;
+  bottom: 26px;
+}
+
+/* Story intro: in the space right of the 680px case file. */
+[data-spot='case'] .sa-body {
+  right: max(24px, calc(50vw - 550px));
+  bottom: 150px;
+  width: 190px;
+}
+[data-spot='case'] .sa-bubble {
+  right: max(16px, calc(50vw - 600px));
+  bottom: 372px;
+  width: 270px;
+}
+[data-spot='case'] .sa-tail {
+  right: 80px;
+}
+[data-spot='case'] > .sa-sound {
+  right: 40px;
+  bottom: 150px;
+}
+
+/* Challenge workspace: small, docked bottom-right. */
+[data-spot='console'] .sa-body {
+  right: 22px;
+  bottom: 14px;
+  width: 84px;
+}
+[data-spot='console'] .sa-bubble {
+  right: 116px;
+  bottom: 24px;
+  width: 250px;
+}
+[data-spot='console'] .sa-tail {
+  right: -8px;
+  bottom: 24px;
+  transform: rotate(-45deg);
+}
+[data-spot='console'] > .sa-sound {
+  right: 48px;
+  bottom: 112px;
+}
+
+/* Profile and leaderboard: bottom-right corner. */
+[data-spot='profile'] .sa-body {
+  right: 36px;
+  bottom: 18px;
+  width: 130px;
+}
+[data-spot='profile'] .sa-bubble {
+  right: 30px;
+  bottom: 176px;
+  width: 300px;
+}
+[data-spot='profile'] .sa-tail {
+  right: 44px;
+}
+[data-spot='profile'] > .sa-sound {
+  right: 190px;
+  bottom: 26px;
+}
+
+/* Account menu: left of the open menu (640px wide). */
+.am-layer > .sa-layer {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+}
+[data-spot='account'] .sa-body {
+  right: calc(var(--am-right) + 664px);
+  bottom: 22px;
+  width: 140px;
+}
+[data-spot='account'] .sa-bubble {
+  right: calc(var(--am-right) + 644px);
+  bottom: 194px;
+  width: 280px;
+}
+[data-spot='account'] .sa-tail {
+  right: 116px;
+}
+[data-spot='account'] > .sa-sound {
+  right: calc(var(--am-right) + 830px);
+  bottom: 30px;
+}
+
+/* The landing page's Arcie steps aside too, so there is only ever one. */
+.ar-root:has(.am-layer) .al-walker,
+.ar-root:has(.am-layer) .al-dock,
+.ar-root:has(.am-layer) .al-bubble {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+/* The delete console sits in the middle (620px wide): stand left of it. */
+[data-spot='account-delete'] .sa-body {
+  right: calc(50% + 334px);
+  bottom: 22px;
+  width: 140px;
+}
+[data-spot='account-delete'] .sa-bubble {
+  right: calc(50% + 314px);
+  bottom: 194px;
+  width: 280px;
+}
+[data-spot='account-delete'] .sa-tail {
+  right: 116px;
+}
+[data-spot='account-delete'] > .sa-sound {
+  right: calc(50% + 500px);
+  bottom: 30px;
+}
+
+/* Room at the end of a screen, so he never hides its last lines for good. */
+.ar-root:has(.sa-layer[data-spot='challenges']) .ar-content::after,
+.ar-root:has(.sa-layer[data-spot='archive']) .ar-content::after,
+.ar-root:has(.sa-layer[data-spot='profile']) .ar-content::after {
+  height: calc(var(--ar-dial-lift, 0px) + 210px);
+}
+.ar-root:has(.sa-layer[data-spot='console']) .ar-content::after {
+  height: calc(var(--ar-dial-lift, 0px) + 100px);
+}
+
+/* Small in the corner: phones, and wherever his spot has no room. */
+@media (max-width: 699px) {
+  [data-spot='challenges'] .sa-body,
+  [data-spot='archive'] .sa-body,
+  [data-spot='console'] .sa-body,
+  [data-spot='profile'] .sa-body {
+    left: auto;
+    right: 10px;
+    bottom: 10px;
+    width: 64px;
+  }
+  [data-spot='challenges'] .sa-bubble,
+  [data-spot='archive'] .sa-bubble,
+  [data-spot='console'] .sa-bubble,
+  [data-spot='profile'] .sa-bubble {
+    left: auto;
+    right: 84px;
+    bottom: 14px;
+    width: min(210px, calc(100vw - 96px));
+    font-size: 12px;
+  }
+  [data-spot='challenges'] .sa-tail,
+  [data-spot='archive'] .sa-tail,
+  [data-spot='console'] .sa-tail,
+  [data-spot='profile'] .sa-tail {
+    left: auto;
+    right: -8px;
+    bottom: 22px;
+    transform: rotate(-45deg);
+  }
+  .sa-layer[data-spot='challenges'] > .sa-sound,
+  .sa-layer[data-spot='archive'] > .sa-sound,
+  .sa-layer[data-spot='console'] > .sa-sound,
+  .sa-layer[data-spot='profile'] > .sa-sound {
+    left: auto;
+    right: 26px;
+    bottom: 86px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+  .sa-layer[data-spot='challenges'] > .sa-sound span,
+  .sa-layer[data-spot='archive'] > .sa-sound span,
+  .sa-layer[data-spot='profile'] > .sa-sound span {
+    display: none;
+  }
+  .ar-root:has(.sa-layer[data-spot='challenges']) .ar-content::after,
+  .ar-root:has(.sa-layer[data-spot='archive']) .ar-content::after,
+  .ar-root:has(.sa-layer[data-spot='profile']) .ar-content::after,
+  .ar-root:has(.sa-layer[data-spot='console']) .ar-content::after,
+  .ar-root:has(.sa-layer[data-spot='case']) .ar-content::after {
+    height: calc(var(--ar-dial-lift, 0px) + 120px);
+  }
+}
+
+/* The story intro runs out of side space sooner, and its footer holds the
+   console button, so the corner sits above that. */
+@media (max-width: 1159px) {
+  [data-spot='case'] .sa-body {
+    right: 10px;
+    bottom: 96px;
+    width: 64px;
+  }
+  [data-spot='case'] .sa-bubble {
+    right: 84px;
+    bottom: 100px;
+    width: min(210px, calc(100vw - 96px));
+    font-size: 12px;
+  }
+  [data-spot='case'] .sa-tail {
+    right: -8px;
+    bottom: 22px;
+    transform: rotate(-45deg);
+  }
+  .sa-layer[data-spot='case'] > .sa-sound {
+    right: 26px;
+    bottom: 172px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+  .sa-layer[data-spot='case'] > .sa-sound span {
+    display: none;
+  }
+}
+
+/* Account menu without room beside it. `am` is the screen glass. */
+@container am (max-width: 999px) {
+  [data-spot='account'] .sa-body {
+    right: 10px;
+    bottom: 10px;
+    width: 64px;
+  }
+  [data-spot='account'] .sa-bubble {
+    right: 84px;
+    bottom: 14px;
+    width: min(210px, calc(100% - 96px));
+    font-size: 12px;
+  }
+  [data-spot='account'] .sa-tail {
+    right: -8px;
+    bottom: 22px;
+    transform: rotate(-45deg);
+  }
+  .sa-layer[data-spot='account'] > .sa-sound {
+    right: 26px;
+    bottom: 86px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+  .sa-layer[data-spot='account'] > .sa-sound span {
+    display: none;
+  }
+}
+
+@container am (max-width: 1259px) {
+  [data-spot='account-delete'] .sa-body {
+    right: 10px;
+    bottom: 10px;
+    width: 64px;
+  }
+  [data-spot='account-delete'] .sa-bubble {
+    right: 84px;
+    bottom: 14px;
+    width: min(210px, calc(100% - 96px));
+    font-size: 12px;
+  }
+  [data-spot='account-delete'] .sa-tail {
+    right: -8px;
+    bottom: 22px;
+    transform: rotate(-45deg);
+  }
+  .sa-layer[data-spot='account-delete'] > .sa-sound {
+    right: 26px;
+    bottom: 86px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+  .sa-layer[data-spot='account-delete'] > .sa-sound span {
+    display: none;
+  }
+}
+
+/* Docked beside the menu card rather than under it: the card ends above him
+   and scrolls, as it already does on short screens. */
+@container am (min-width: 700px) and (max-width: 999px) {
+  .am.am-layer .pad-in {
+    max-height: calc(var(--am-room) - 128px);
+  }
+}
+
+/* Phones: the menu sheet leaves its footer room to clear him, and the delete
+   sheet ends above him so he never covers its buttons. */
+@container am (max-width: 699px) {
+  .am.am-layer .pad-foot {
+    padding-bottom: calc(96px + var(--ar-dial-lift, 0px));
+  }
+  .am.am-layer .dz {
+    bottom: 96px;
+    max-height: calc(100% - 108px);
+  }
+  .am.am-layer .dz-body {
+    padding-bottom: 16px;
+  }
+}
+
+/* Sign in and sign up: peeking over the card's top edge, both hands on it. */
+
+.sa-layer.sa-holding {
+  position: absolute;
+  z-index: 6;
+}
+
+[data-spot='hold'] .sa-body {
+  left: 26%;
+  bottom: calc(100% - 6px);
+  width: 130px;
+}
+[data-spot='hold'] .sa-bubble {
+  right: calc(74% + 10px);
+  bottom: calc(100% + 5px);
+  width: 330px;
+}
+[data-spot='hold'] .sa-tail {
+  right: -8px;
+  bottom: auto;
+  top: calc(50% - 7px);
+  transform: rotate(-45deg);
+}
+.sa-layer[data-spot='hold'] > .sa-sound {
+  left: calc(26% + 142px);
+  bottom: calc(100% + 28px);
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+[data-spot='hold'] > .sa-sound span {
+  display: none;
+}
+.sa-layer .sa-sound.sa-sound-inside {
+  display: none;
+}
+
+/* One column: the card is narrow and centred, so the bubble moves to his
+   right and takes the mute button with it. */
+@media (max-width: 1080px) {
+  [data-spot='hold'] .sa-body {
+    left: 8px;
+  }
+  [data-spot='hold'] .sa-bubble {
+    left: 150px;
+    right: 0;
+    bottom: calc(100% + 10px);
+    width: auto;
+    max-width: 330px;
+    padding-right: 40px;
+  }
+  [data-spot='hold'] .sa-tail {
+    left: -8px;
+    right: auto;
+    top: auto;
+    bottom: 16px;
+    transform: rotate(135deg);
+  }
+  .sa-layer[data-spot='hold'] > .sa-sound {
+    display: none;
+  }
+  .sa-layer .sa-sound.sa-sound-inside {
+    display: inline-flex;
+    top: 5px;
+    right: 5px;
+    width: 26px;
+    height: 26px;
+    min-height: 0;
+  }
+  /* The bubble sits above the card, so the card starts lower. */
+  .ac-content:has(.sa-holding) .ac-topbar {
+    margin-bottom: 100px;
+  }
+}
+
+@media (max-width: 640px) {
+  [data-spot='hold'] .sa-body {
+    left: 0;
+    bottom: calc(100% - 4px);
+    width: 96px;
+  }
+  [data-spot='hold'] .sa-bubble {
+    left: 104px;
+    font-size: 12px;
+  }
+}
+
+/* Jumping and hopping, twice each. */
+
+.sa-jump,
+.sa-hop {
+  transform-origin: 50% 100%;
+}
+.sa-jump {
+  animation: sa-jump 1.5s ease-in-out 2;
+}
+.sa-hop {
+  animation: sa-hop 1.3s ease-in-out 2;
+}
+
+@keyframes sa-jump {
+  0%,
+  62%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  8% {
+    transform: translateY(0) scale(1.07, 0.9);
+  }
+  24% {
+    transform: translateY(-33%) scale(0.95, 1.06);
+  }
+  40% {
+    transform: translateY(0) scale(1.08, 0.9);
+  }
+  50% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@keyframes sa-hop {
+  0%,
+  55%,
+  100% {
+    transform: translateY(0);
+  }
+  20% {
+    transform: translateY(-12px);
+  }
+  35% {
+    transform: translateY(0);
+  }
+  45% {
+    transform: translateY(-5px);
+  }
+}

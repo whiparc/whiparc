@@ -11,6 +11,7 @@ import {
   YOUR_ROW,
   type LeaderRow,
 } from './arenaData';
+import { ProfileArcie } from './screenGuides';
 
 function LeaderLine({ row }: { row: LeaderRow }) {
   return (
@@ -34,7 +35,7 @@ function LeaderLine({ row }: { row: LeaderRow }) {
 
 export function ArenaProfile() {
   return (
-    <ArenaFrame unit="HANDLER UNIT · WD-06">
+    <ArenaFrame unit="HANDLER UNIT · WD-06" guide={<ProfileArcie />}>
       <ArenaNav active="leaderboard" variant="compact" />
 
       <div className="ar-row ar-pad" style={{ paddingTop: 'clamp(24px,3vw,36px)', paddingBottom: 20 }}>
@@ -79,12 +80,19 @@ export function ArenaProfile() {
             GLOBAL RANK #{PLAYER.rank} · {PLAYER.percentile.toUpperCase()} THIS SEASON
           </span>
         </div>
-        <ProgressRing done={PLAYER.streakDays} total={30} size={60} stroke={8} fontSize={11} label={`${PLAYER.streakDays}d`} />
+        <div data-arcie-say="streak">
+          <ProgressRing done={PLAYER.streakDays} total={30} size={60} stroke={8} fontSize={11} label={`${PLAYER.streakDays}d`} />
+        </div>
       </div>
 
       <div className="ar-pad ar-stat-grid" style={{ paddingBottom: 28 }}>
         {PLAYER_STATS.map((s) => (
-          <div key={s.label} className="ar-card" style={{ padding: '14px 16px' }}>
+          <div
+            key={s.label}
+            className="ar-card"
+            data-arcie-say={s.label === 'Current streak' ? 'streak' : undefined}
+            style={{ padding: '14px 16px' }}
+          >
             <span className="ar-mono" style={{ fontSize: 19, fontWeight: 700, color: '#FFD4B0' }}>
               {s.value}
             </span>
@@ -132,7 +140,7 @@ export function ArenaProfile() {
         </div>
       </section>
 
-      <section className="ar-pad" style={{ paddingBottom: 'clamp(28px,3.5vw,40px)' }}>
+      <section className="ar-pad" data-arcie-say="leaderboard" style={{ paddingBottom: 'clamp(28px,3.5vw,40px)' }}>
         <h2 className="ar-section-title">* GLOBAL LEADERBOARD *</h2>
         <div className="ar-card" style={{ overflow: 'hidden' }}>
           <div className="ar-row ar-mono ar-table-head">

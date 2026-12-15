@@ -95,3 +95,16 @@ export function placeFor(
   }
   return place;
 }
+
+// The other Arena screens have their own, slower idle round.
+
+/** No input for this long before he starts. */
+export const SCREEN_IDLE_AFTER_MS = 7000;
+/** Then one action this often. */
+export const SCREEN_IDLE_STEP_MS = 4500;
+
+/** Which idle action is due after `restedMs` without input, in order; null while not idle. */
+export function idleTurn(restedMs: number, count: number): number | null {
+  if (count <= 0 || restedMs < SCREEN_IDLE_AFTER_MS) return null;
+  return Math.floor((restedMs - SCREEN_IDLE_AFTER_MS) / SCREEN_IDLE_STEP_MS) % count;
+}

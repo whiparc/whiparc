@@ -14,6 +14,8 @@ import {
 } from 'react';
 import { animate, motion, useMotionValue, useSpring, type MotionValue } from 'framer-motion';
 import { Arcie } from './Arcie';
+import { ArcieSound } from './ArcieSound';
+import { useAccountNotice } from './accountNotice';
 import {
   CHANNEL_BARS_MS,
   DOCKED_LINE,
@@ -33,6 +35,7 @@ import {
   type SectionId,
 } from './arcieLogic';
 import { POSES, WALK_REST, type PoseName } from './arciePoses';
+import { ACCOUNT_DELETED } from './screenScripts';
 
 // Arcie is one character. He lives in the hero's spot, and walks from there to
 // the empty side of each section as it scrolls into view. On phones he stays in
@@ -57,6 +60,7 @@ const LABELS: Record<PoseName, string> = {
   point: 'Arcie pointing at the case',
   present: 'Arcie presenting how Whiparc works',
   wink: 'Arcie talking about the Top 15',
+  lost: 'Arcie showing static',
   docked: 'Arcie docked in the corner',
 };
 
@@ -82,10 +86,10 @@ interface Stage {
   heading: Place;
   phone: boolean;
   heroLine: string;
+  /** The account was just deleted from the menu. */
+  deleted: boolean;
   dockPlace: Place;
   dockShown: boolean;
-  soundOn: boolean;
-  toggleSound: () => void;
 }
 
 const StageContext = createContext<Stage | null>(null);
@@ -129,7 +133,7 @@ export function ArcieStage({ children }: { children: ReactNode }) {
   const [intro, setIntro] = useState(true);
   const [idle, setIdle] = useState<{ action: IdleAction; bars: boolean } | null>(null);
   const [hovered, setHovered] = useState(false);
-  const [soundOn, setSoundOn] = useState(false);
+  const deleted = useAccountNotice((n) => n.notice === 'deleted');
 
   const x = useMotionValue(0);
   const y = useMotionValue(0);
@@ -147,6 +151,7 @@ export function ArcieStage({ children }: { children: ReactNode }) {
   else if (phone) pose = 'wave';
   else if (arrived && arrived !== 'hero') pose = SECTION_POSE[arrived];
   else if (walking) pose = 'watch';
+  else if (deleted) pose = 'lost';
   else if (intro && !still) pose = 'wave';
   else if (idle) pose = idle.action === 'channel' && idle.bars ? 'channelBars' : idle.action;
   else pose = 'watch';
@@ -327,7 +332,9 @@ export function ArcieStage({ children }: { children: ReactNode }) {
       movedAt.current = Date.now();
       look();
     };
-    const onLeave = () => {
+    const onLeave = (e: PointerEvent) => {
+      // Lifting a finger "leaves" too, and he should keep looking at the tap.
+      if (e.pointerType === 'touch') return;
       cursor.current = null;
       setHovered(false);
       look();
@@ -387,9 +394,7 @@ export function ArcieStage({ children }: { children: ReactNode }) {
     return () => clearInterval(timer);
   }, [walking]);
 
-  const toggleSound = useCallback(() => setSoundOn((on) => !on), []);
-
-  const heroLine = HERO_LINES[!still && !phone && idle ? idle.action : 'watch'];
+  const heroLine = deleted ? ACCOUNT_DELETED.line : HERO_LINES[!still && !phone && idle ? idle.action : 'watch'];
 
   const stage = useMemo<Stage>(
     () => ({
@@ -408,10 +413,9 @@ export function ArcieStage({ children }: { children: ReactNode }) {
       heading,
       phone,
       heroLine,
+      deleted,
       dockPlace,
       dockShown,
-      soundOn,
-      toggleSound,
     }),
     [
       setSpot,
@@ -430,10 +434,9 @@ export function ArcieStage({ children }: { children: ReactNode }) {
       heading,
       phone,
       heroLine,
+      deleted,
       dockPlace,
       dockShown,
-      soundOn,
-      toggleSound,
     ],
   );
 
@@ -497,10 +500,10 @@ function Bubble({ shown, className, children }: { shown: boolean; className: str
 }
 
 export function HeroBubble() {
-  const { arrived, phone, heroLine } = useStage();
+  const { arrived, phone, heroLine, deleted } = useStage();
   return (
     <Bubble shown={phone || arrived === 'hero'} className="al-hero-bubble">
-      <b>ARCIE</b>
+      <b>{deleted ? `ARCIE · ${ACCOUNT_DELETED.label}` : 'ARCIE'}</b>
       <span key={heroLine}>{heroLine}</span>
       <span className="al-tail al-tail-down" />
     </Bubble>
@@ -518,34 +521,8 @@ export function SectionBubble({ id }: { id: SectionId }) {
   );
 }
 
-/** Bubbles always show. The voice itself does not exist yet. */
 export function SoundToggle() {
-  const { soundOn, toggleSound } = useStage();
-  return (
-    <button
-      type="button"
-      className="al-sound ar-mono"
-      onClick={toggleSound}
-      aria-pressed={soundOn}
-      aria-label="Turn Arcie's voice on or off"
-    >
-      <svg
-        width="14"
-        height="14"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke={soundOn ? '#FF6A3D' : '#FFD4B0'}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M11 5L6 9H3v6h3l5 4z" />
-        <path d={soundOn ? 'M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14' : 'M22 9l-6 6M16 9l6 6'} />
-      </svg>
-      <span>{soundOn ? 'SOUND ON' : 'SOUND OFF'}</span>
-    </button>
-  );
+  return <ArcieSound className="al-sound ar-mono" />;
 }
 
 /** Phones only: Arcie small in the bottom right corner, once the hero is gone. */

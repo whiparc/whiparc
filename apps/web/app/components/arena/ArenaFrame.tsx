@@ -69,6 +69,7 @@ export function ArenaFrame({
   metaColor,
   monoBody = false,
   footer,
+  guide,
   children,
 }: {
   unit: string;
@@ -79,6 +80,8 @@ export function ArenaFrame({
   metaColor?: string;
   monoBody?: boolean;
   footer?: ReactNode;
+  /** Arcie, drawn over the whole window rather than inside the screen. */
+  guide?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -115,6 +118,7 @@ export function ArenaFrame({
           {footer ?? <SignalFooter />}
         </div>
       </div>
+      {guide}
     </div>
   );
 }

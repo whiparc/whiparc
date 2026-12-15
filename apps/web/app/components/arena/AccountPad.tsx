@@ -591,6 +591,7 @@ export function AccountPad({
                 className={target === view ? 'pg on' : 'pg'}
                 aria-label={label}
                 aria-current={target === view ? 'true' : undefined}
+                data-arcie-say={target}
                 onClick={() => onView(target)}
               >
                 <Glyph />
@@ -618,7 +619,7 @@ export function AccountPad({
                 <ul className="p-list">
                   {ACTIONS.map((a, i) => (
                     <li key={a.view}>
-                      <button type="button" className="p-it" onClick={() => onView(a.view)}>
+                      <button type="button" className="p-it" data-arcie-say={a.view} onClick={() => onView(a.view)}>
                         <span className="p-n">{String(i + 1).padStart(2, '0')}</span>
                         <span className="p-t">
                           {a.title}
@@ -629,7 +630,7 @@ export function AccountPad({
                     </li>
                   ))}
                   <li>
-                    <button type="button" className="p-it" onClick={onSignOut}>
+                    <button type="button" className="p-it" data-arcie-say="signout" onClick={onSignOut}>
                       <span className="p-n">{String(ACTIONS.length + 1).padStart(2, '0')}</span>
                       <span className="p-t">
                         SIGN OUT<span className="p-s">On this device</span>

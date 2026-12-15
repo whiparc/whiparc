@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { ArenaFrame } from './ArenaFrame';
 import { ArenaNav } from './ArenaNav';
 import { ProgressRing } from './ProgressRing';
+import { ChallengesArcie } from './screenGuides';
 import {
   CASES,
   CATEGORIES,
@@ -25,7 +26,7 @@ export function ArenaChallenges() {
   const potd = CASES[PROBLEM_OF_THE_DAY.caseNum - 1];
 
   return (
-    <ArenaFrame unit="DISPLAY UNIT · WD-05">
+    <ArenaFrame unit="DISPLAY UNIT · WD-05" guide={<ChallengesArcie empty={rows.length === 0} />}>
       <ArenaNav active="challenges" variant="player" />
 
       <div className="ar-pad" style={{ paddingTop: 'clamp(24px,3vw,32px)' }}>
@@ -39,6 +40,7 @@ export function ArenaChallenges() {
 
       <div
         className="ar-card ar-row"
+        data-arcie-say="potd"
         style={{ margin: '0 clamp(20px,3vw,40px) 20px', padding: '14px 20px', flexWrap: 'wrap', gap: 12 }}
       >
         <div className="ar-row" style={{ flex: 1, gap: 10, flexWrap: 'wrap', minWidth: 240 }}>
@@ -106,7 +108,7 @@ export function ArenaChallenges() {
         {/* The design shows ten records at a time; the rest scroll. */}
         <div style={{ maxHeight: VISIBLE_ROWS * 44, overflowY: 'auto' }}>
         {rows.map((c) => (
-          <div key={c.slug} className="ar-row ar-table-row">
+          <div key={c.slug} className="ar-row ar-table-row" data-arcie-say={c.difficulty === 'Hard' ? 'hard' : undefined}>
             <span style={{ width: 24 }} aria-label={c.solved ? 'Solved' : 'Not solved'}>
               {c.solved ? <CheckIcon /> : <PlayCircleIcon />}
             </span>

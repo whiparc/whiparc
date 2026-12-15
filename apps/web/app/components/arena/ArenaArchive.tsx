@@ -3,6 +3,7 @@ import { ArenaFrame } from './ArenaFrame';
 import { ArenaNav } from './ArenaNav';
 import { GuideTransmission } from './GuideTransmission';
 import { ProgressRing } from './ProgressRing';
+import { ArchiveArcie } from './screenGuides';
 import { ARCHIVE_TRANSMISSION, CASES, caseNumber, caseStatus, solvedCount, type CaseStatus } from './arenaData';
 import { CheckIcon, LockIcon } from './icons';
 
@@ -41,7 +42,7 @@ export function ArenaArchive() {
   const percent = Math.round((solved / CASES.length) * 100);
 
   return (
-    <ArenaFrame unit="DISPLAY UNIT · WD-02">
+    <ArenaFrame unit="DISPLAY UNIT · WD-02" guide={<ArchiveArcie />}>
       <ArenaNav active="archive" variant="compact" />
 
       <section className="ar-pad" style={{ paddingTop: 'clamp(28px,3.5vw,44px)', maxWidth: 680 }}>
@@ -65,7 +66,11 @@ export function ArenaArchive() {
         <GuideTransmission message={ARCHIVE_TRANSMISSION} withSlot />
       </div>
 
-      <div className="ar-row ar-pad" style={{ justifyContent: 'space-between', paddingTop: 28, paddingBottom: 4 }}>
+      <div
+        className="ar-row ar-pad"
+        data-arcie-say="progress"
+        style={{ justifyContent: 'space-between', paddingTop: 28, paddingBottom: 4 }}
+      >
         <span style={{ fontSize: 13, fontWeight: 700, color: '#FFD4B0' }}>
           {solved} of {CASES.length} cases closed
         </span>
@@ -92,6 +97,7 @@ export function ArenaArchive() {
               {i > 0 && <div aria-hidden="true" style={{ width: 2, height: 24, background: 'rgba(255,106,61,.2)' }} />}
               <div
                 className="ar-row ar-case-row"
+                data-arcie-say={status === 'current' ? 'next' : 'hover'}
                 style={{
                   width: '100%',
                   maxWidth: 680,
