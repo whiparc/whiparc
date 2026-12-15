@@ -8,7 +8,7 @@ import { AVATAR_ACCEPT } from '../../lib/avatar';
 import AvatarCropper from '../AvatarCropper';
 import AvatarFace from '../AvatarFace';
 import { providerLinkUrl, requestPasswordLink, unlinkProvider, type Provider, type SignInMethods } from './accountApi';
-import { canDisconnect, clockParts, initialsOf, type AccountView, type LinkNotice } from './accountLogic';
+import { WORKSPACE_HREF, canDisconnect, clockParts, initialsOf, type AccountView, type LinkNotice } from './accountLogic';
 import { trapTab } from './accountFocus';
 import {
   BackIcon,
@@ -607,6 +607,9 @@ export function AccountPad({
               <div className="p-mail">{user.email}</div>
               <Link className="p-link" href="/arena/profile" onClick={onClose}>
                 VIEW PLAYER PROFILE <ChevronIcon />
+              </Link>
+              <Link className="p-link" href={WORKSPACE_HREF} onClick={onClose}>
+                OPEN THE WORKSPACE <ChevronIcon />
               </Link>
             </div>
           </div>

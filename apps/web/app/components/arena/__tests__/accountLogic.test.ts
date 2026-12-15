@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { canDisconnect, clockParts, emailMatches, initialsOf, padPosition, readLinkReturn } from '../accountLogic';
+import {
+  SIGN_IN_HREF,
+  WORKSPACE_HREF,
+  canDisconnect,
+  clockParts,
+  emailMatches,
+  initialsOf,
+  padPosition,
+  readLinkReturn,
+} from '../accountLogic';
+import { isSafeRedirectPath } from '../../../lib/oauthRedirect';
 
 describe('initialsOf', () => {
   it('takes the first and last word', () => {
@@ -74,5 +84,19 @@ describe('padPosition', () => {
 
   it('stays on the screen when the icon is at its edge', () => {
     expect(padPosition({ top: 50, right: 998, bottom: 94 }, screen).right).toBe(6);
+  });
+});
+
+describe('sign-in and workspace targets', () => {
+  it('sends a plain sign-in to the Arena, not the old dashboard', () => {
+    const url = new URL(SIGN_IN_HREF, 'http://localhost');
+    expect(url.pathname).toBe('/login');
+    expect(url.searchParams.get('redirect')).toBe('/arena/challenges');
+    // The login page and the OAuth hand-back only honour redirects this accepts.
+    expect(isSafeRedirectPath(url.searchParams.get('redirect'))).toBe(true);
+  });
+
+  it('opens the old dashboard from the account menu', () => {
+    expect(WORKSPACE_HREF).toBe('/dashboard');
   });
 });

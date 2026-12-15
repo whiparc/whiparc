@@ -3,6 +3,15 @@
 
 export type AccountView = 'home' | 'profile' | 'email' | 'signin' | 'password' | 'data';
 
+/**
+ * Where the plain "Sign in" links go. Without a `redirect`, a finished sign-in
+ * lands on the old dashboard; the Arena's own sign-in resumes at Challenges.
+ */
+export const SIGN_IN_HREF = '/login?redirect=/arena/challenges';
+
+/** The old dashboard: the way from the Arena into the existing workspace features. */
+export const WORKSPACE_HREF = '/dashboard';
+
 /** "Ada Lovelace" is AL; a single word gives its first two letters. */
 export function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);

@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { useAuthStore } from '../../store/useAuthStore';
 import AvatarFace from '../AvatarFace';
 import { fetchSignInMethods, type SignInMethods } from './accountApi';
-import { initialsOf, padPosition, readLinkReturn, type AccountView, type LinkNotice } from './accountLogic';
+import { SIGN_IN_HREF, initialsOf, padPosition, readLinkReturn, type AccountView, type LinkNotice } from './accountLogic';
 import { useAccountNotice } from './accountNotice';
 import { useArcieStore } from './arcieStore';
 import { AccountDelete } from './AccountDelete';
@@ -50,7 +50,7 @@ function AccountToast() {
                 <>
                   <b>SIGNED OUT</b>
                   <span>You’re signed out on this device.</span>
-                  <Link href="/login" onClick={() => useAccountNotice.setState({ notice: null })}>
+                  <Link href={SIGN_IN_HREF} onClick={() => useAccountNotice.setState({ notice: null })}>
                     SIGN IN
                   </Link>
                 </>
