@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArenaAccount } from './ArenaAccount';
 import { ArenaLink } from './ArenaAccountLinks';
+import { SIGN_IN_HREF } from './accountLogic';
 import { PLAYER } from './arenaData';
 import { FlameIcon } from './icons';
 
@@ -77,7 +78,7 @@ export function ArenaNav({ active, variant }: { active: ArenaSection; variant: '
           signedOut={
             variant === 'landing' ? (
               <div className="ar-row" style={{ gap: 16 }}>
-                <Link href="/login" className="ar-signin ar-mono">
+                <Link href={SIGN_IN_HREF} className="ar-signin ar-mono">
                   SIGN IN
                 </Link>
                 <ArenaLink href="/arena/challenges" className="ar-btn" style={{ fontSize: 12, padding: '8px 16px', borderRadius: 6 }}>
