@@ -181,7 +181,7 @@ export function profileScript({
   badges: number;
 }): Script {
   const moments: Script['moments'] = {
-    arrive: moment('ARRIVE', 'wave', 'happy', `Rank ${rank}. ${percentile.replace('%', ' percent')}. I'd clap, but the gloves muffle it.`),
+    arrive: moment('ARRIVE', 'wave', 'happy', `Rank ${rank}. ${percentile.replaceAll('%', ' percent')}. I'd clap, but the gloves muffle it.`),
     leaderboard: moment('LEADERBOARD', 'rest', 'curious', `That's you at ${rank}. The view's better from the top, I hear.`),
     rankup: moment('RANK UP', 'stretch', 'happy', "Look at you climbing. Someone's showing off.", 'jump'),
   };
