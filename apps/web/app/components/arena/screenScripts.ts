@@ -116,11 +116,14 @@ export function caseScript({
   title,
   onFire,
   hasConsole,
+  preview = false,
 }: {
   num: string;
   title: string;
   onFire: boolean;
   hasConsole: boolean;
+  /** The signed-out preview: the brief is hidden and there is no console yet. */
+  preview?: boolean;
 }): Script {
   const moments: Script['moments'] = {
     arrive: moment(
@@ -133,6 +136,10 @@ export function caseScript({
     ),
     return: moment('RETURN TO ARCHIVE', 'rest', 'curious', 'Back to the archive? The fire will wait. Fires are famously patient.'),
   };
+  if (preview) {
+    moments.preview = moment('PREVIEW', 'point', 'wink', "The juicy part is under the blur. Sign in and I'll wipe the screen.");
+    return { moments: { preview: moments.preview, return: moments.return }, tour: ['preview'], idle: caseIdle() };
+  }
   // The brief's running joke is about the looping pipeline only.
   if (onFire) moments.reading = moment('READING THE BRIEF', 'rest', 'smile', 'Builds, deploys, fails, repeats. Honestly, relatable.');
   if (hasConsole) {
@@ -141,12 +148,16 @@ export function caseScript({
   return {
     moments,
     tour: ['arrive', 'reading', 'enter'].filter((key) => key in moments),
-    idle: [
-      moment('IDLE · TUNE', 'tune', 'focused', 'Take your time. The loop certainly is.'),
-      moment('IDLE · KNOB', 'knob', 'curious', "I'd change the channel, but this is the only one."),
-      moment('IDLE · STRETCH', 'stretch', 'yawn', 'Still reading? Same.'),
-    ],
+    idle: caseIdle(),
   };
+}
+
+function caseIdle(): Moment[] {
+  return [
+    moment('IDLE · TUNE', 'tune', 'focused', 'Take your time. The loop certainly is.'),
+    moment('IDLE · KNOB', 'knob', 'curious', "I'd change the channel, but this is the only one."),
+    moment('IDLE · STRETCH', 'stretch', 'yawn', 'Still reading? Same.'),
+  ];
 }
 
 export function workspaceScript({ passed, total, failing }: { passed: number; total: number; failing?: string }): Script {
@@ -229,6 +240,18 @@ export const ACCOUNT_SCRIPT: Script = {
 
 // Holding the card he has no free hands: only his face changes.
 const held = (label: string, face: FaceName, line: string, act?: Moment['act']) => moment(label, 'rest', face, line, act);
+
+/** The error screen: one line for what went wrong, and two for waiting. */
+export function errorScript(label: string, line: string): Script {
+  return {
+    moments: { arrive: held(label, 'curious', line) },
+    tour: ['arrive'],
+    idle: [
+      held('IDLE · HANGING ON', 'half', "I'll wait. I'm good at waiting. I'm a TV."),
+      held('IDLE · PEEK', 'curious', 'Still here? The buttons are right below me.'),
+    ],
+  };
+}
 
 export const SIGN_IN_SCRIPT: Script = {
   moments: {

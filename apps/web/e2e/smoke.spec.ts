@@ -55,10 +55,10 @@ for (const [name, destination] of gatedLinks) {
   });
 }
 
-// Typing the address is not a way around sign-in.
+// Typing the address is not a way around sign-in. A case file is the exception:
+// it has a preview (below).
 for (const path of [
   "/arena/archive",
-  "/arena/archive/the-pipeline-is-on-fire",
   "/arena/archive/the-pipeline-is-on-fire/console",
   "/arena/challenges",
   "/arena/profile",
@@ -123,4 +123,53 @@ test("arena console opens from the case file", async ({ page }) => {
   await expect(page).toHaveURL(/\/arena\/archive\/the-pipeline-is-on-fire\/console/);
   await page.getByRole("tab", { name: "Validation output" }).click();
   await expect(page.getByText("2 / 3 checks passed")).toBeVisible();
+});
+
+test("signed-out case file is a preview that leads back after sign-in", async ({ page }) => {
+  await page.goto("/arena/archive/the-pipeline-is-on-fire");
+  await expect(page.getByRole("heading", { name: "SIGN IN TO READ THE FULL CASE FILE" })).toBeVisible();
+  await expect(page.getByText("Deploys to the staging cluster")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /SIGN IN TO ENTER THE CONSOLE/ })).toHaveAttribute(
+    "href",
+    "/login?redirect=%2Farena%2Farchive%2Fthe-pipeline-is-on-fire",
+  );
+});
+
+test("a locked case shows that it is sealed", async ({ page }) => {
+  await seedSession(page);
+  await page.goto("/arena/archive/zero-trust-zero-downtime");
+  await expect(page.getByRole("heading", { level: 1, name: "CASE SEALED" })).toBeVisible();
+  await page.getByRole("link", { name: /OPEN CASE 07/ }).click();
+  await expect(page).toHaveURL(/\/arena\/archive\/the-pipeline-is-on-fire$/);
+});
+
+test("an unknown address shows Nothing here", async ({ page }) => {
+  const response = await page.goto("/projects/night-shift-vpc");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1, name: "NOTHING HERE" })).toBeVisible();
+  await expect(page.locator(".ac-sub")).toContainText("/projects/night-shift-vpc");
+  await expect(page.getByRole("link", { name: "HOME" })).toHaveAttribute("href", "/");
+});
+
+test("an unknown case says it is a case", async ({ page }) => {
+  await page.goto("/arena/archive/no-such-case");
+  await expect(page.getByRole("heading", { level: 1, name: "NOTHING HERE" })).toBeVisible();
+  await expect(page.locator(".er-code")).toContainText("CASE_NOT_FOUND");
+  await expect(page.getByRole("link", { name: "BROWSE CHALLENGES" })).toBeVisible();
+});
+
+test("a page that crashes shows Signal lost", async ({ page }) => {
+  await seedSession(page);
+  // A profile the top bar cannot draw: the verify strip renders the address,
+  // and React throws on an object.
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({
+      json: { id: "smoke", name: "Smoke Test", email: { broken: true }, email_verified: false },
+      headers: { "access-control-allow-origin": "*" },
+    }),
+  );
+  await page.goto("/arena/challenges");
+  await expect(page.getByRole("heading", { level: 1, name: "SIGNAL LOST" })).toBeVisible();
+  await expect(page.locator(".er-code")).toContainText("500");
+  await expect(page.getByRole("button", { name: /TRY AGAIN/ })).toBeVisible();
 });
