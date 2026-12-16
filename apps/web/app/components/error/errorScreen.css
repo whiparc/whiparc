@@ -1,0 +1,217 @@
+/* The error screen: what the "Errors - whole platform" boards of the Arena
+   design canvas add to the access terminal (access.css). */
+
+.er-content .tl {
+  border: 1.5px solid rgba(255, 106, 61, 0.6);
+  border-radius: 3px;
+  background: rgba(255, 106, 61, 0.03);
+  box-shadow: inset 0 0 0 4px rgba(10, 9, 6, 1), inset 0 0 0 5px rgba(255, 106, 61, 0.25);
+  padding: 14px 16px 10px;
+}
+
+.er-content .tl-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #a3826e;
+}
+
+.er-content .tl-tag {
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  padding: 2px 7px;
+  border-radius: 2px;
+}
+
+.er-content .tl-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 6px 0 2px;
+  overflow: visible;
+}
+
+.er-content .tl-foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: #6b4a38;
+}
+
+.tl-lit,
+.tl-dim,
+.tl-fade,
+.tl-locks,
+.tl-key,
+.tl-stop,
+.tl-break {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.tl-lit {
+  stroke: #ffe6c7;
+  stroke-width: 2.2;
+}
+
+.tl-dim {
+  stroke: #a3826e;
+  stroke-opacity: 0.4;
+  stroke-width: 1.8;
+}
+
+.tl-fade {
+  stroke: #ffe6c7;
+  stroke-opacity: 0.45;
+  stroke-width: 2;
+}
+
+.tl-node {
+  fill: #ffe6c7;
+}
+
+.tl-ring {
+  fill: #0a0906;
+  stroke: #f59e0b;
+  stroke-width: 1.6;
+}
+
+.tl-lockb {
+  fill: #f59e0b;
+}
+
+.tl-locks,
+.tl-key {
+  stroke: #f59e0b;
+  stroke-width: 1.8;
+}
+
+.tl-stop {
+  stroke: #ef4444;
+  stroke-width: 1.8;
+}
+
+.tl-break {
+  stroke: #ef4444;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+.tl-n {
+  font: 800 11px var(--font-mono-marketing), 'JetBrains Mono', monospace;
+  fill: #f59e0b;
+}
+
+.tl-q {
+  font: 800 30px var(--font-mono-marketing), 'JetBrains Mono', monospace;
+  fill: #f59e0b;
+}
+
+.tl-spark {
+  fill: #f87171;
+  animation: tl-pulse 1.4s ease-in-out infinite;
+}
+
+.tl-flick {
+  animation: tl-flick 2.6s steps(1) infinite;
+}
+
+@keyframes tl-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes tl-flick {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  12% {
+    opacity: 0.25;
+  }
+  16% {
+    opacity: 0.9;
+  }
+  62% {
+    opacity: 0.4;
+  }
+  66% {
+    opacity: 1;
+  }
+}
+
+/* Phones hide the modules column, so they get a small monitor above the list. */
+.er-content .er-mini {
+  display: none;
+  margin: 14px 0 4px;
+}
+
+.er-content .er-mini .tl {
+  padding: 10px 12px 6px;
+}
+
+.er-code {
+  margin: 14px 0 0;
+  display: grid;
+  grid-template-columns: auto 1fr auto 1fr;
+  gap: 4px 10px;
+  align-items: baseline;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: #6b4a38;
+  border-top: 1px dashed rgba(255, 106, 61, 0.25);
+  border-bottom: 1px dashed rgba(255, 106, 61, 0.25);
+  padding: 8px 0;
+}
+
+.er-code dt {
+  margin: 0;
+}
+
+.er-code dd {
+  margin: 0;
+  font-weight: 700;
+  color: #c98a64;
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+}
+
+/* The reference gets the second row: a full request id is long. */
+.er-code .er-ref-k {
+  grid-column: 1;
+}
+
+.er-code .er-ref {
+  grid-column: 2 / -1;
+}
+
+.er-content a.ac-item,
+.er-content a.ac-go {
+  text-decoration: none;
+}
+
+.er-content button.ac-item:hover {
+  color: #ff8a63;
+}
+
+@media (max-width: 640px) {
+  .er-content .er-mini {
+    display: block;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tl-spark,
+  .tl-flick {
+    animation: none;
+  }
+}

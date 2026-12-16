@@ -1,10 +1,12 @@
 import Link from 'next/link';
 import EmailVerificationBanner from '../EmailVerificationBanner';
+import { signInHref } from '../error/errorStates';
 import { ArenaFrame, SignalDial } from './ArenaFrame';
 import { GuideTransmission } from './GuideTransmission';
 import { CASE_INTROS, CASE_WORKSPACES, CASES, caseNumber, type ArenaCase } from './arenaData';
 import { ArrowLeftIcon } from './icons';
 import { CaseArcie } from './screenGuides';
+import './casePreview.css';
 
 function Tag({ children, danger = false }: { children: string; danger?: boolean }) {
   return (
@@ -25,19 +27,19 @@ function Tag({ children, danger = false }: { children: string; danger?: boolean 
   );
 }
 
-function ConsoleFooter({ href }: { href?: string }) {
+function ConsoleFooter({ href, label = 'ENTER THE CONSOLE' }: { href?: string; label?: string }) {
   return (
     <div className="ar-row ar-bezel-bottom ar-console-footer">
       <div className="ar-knob" style={{ width: 13, height: 13 }} aria-hidden="true" />
       <div className="ar-knob" style={{ width: 13, height: 13 }} aria-hidden="true" />
       {href ? (
         <Link href={href} className="ar-btn ar-console-btn" data-arcie-say="enter">
-          ▶ ENTER THE CONSOLE
+          ▶ {label}
         </Link>
       ) : (
         // Cases without a console in the sample data keep the button inert.
         <span className="ar-btn ar-console-btn" role="button" aria-disabled="true">
-          ▶ ENTER THE CONSOLE
+          ▶ {label}
         </span>
       )}
       <div className="ar-knob" style={{ width: 13, height: 13 }} aria-hidden="true" />
@@ -49,7 +51,44 @@ function ConsoleFooter({ href }: { href?: string }) {
   );
 }
 
-export function ArenaCaseIntro({ arenaCase }: { arenaCase: ArenaCase }) {
+// What sits under the blur in the preview. It is filler on purpose: the real
+// brief is for signed-in players, and a blur would not hide it.
+const REDACTED = [
+  'This part of the case file is redacted. It says what broke overnight, which job is waiting on it and what the sandbox holds. Sign in to read it and to see what a green run looks like.',
+  'The rest of the file is redacted too: the symptoms, the logs that stop at the same line and the people who have already blamed each other.',
+];
+
+function PreviewGate({ here }: { here: string }) {
+  return (
+    <div className="pv-lock">
+      <div className="pv-blur" aria-hidden="true">
+        <div className="pv-label">CASE BRIEF</div>
+        {REDACTED.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
+      <div className="pv-gate" role="region" aria-label="Sign in to read the full case file">
+        <span className="pv-k">{'PREVIEW // FILE PARTLY REDACTED'}</span>
+        <h2 className="pv-t">SIGN IN TO READ THE FULL CASE FILE</h2>
+        <p className="pv-p">
+          The brief, the console and your score are for signed-in players. It&rsquo;s free, and we&rsquo;ll bring you
+          straight back to this case.
+        </p>
+        <div className="pv-row">
+          <Link className="pv-go" href={signInHref(here)}>
+            ▶ SIGN IN
+          </Link>
+          <Link className="pv-alt" href={signInHref(here, true)}>
+            CREATE ACCOUNT
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ArenaCaseIntro({ arenaCase, preview = false }: { arenaCase: ArenaCase; preview?: boolean }) {
+  const here = `/arena/archive/${arenaCase.slug}`;
   const intro = CASE_INTROS[arenaCase.num];
   const num = caseNumber(arenaCase.num);
 
@@ -59,8 +98,14 @@ export function ArenaCaseIntro({ arenaCase }: { arenaCase: ArenaCase }) {
       meta={`CASE ${num} OF ${CASES.length}`}
       metaColor="#F59E0B"
       monoBody
-      guide={<CaseArcie arenaCase={arenaCase} />}
-      footer={<ConsoleFooter href={CASE_WORKSPACES[arenaCase.num] ? `/arena/archive/${arenaCase.slug}/console` : undefined} />}
+      guide={<CaseArcie arenaCase={arenaCase} preview={preview} />}
+      footer={
+        preview ? (
+          <ConsoleFooter href={signInHref(here)} label="SIGN IN TO ENTER THE CONSOLE" />
+        ) : (
+          <ConsoleFooter href={CASE_WORKSPACES[arenaCase.num] ? `${here}/console` : undefined} />
+        )
+      }
     >
       <div className="ar-pad" data-vb-gap style={{ paddingTop: 'clamp(14px,1.6vw,18px)' }}>
         <Link href="/arena/archive" className="ar-row" data-arcie-say="return" style={{ gap: 7, fontSize: 11, color: '#A3826E', width: 'fit-content' }}>
@@ -117,15 +162,19 @@ export function ArenaCaseIntro({ arenaCase }: { arenaCase: ArenaCase }) {
 
         {intro && <GuideTransmission message={intro.transmission} variant="panel" />}
 
-        <div data-arcie-say="reading" style={{ borderTop: '1px dashed rgba(255,106,61,.2)', paddingTop: 16 }}>
-          <div style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.1em', color: '#A3826E', marginBottom: 8 }}>CASE BRIEF</div>
-          <p style={{ fontSize: 12, lineHeight: 1.68, color: '#C98A64', margin: 0 }}>
-            {intro?.brief ?? 'The brief for this case file arrives with the challenge engine.'}
-          </p>
-        </div>
+        {preview ? (
+          <PreviewGate here={here} />
+        ) : (
+          <div data-arcie-say="reading" style={{ borderTop: '1px dashed rgba(255,106,61,.2)', paddingTop: 16 }}>
+            <div style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.1em', color: '#A3826E', marginBottom: 8 }}>CASE BRIEF</div>
+            <p style={{ fontSize: 12, lineHeight: 1.68, color: '#C98A64', margin: 0 }}>
+              {intro?.brief ?? 'The brief for this case file arrives with the challenge engine.'}
+            </p>
+          </div>
+        )}
 
         <div className="ar-row" style={{ justifyContent: 'center', marginTop: 22, fontSize: 10, color: '#6B4A38' }}>
-          <span>▌ AWAITING HANDLER INPUT</span>
+          <span>{preview ? '▌ PREVIEW · SIGN IN FOR THE FULL FILE' : '▌ AWAITING HANDLER INPUT'}</span>
         </div>
       </div>
     </ArenaFrame>

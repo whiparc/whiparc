@@ -93,7 +93,7 @@ export function ArchiveArcie() {
   return <ScreenArcie spot="archive" script={script} moment={open ? 'arrive' : 'all'} walkFrom="right" />;
 }
 
-export function CaseArcie({ arenaCase }: { arenaCase: ArenaCase }) {
+export function CaseArcie({ arenaCase, preview = false }: { arenaCase: ArenaCase; preview?: boolean }) {
   const script = useMemo(
     () =>
       caseScript({
@@ -101,10 +101,11 @@ export function CaseArcie({ arenaCase }: { arenaCase: ArenaCase }) {
         title: arenaCase.title,
         onFire: arenaCase.slug === ON_FIRE,
         hasConsole: !!CASE_WORKSPACES[arenaCase.num],
+        preview,
       }),
-    [arenaCase],
+    [arenaCase, preview],
   );
-  return <ScreenArcie spot="case" script={script} moment="arrive" />;
+  return <ScreenArcie spot="case" script={script} moment={preview ? 'preview' : 'arrive'} />;
 }
 
 export function ConsoleArcie({ caseNum, showingChecks }: { caseNum: number; showingChecks: boolean }) {

@@ -30,7 +30,7 @@ function AccessFrame({ children }: { children: ReactNode }) {
   );
 }
 
-function Glyphs() {
+export function Glyphs() {
   return (
     <div className="ac-glyphs" aria-hidden="true">
       <svg width="16" height="16" viewBox="0 0 16 16" fill="#FF6A3D">
@@ -135,7 +135,7 @@ function Modules({ transmission }: { transmission: string }) {
   );
 }
 
-function StatusRow() {
+export function StatusRow() {
   return (
     <div className="ac-status">
       <div className="ac-nums">

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { ArenaCaseIntro } from '../../../components/arena/ArenaCaseIntro';
+import { ArenaCaseFile } from '../../../components/arena/ArenaCaseFile';
 import { CASES, caseNumber, findCase } from '../../../components/arena/arenaData';
 
 type Props = { params: Promise<{ caseId: string }> };
@@ -21,5 +21,5 @@ export default async function ArenaCasePage({ params }: Props) {
   const { caseId } = await params;
   const c = findCase(caseId);
   if (!c) notFound();
-  return <ArenaCaseIntro arenaCase={c} />;
+  return <ArenaCaseFile arenaCase={c} />;
 }
