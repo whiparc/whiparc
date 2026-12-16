@@ -1,0 +1,134 @@
+/* The verify strip under the Arena top bar, from the "Email verify prompt"
+   page of the Arena design canvas. The same note in the account menu is styled
+   in account.css. */
+
+.ar-vb {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px clamp(20px, 3vw, 40px);
+  background: repeating-linear-gradient(135deg, rgba(245, 158, 11, 0.09) 0 2px, transparent 2px 8px), rgba(245, 158, 11, 0.05);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.45);
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.ar-vb-k {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f59e0b;
+  color: #0a0906;
+  font-weight: 800;
+  font-size: 13px;
+  border-radius: 2px;
+}
+
+.ar-vb-t {
+  flex: 1;
+  min-width: 0;
+}
+
+.ar-vb-l {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #f59e0b;
+}
+
+.ar-vb-t p {
+  margin: 2px 0 0;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #ffd4b0;
+  overflow-wrap: anywhere;
+}
+
+.ar-vb-t p b {
+  font-weight: 600;
+}
+
+.ar-vb-t p u {
+  text-decoration-color: rgba(245, 158, 11, 0.6);
+  text-underline-offset: 3px;
+}
+
+.ar-vb-t p.ar-vb-n {
+  margin-top: 6px;
+  font-size: 12.5px;
+}
+
+.ar-vb-t p.ar-vb-n.ok {
+  color: #ff8a63;
+}
+
+.ar-vb-t p.ar-vb-n.err {
+  color: #f87171;
+}
+
+.ar-vb-go {
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #f59e0b;
+  background: transparent;
+  color: #f59e0b;
+  border-radius: 6px;
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ar-vb-go:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.ar-vb-go:focus-visible {
+  outline: 2px solid #ffd4b0;
+  outline-offset: 2px;
+}
+
+.ar-vb-go.busy {
+  opacity: 0.75;
+  cursor: default;
+}
+
+.ar-vb-go.wait {
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #a3826e;
+  cursor: default;
+}
+
+/* The case intro has no bar of its own, only the way back. */
+[data-vb-gap] + .ar-vb {
+  margin-top: 14px;
+  border-top: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+/* Phone: the text wraps and the button drops under it. */
+@media (max-width: 699px) {
+  .ar-vb {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    padding: 12px 14px;
+    gap: 10px 12px;
+  }
+
+  .ar-vb-t {
+    flex: 1 1 calc(100% - 40px);
+  }
+
+  .ar-vb-go {
+    margin-left: 34px;
+  }
+}

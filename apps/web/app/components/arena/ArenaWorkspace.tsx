@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import EmailVerificationBanner from '../EmailVerificationBanner';
 import { useState } from 'react';
 import { ArenaAccount } from './ArenaAccount';
 import { ArenaFrame } from './ArenaFrame';
@@ -227,6 +228,7 @@ export function ArenaWorkspace({ arenaCase, workspace: ws }: { arenaCase: ArenaC
           <ArenaAccount />
         </div>
       </div>
+      <EmailVerificationBanner arena />
 
       <div
         className="ar-row"

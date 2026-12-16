@@ -1,20 +1,15 @@
 'use client';
 
-import React, { useEffect, useRef, useState, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useAuthStore } from '../store/useAuthStore';
-import {
-  AuthPageShell,
-  AuthSpinner,
-  AuthHeading,
-  AuthNotice,
-  AuthPrimaryButton,
-  AuthTextLink,
-} from '../components/ui/AuthPageShell';
+import { AccessStatusScreen, AccessTerminal } from '../components/arena/ArenaAccess';
+import { AccessAction, AccessHeading, AccessLinkItem, AccessMessage, AccessWaiting } from '../components/arena/AccessCard';
+import { HoldArcie } from '../components/arena/screenGuides';
+import { VERIFY_SCRIPT } from '../components/arena/screenScripts';
 
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const token = searchParams.get('token');
   const { verifyEmail, resendVerification, user } = useAuthStore();
 
@@ -69,54 +64,76 @@ function VerifyEmailContent() {
     }
   };
 
+  const moment =
+    status === 'verifying'
+      ? 'verifying'
+      : status === 'success'
+        ? alreadyVerified
+          ? 'already'
+          : 'verified'
+        : status === 'idle'
+          ? 'noLink'
+          : isResending
+            ? 'resending'
+            : resendStatus
+              ? 'resent'
+              : user
+                ? 'failed'
+                : 'signedOut';
+
   return (
-    <AuthPageShell>
-      {status === 'verifying' && <AuthSpinner label="Verifying your email..." />}
+    <AccessTerminal
+      transmission="Verification desk. One click from your inbox and the whole Arena opens up."
+      guide={<HoldArcie script={VERIFY_SCRIPT} moment={moment} />}
+    >
+      {status === 'verifying' && <AccessWaiting title="VERIFYING" text="Verifying your email..." />}
 
       {status === 'success' && (
         <>
-          <AuthHeading title={alreadyVerified ? 'Already verified' : 'Email verified'}>
+          <AccessHeading title={alreadyVerified ? 'ALREADY VERIFIED' : 'EMAIL VERIFIED'}>
             {alreadyVerified
-              ? 'This email is already verified — there is nothing more to do.'
-              : 'Your account is verified. You now have full access to Whiparc.'}
-          </AuthHeading>
-          <AuthPrimaryButton onClick={() => router.push('/dashboard')} arrow>
-            Continue to Dashboard
-          </AuthPrimaryButton>
+              ? 'Already verified. This email is already verified — there is nothing more to do.'
+              : 'Email verified. Your account is verified. You now have full access to Whiparc.'}
+          </AccessHeading>
+          <ol className="ac-list">
+            <AccessAction label="ARENA" href="/arena/challenges" />
+          </ol>
         </>
       )}
 
       {status === 'error' && (
         <>
-          <AuthHeading title="Verification failed" />
-          <AuthNotice tone="error">{errorMessage}</AuthNotice>
-          {resendStatus && <AuthNotice tone="success">{resendStatus}</AuthNotice>}
-          {user ? (
-            <AuthPrimaryButton onClick={handleResend} disabled={isResending}>
-              {isResending ? 'Sending link...' : 'Resend verification email'}
-            </AuthPrimaryButton>
-          ) : (
-            <AuthPrimaryButton href="/login">Sign in to resend the link</AuthPrimaryButton>
-          )}
-          <AuthTextLink href="/dashboard">Back to Dashboard</AuthTextLink>
+          <AccessHeading title="VERIFICATION FAILED">Verification failed</AccessHeading>
+          <AccessMessage tone="err">{errorMessage}</AccessMessage>
+          {resendStatus && <AccessMessage tone="ok">{resendStatus}</AccessMessage>}
+          <ol className="ac-list">
+            {user ? (
+              <AccessAction label="RESEND VERIFICATION EMAIL" onClick={handleResend} busy={isResending} />
+            ) : (
+              <AccessAction label="SIGN IN TO RESEND THE LINK" href="/login" />
+            )}
+            <AccessLinkItem n={2} label="ARENA" href="/arena/challenges" />
+          </ol>
         </>
       )}
 
       {status === 'idle' && (
         <>
-          <AuthHeading title="Verify your email">
-            Check your inbox (or the API logs in local development) for the verification link.
-          </AuthHeading>
-          <AuthPrimaryButton href="/dashboard">Go to Dashboard</AuthPrimaryButton>
+          <AccessHeading title="VERIFY YOUR EMAIL">
+            Verify your email. Check your inbox (or the API logs in local development) for the verification link.
+          </AccessHeading>
+          <ol className="ac-list">
+            <AccessAction label="ARENA" href="/arena/challenges" />
+          </ol>
         </>
       )}
-    </AuthPageShell>
+    </AccessTerminal>
   );
 }
 
 export default function VerifyEmailPage() {
   return (
-    <Suspense fallback={<div style={{ minHeight: '100vh', background: '#0b0c0f' }} />}>
+    <Suspense fallback={<AccessStatusScreen state="loading" />}>
       <VerifyEmailContent />
     </Suspense>
   );

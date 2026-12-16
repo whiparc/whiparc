@@ -57,6 +57,12 @@ export function challengesScript({ total, solved, resetsIn }: { total: number; s
       potd: moment('PROBLEM OF THE DAY', 'point', 'talk', `Resets in ${resets}. Like my patience, but more reliable.`),
       hard: moment('HOVER A HARD CASE', 'rest', 'wide', "Hard? Bold. I'll keep the fire extinguisher warm."),
       empty: moment('NO SEARCH RESULTS', 'peek', 'curious', 'Nothing matches that. I even checked behind the couch.'),
+      // While the verify strip is up.
+      unverified: moment('UNVERIFIED', 'point', 'talk', "That strip up top? Your email isn't verified. I'm not judging. The strip is."),
+      resending: moment('RESENDING', 'rest', 'focused', 'Resending. Check your inbox, then your spam. Then your other inbox.'),
+      linkSent: moment('LINK SENT', 'wave', 'smile', 'Sent. You can ask again in a minute. Patience builds character. Allegedly.'),
+      sendFailed: moment('SEND FAILED', 'rest', 'wide', "The mail didn't go. Not my fault, I'm just the TV. Try again?"),
+      verified: moment('VERIFIED', 'stretch', 'happy', "Verified. The strip's gone and the whole Arena is yours.", 'jump'),
       closed: moment('CASE CLOSED', 'stretch', 'happy', `${capitalize(words(solved))} of ${words(total)}. Look at you, slowly saving the timeline.`, 'jump'),
     },
     tour: ['arrive', 'potd'],
@@ -257,5 +263,95 @@ export const SIGN_UP_SCRIPT: Script = {
   idle: [
     held('IDLE · HANGING ON', 'half', "No rush. I'll just hang here."),
     held('IDLE · PEEK', 'curious', 'Still there? My arms are getting tired.'),
+  ],
+};
+
+// The password, verify-email and invite pages, each from its own board. He
+// holds the card there too. `tour` is filled in by HoldArcie with whatever the
+// page is showing.
+
+export const FORGOT_SCRIPT: Script = {
+  moments: {
+    arrive: held('ARRIVE', 'talk', 'Forgot it? Happens. I forget things too. Mostly on purpose.'),
+    empty: held('NO EMAIL', 'wide', "That's a blank. I can't mail a blank. I've tried."),
+    sending: held('SENDING', 'focused', "Dispatching. The mail room is me. I'm fast."),
+    failed: held('SEND FAILED', 'curious', 'The server tripped. Not on you. Try again?'),
+    sent: held('LINK SENT', 'happy', 'Sent. Check your inbox. The link melts in an hour, so no dawdling.', 'hop'),
+  },
+  tour: ['arrive'],
+  idle: [
+    held('IDLE · HANGING ON', 'half', "Take your time. I'm only holding up the whole page."),
+    held('IDLE · PEEK', 'curious', "Still there? The link won't send itself. I checked."),
+  ],
+};
+
+export const RESET_SCRIPT: Script = {
+  moments: {
+    checking: held('CHECKING LINK', 'focused', 'Checking the link. No peeking at the server.'),
+    arrive: held('ARRIVE', 'talk', 'New password. Make it longer than my antenna and harder to guess than my age.'),
+    set: held('SET A PASSWORD', 'smile', "GitHub or Google only so far. A password is a spare key. I'd take it."),
+    short: held('TOO SHORT', 'wide', "Eight characters, minimum. That one's shorter than my antenna."),
+    mismatch: held("DON'T MATCH", 'curious', "Those two don't match. I'm great at spotting differences. On screens."),
+    failed: held('SAVE FAILED', 'half', 'The server said no. Not to you personally. Try again?'),
+    saving: held('SAVING', 'focused', "Saving. Then you're in. No second sign-in, I arranged it.", 'hop'),
+    expired: held('LINK EXPIRED', 'wide', "This link's expired. Links are like milk. Ask for a fresh one."),
+  },
+  tour: ['arrive'],
+  idle: [
+    held('IDLE · HANGING ON', 'half', "No rush. I'll just hang here."),
+    held('IDLE · PEEK', 'curious', 'Still typing? I can wait. I have no legs to tire. Well, I do.'),
+  ],
+};
+
+export const VERIFY_SCRIPT: Script = {
+  moments: {
+    verifying: held('VERIFYING', 'focused', "Checking your link. Hold still. Well, I'm the one holding."),
+    verified: held('VERIFIED', 'happy', 'Verified. The whole Arena is yours. Try not to break it.', 'hop'),
+    already: held('ALREADY VERIFIED', 'wink', 'Already done. You verified twice. Overachiever.'),
+    failed: held('LINK FAILED', 'curious', "That link's gone stale. I can get you a fresh one."),
+    resending: held('SENDING', 'focused', 'Sending a fresh one. The old link had a short life. Like my last remote.'),
+    resent: held('LINK SENT', 'smile', "Sent. Click the newest link, not the stale one. I'm judging."),
+    signedOut: held('SIGNED OUT', 'talk', 'Sign in first, then you can get a new link. Rules. Not mine.'),
+    noLink: held('NO LINK', 'curious', 'No link here. The link lives in your inbox. Go fetch.'),
+  },
+  tour: ['verifying'],
+  idle: [
+    held('IDLE · HANGING ON', 'half', "Take your time. I'm only holding up the whole page."),
+    held('IDLE · PEEK', 'curious', 'Still there? My arms are getting tired.'),
+  ],
+};
+
+export const INVITE_SCRIPT: Script = {
+  moments: {
+    loading: held('LOADING', 'focused', 'Fetching the invite. Somebody likes you. Statistically.'),
+    arrive: held('ARRIVE', 'smile', "Someone wants you on their team. Rare. I'd take it."),
+    other: held('WRONG ACCOUNT', 'wink', 'Wrong account. Happens to everyone with two inboxes. So, everyone.'),
+    joining: held('JOINING', 'focused', "Signing you in to the team. I've already told everyone. I tell everyone everything."),
+    joined: held('JOINED', 'happy', "You're in. New team, same TV. Me.", 'hop'),
+    expired: held('EXPIRED', 'wide', 'Expired. Invites have a shelf life. Ask the admin for a fresh one.'),
+    used: held('ALREADY USED', 'curious', 'Already used. Maybe by you. Sign in and check.'),
+    notFound: held('NOT FOUND', 'half', "That invite doesn't exist. I looked everywhere. Even in the static."),
+    noLink: held('NO LINK', 'talk', 'No link, no invite. Open the one from your email.'),
+    failed: held('FAILED', 'wide', "That didn't take. Not my fault, I'm just the TV. Try again later?"),
+  },
+  tour: ['loading'],
+  idle: [
+    held('IDLE · HANGING ON', 'half', 'No rush. The team can wait. Probably.'),
+    held('IDLE · PEEK', 'curious', 'Still deciding? I already picked for you. Join.'),
+  ],
+};
+
+export const EMAIL_CHANGE_SCRIPT: Script = {
+  moments: {
+    confirming: held('CONFIRMING', 'focused', 'Swapping your email over. Paperwork. I love paperwork.'),
+    updated: held('UPDATED', 'happy', 'New email, same you. I updated my contacts. I have one contact.', 'hop'),
+    updatedPlain: held('UPDATED', 'smile', 'Done. Fresh address on file. Sign in with the new one from now on.'),
+    failed: held('LINK FAILED', 'wide', "That link's expired. Ask for the change again from your account."),
+    noToken: held('NO TOKEN', 'curious', 'This link is missing its token. Open the one from your new inbox.'),
+  },
+  tour: ['confirming'],
+  idle: [
+    held('IDLE · HANGING ON', 'half', "Take your time. Emails don't change themselves. Well, this one does."),
+    held('IDLE · PEEK', 'curious', 'Still there? I could do this all day. I literally do.'),
   ],
 };

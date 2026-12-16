@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import EmailVerificationBanner from '../EmailVerificationBanner';
 import { ArenaFrame, SignalDial } from './ArenaFrame';
 import { GuideTransmission } from './GuideTransmission';
 import { CASE_INTROS, CASE_WORKSPACES, CASES, caseNumber, type ArenaCase } from './arenaData';
@@ -61,12 +62,13 @@ export function ArenaCaseIntro({ arenaCase }: { arenaCase: ArenaCase }) {
       guide={<CaseArcie arenaCase={arenaCase} />}
       footer={<ConsoleFooter href={CASE_WORKSPACES[arenaCase.num] ? `/arena/archive/${arenaCase.slug}/console` : undefined} />}
     >
-      <div className="ar-pad" style={{ paddingTop: 'clamp(14px,1.6vw,18px)' }}>
+      <div className="ar-pad" data-vb-gap style={{ paddingTop: 'clamp(14px,1.6vw,18px)' }}>
         <Link href="/arena/archive" className="ar-row" data-arcie-say="return" style={{ gap: 7, fontSize: 11, color: '#A3826E', width: 'fit-content' }}>
           <ArrowLeftIcon />
           <span>RETURN TO ARCHIVE</span>
         </Link>
       </div>
+      <EmailVerificationBanner arena />
 
       <div
         style={{
