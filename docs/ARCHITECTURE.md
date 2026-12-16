@@ -57,7 +57,7 @@ Next.js 16 App Router with React 19. Each top-level folder under
 | `app/components/ReactFlowCanvasNode.tsx`, `canvas/` | Node and edge rendering |
 | `app/store/` | Zustand stores: `useCanvasStore` (graph, selection, custom nodes) and `useAuthStore` (session) |
 | `app/lib/exportYaml.ts`, `bundleGenerator.ts`, `terraformDefaults.ts` | TypeScript compilers that turn the graph into Terraform, Ansible and Kubernetes files, plus ZIP packaging |
-| `app/components/landing-v2/` | Marketing site sections |
+| `app/components/arena/` | Arena screens; `ArenaLanding.tsx` is the home page at `/` |
 | `app/docs/DocsPageV2.tsx` | In-app user documentation (including its search index) |
 
 The UI is moving to the "blueprint" design system (`app/components/ui/blueprint.css`

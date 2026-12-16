@@ -150,9 +150,10 @@ func oauthFrontendBase() string {
 // 08.5 items G2/G5):
 //   - redirect: where to send the browser after a normal login, so the
 //     continuation a password-login already supports (e.g. resuming a
-//     template fork) doesn't silently drop for OAuth.
-//   - linkUserID: set only when this round-trip started from the /account
-//     page's "Connect a provider" action (via a link ticket, see
+//     template fork) doesn't silently drop for OAuth. For a link round-trip it
+//     is the page to return to (the Arena account menu), else /account.
+//   - linkUserID: set only when this round-trip started from a signed-in
+//     "Connect a provider" action (via a link ticket, see
 //     identities.go) — turns handleOAuthCallback into a "link this identity
 //     to my already-signed-in account" flow instead of a login/signup one.
 var (
@@ -274,7 +275,17 @@ func handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 
 	code := r.URL.Query().Get("code")
 	if code == "" {
-		http.Error(w, "Missing authorization code", http.StatusBadRequest)
+		// Without a code the provider names the reason: Cancel on its consent
+		// screen (access_denied), or its own refusal.
+		providerError := r.URL.Query().Get("error")
+		if providerError == "" {
+			http.Error(w, "Missing authorization code", http.StatusBadRequest)
+			return
+		}
+		if providerError != "access_denied" {
+			log.Printf("[OAUTH] %s returned no code: %q\n", provider, providerError)
+		}
+		http.Redirect(w, r, oauthRefusedURL(stateEntry, provider, providerError), http.StatusTemporaryRedirect)
 		return
 	}
 
@@ -293,17 +304,13 @@ func handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// A link-flow round-trip (started from /account, see identities.go's
-	// link tickets) attaches this provider identity to the already-signed-in
+	// A link-flow round-trip (started from /account or the Arena account menu,
+	// see identities.go's link tickets) attaches this provider identity to the already-signed-in
 	// user instead of logging in/creating a new account — the person never
 	// gets a new token here, they're already holding a valid one.
 	if stateEntry.linkUserID != "" {
 		errCode := linkOAuthIdentity(stateEntry.linkUserID, provider, providerUserID, email)
-		redirectURL := oauthFrontendBase() + "/account?linked=" + provider
-		if errCode != "" {
-			redirectURL = oauthFrontendBase() + "/account?linkError=" + errCode
-		}
-		http.Redirect(w, r, redirectURL, http.StatusTemporaryRedirect)
+		http.Redirect(w, r, linkReturnURL(stateEntry.redirect, provider, errCode), http.StatusTemporaryRedirect)
 		return
 	}
 
@@ -330,6 +337,49 @@ func handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	redirectURL := oauthFrontendBase() + "/oauth/callback#" + fragment
 	http.Redirect(w, r, redirectURL, http.StatusTemporaryRedirect)
+}
+
+// linkReturnURL is where the browser goes after a link round-trip: the page
+// that started it (redirect, already checked by isSafeRedirectPath), or
+// /account, with the outcome in the query.
+func linkReturnURL(redirect, provider, errCode string) string {
+	if redirect == "" {
+		redirect = "/account"
+	}
+	u, err := url.Parse(redirect)
+	if err != nil {
+		u = &url.URL{Path: "/account"}
+	}
+	query := u.Query()
+	if errCode != "" {
+		query.Set("linkError", errCode)
+	} else {
+		query.Set("linked", provider)
+	}
+	u.RawQuery = query.Encode()
+	return oauthFrontendBase() + u.String()
+}
+
+// oauthRefusedURL takes the browser back to where the round-trip started when
+// the provider sent no code: the linking page for a signed-in Connect, else the
+// sign-in page, keeping its redirect.
+func oauthRefusedURL(entry oauthStateEntry, provider, providerError string) string {
+	cancelled := providerError == "access_denied"
+	if entry.linkUserID != "" {
+		errCode := "link_failed"
+		if cancelled {
+			errCode = "cancelled"
+		}
+		return linkReturnURL(entry.redirect, provider, errCode)
+	}
+	query := url.Values{"notice": {"oauth_failed"}}
+	if cancelled {
+		query.Set("notice", "oauth_cancelled")
+	}
+	if entry.redirect != "" {
+		query.Set("redirect", entry.redirect)
+	}
+	return oauthFrontendBase() + "/login?" + query.Encode()
 }
 
 // linkOAuthIdentity attaches a provider identity to an existing,

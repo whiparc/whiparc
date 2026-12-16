@@ -8,12 +8,14 @@ interface AvatarFaceProps {
   name: string;
   // Rendered when there is no avatar or it fails to load.
   initials?: number;
+  // Replaces the initials where a screen words them differently.
+  fallback?: string;
 }
 
 // Inner content of an avatar chip: the uploaded image, or the user's initials.
 // The caller owns the surrounding box (size, shape, background), because every
 // place that shows an avatar styles it differently.
-export default function AvatarFace({ url, name, initials = 2 }: AvatarFaceProps) {
+export default function AvatarFace({ url, name, initials = 2, fallback }: AvatarFaceProps) {
   // Tracks the URL that failed rather than a boolean, so a new upload (new
   // URL) is tried again instead of staying stuck on initials.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -31,5 +33,5 @@ export default function AvatarFace({ url, name, initials = 2 }: AvatarFaceProps)
       />
     );
   }
-  return <>{name.slice(0, initials).toUpperCase()}</>;
+  return <>{fallback ?? name.slice(0, initials).toUpperCase()}</>;
 }

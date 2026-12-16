@@ -32,7 +32,7 @@ function UnsubscribeContent() {
       {status === 'done' ? (
         <>
           <AuthHeading title="You're unsubscribed">
-            You won&apos;t get any more Whiparc updates at this address. If that was a mistake, you can subscribe again from the footer of the home page.
+            You won&apos;t get any more Whiparc updates at this address.
           </AuthHeading>
           <AuthPrimaryButton href="/" arrow>
             Back to whiparc

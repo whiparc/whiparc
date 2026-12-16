@@ -25,7 +25,8 @@ export interface WorkspaceHeaderV2Props {
   activeView: WorkspaceView;
   onViewChange: (v: WorkspaceView) => void;
   theme: Theme;
-  onToggleTheme: () => void;
+  /** Leave out to hide the theme button (the Arena look is dark only). */
+  onToggleTheme?: () => void;
   onExport: () => void;
   onExportFormat: (format: string) => void;
   onDeploy: () => void;
@@ -254,15 +255,17 @@ export function WorkspaceHeaderV2({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          title="Toggle theme"
-          className="wp-ws-iconbtn"
-          style={{ width: 30, height: 30, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink2)', cursor: 'pointer' }}
-        >
-          <Icon icon={theme === 'light' ? 'lucide:moon' : 'lucide:sun'} width={14} />
-        </button>
+        {onToggleTheme && (
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            title="Toggle theme"
+            className="wp-ws-iconbtn"
+            style={{ width: 30, height: 30, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink2)', cursor: 'pointer' }}
+          >
+            <Icon icon={theme === 'light' ? 'lucide:moon' : 'lucide:sun'} width={14} />
+          </button>
+        )}
 
         {onStartTour && (
           <button
