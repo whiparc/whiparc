@@ -302,6 +302,12 @@ func main() {
 		db.Close()
 		os.Exit(code)
 	}
+	// Operator subcommand: load Arena case folders into the database.
+	if len(os.Args) > 1 && os.Args[1] == "arena-import" {
+		code := runArenaImportCommand(os.Args[2:], os.Stdout)
+		db.Close()
+		os.Exit(code)
+	}
 	startupLegacyStateCheck()
 
 	// Initialize mailer, billing provider, and rate limiters
@@ -447,6 +453,8 @@ func main() {
 	mux.Handle("GET /api/contributions/pending", AuthMiddleware(http.HandlerFunc(handleListPendingContributions)))
 	mux.Handle("GET /api/contributions/mine", AuthMiddleware(http.HandlerFunc(handleListMyContributions)))
 
+	registerArenaRoutes(mux)
+
 	// Join Requests
 	mux.Handle("POST /api/projects/{id}/join-request", AuthMiddleware(http.HandlerFunc(handleCreateJoinRequest)))
 	mux.Handle("GET /api/projects/{id}/join-requests", AuthMiddleware(RequireProjectRole("ADMIN")(http.HandlerFunc(handleGetJoinRequests))))
@@ -509,7 +517,7 @@ func main() {
 	}
 
 	log.Printf("[SERVER] Listening on port %s\n", port)
-	if err := http.ListenAndServe(":"+port, CORSWrapper(mux)); err != nil {
+	if err := http.ListenAndServe(":"+port, apiHandler(mux)); err != nil {
 		log.Fatalf("[SERVER] ListenAndServe failed: %v\n", err)
 	}
 }
@@ -539,12 +547,20 @@ func checkWebsocketOrigin(r *http.Request) bool {
 	return r.Header.Get("Origin") == allowed
 }
 
+// corsAllowedHeaders are the request headers a cross-origin caller may send.
+const corsAllowedHeaders = "Content-Type, Authorization, " + errorFormatHeader
+
+// apiHandler is the chain every request goes through before the mux.
+func apiHandler(mux *http.ServeMux) http.Handler {
+	return CORSWrapper(ErrorHandling(mux))
+}
+
 // CORSWrapper handles CORS for all incoming API routes and intercepts OPTIONS preflight requests
 func CORSWrapper(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", allowedOrigin())
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		w.Header().Set("Access-Control-Allow-Headers", corsAllowedHeaders)
 		if r.Method == "OPTIONS" {
 			w.WriteHeader(http.StatusOK)
 			return
@@ -558,7 +574,7 @@ func enableCORS(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", allowedOrigin())
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		w.Header().Set("Access-Control-Allow-Headers", corsAllowedHeaders)
 		if r.Method == "OPTIONS" {
 			w.WriteHeader(http.StatusOK)
 			return
@@ -570,7 +586,7 @@ func enableCORS(next http.HandlerFunc) http.HandlerFunc {
 func handleOptions(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", allowedOrigin())
 	w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
-	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+	w.Header().Set("Access-Control-Allow-Headers", corsAllowedHeaders)
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -1746,7 +1762,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 func handleVerifyEmail(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", allowedOrigin())
 	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+	w.Header().Set("Access-Control-Allow-Headers", corsAllowedHeaders)
 	if r.Method == http.MethodOptions {
 		w.WriteHeader(http.StatusOK)
 		return
@@ -1815,7 +1831,7 @@ func handleVerifyEmail(w http.ResponseWriter, r *http.Request) {
 func handleResendVerification(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", allowedOrigin())
 	w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
-	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+	w.Header().Set("Access-Control-Allow-Headers", corsAllowedHeaders)
 	if r.Method == http.MethodOptions {
 		w.WriteHeader(http.StatusOK)
 		return

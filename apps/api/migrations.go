@@ -590,6 +590,47 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		version:     19,
+		description: "add_arena_cases_table",
+		up: func(tx sqlExecer) error {
+			// The Arena case catalog, loaded from case folders by the
+			// arena-import subcommand (arena_import.go). version counts content
+			// changes, so an attempt can record which version of a case it
+			// played. num is not UNIQUE here: a retired case keeps its number, so
+			// the importer enforces uniqueness among the cases still in use.
+			// checks_json is reserved for the acceptance checks; nothing writes it
+			// yet and no handler returns it.
+			ddl := `CREATE TABLE arena_cases (
+				id TEXT PRIMARY KEY,
+				slug TEXT NOT NULL UNIQUE,
+				num INTEGER NOT NULL,
+				title TEXT NOT NULL,
+				category TEXT NOT NULL,
+				difficulty TEXT NOT NULL CHECK (difficulty IN ('Easy', 'Medium', 'Hard')),
+				points INTEGER NOT NULL,
+				version INTEGER NOT NULL DEFAULT 1,
+				content_hash TEXT NOT NULL,
+				status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'live', 'retired')),
+				hosted_free BOOLEAN NOT NULL DEFAULT FALSE,
+				sandbox_needs TEXT NOT NULL DEFAULT '[]',
+				intro_json TEXT NOT NULL,
+				workspace_json TEXT NOT NULL,
+				seed_canvas_json TEXT NOT NULL,
+				rules_json TEXT NOT NULL,
+				checks_json TEXT NOT NULL DEFAULT '[]',
+				created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+				updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+			)`
+			if t, ok := tx.(*dbTx); ok && t.backend == "postgres" {
+				ddl = pgSchema(ddl)
+			}
+			if _, err := tx.Exec(ddl); err != nil {
+				return fmt.Errorf("failed to create arena_cases: %w", err)
+			}
+			return nil
+		},
+	},
 }
 
 // runMigrations applies, in version order, any migration above not yet

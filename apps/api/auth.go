@@ -39,27 +39,21 @@ func AuthMiddleware(next http.Handler) http.Handler {
 		// Set CORS headers for preflight or regular request
 		w.Header().Set("Access-Control-Allow-Origin", allowedOrigin())
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		w.Header().Set("Access-Control-Allow-Headers", corsAllowedHeaders)
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
 
-		tokenStr := r.Header.Get("Authorization")
-		if tokenStr != "" {
-			tokenStr = strings.TrimPrefix(tokenStr, "Bearer ")
-		} else {
-			tokenStr = r.URL.Query().Get("token")
-		}
-
+		tokenStr := requestToken(r)
 		if tokenStr == "" {
-			http.Error(w, "Unauthorized: Authorization token is required", http.StatusUnauthorized)
+			plainError(w, "Unauthorized: Authorization token is required", http.StatusUnauthorized, codeAuthRequired)
 			return
 		}
 
 		claims, err := VerifyToken(tokenStr)
 		if err != nil {
-			http.Error(w, "Unauthorized: "+err.Error(), http.StatusUnauthorized)
+			plainError(w, "Unauthorized: "+err.Error(), http.StatusUnauthorized, codeSessionExpired)
 			return
 		}
 
@@ -71,7 +65,7 @@ func AuthMiddleware(next http.Handler) http.Handler {
 		if db != nil {
 			var one int
 			if err := db.QueryRow("SELECT 1 FROM users WHERE id = ?", claims.ID).Scan(&one); err == sql.ErrNoRows {
-				http.Error(w, "Unauthorized: this account no longer exists", http.StatusUnauthorized)
+				plainError(w, "Unauthorized: this account no longer exists", http.StatusUnauthorized, codeSessionExpired)
 				return
 			}
 		}
@@ -79,6 +73,16 @@ func AuthMiddleware(next http.Handler) http.Handler {
 		ctx := context.WithValue(r.Context(), userContextKey, claims)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// requestToken returns the session token a request carries: the Authorization
+// header, or else the token query parameter, which is all a browser WebSocket
+// can send.
+func requestToken(r *http.Request) string {
+	if header := r.Header.Get("Authorization"); header != "" {
+		return strings.TrimPrefix(header, "Bearer ")
+	}
+	return r.URL.Query().Get("token")
 }
 
 // GetUserFromContext helper to extract claims from context
