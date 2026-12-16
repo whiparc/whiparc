@@ -540,6 +540,52 @@
   color: #ffd4b0;
 }
 
+/* Password, verify-email and invite pages. */
+
+.ac-msg.ac-ok {
+  border: 1px solid rgba(255, 106, 61, 0.6);
+  background: rgba(255, 106, 61, 0.07);
+}
+
+.ac-msg.ac-ok .ac-msg-k {
+  background: #ff6a3d;
+}
+
+.ac-msg.ac-ok .ac-msg-l {
+  color: #ff8a63;
+}
+
+.ac-msg p b {
+  font-weight: 600;
+}
+
+/* A long address or team name wraps instead of widening the panel. */
+.ac-actions .ac-title,
+.ac-actions .ac-sub,
+.ac-actions .ac-msg p {
+  overflow-wrap: anywhere;
+}
+
+.ac-sub b {
+  color: #ffd4b0;
+  font-weight: 600;
+}
+
+.ac-content a.ac-go {
+  color: #0a0906;
+  text-decoration: none;
+}
+
+.ac-content a.ac-go:hover {
+  color: #0a0906;
+  filter: brightness(1.06);
+}
+
+.ac-actions .ac-center {
+  min-height: 340px;
+  padding: 32px 8px;
+}
+
 /* Tablet: form first, modules become one row of four. */
 @media (max-width: 1080px) {
   .ac-panel {

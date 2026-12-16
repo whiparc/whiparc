@@ -1,107 +1,17 @@
 'use client';
 
-import React, { useEffect, useState, useMemo, Suspense, type CSSProperties } from 'react';
+import React, { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import Link from 'next/link';
-import { Icon } from '@iconify/react';
 import { useAuthStore } from '../store/useAuthStore';
-import { spaceGroteskFont, barlowFont, jetBrainsMonoFont } from '../fonts';
-import { BlueprintCorners } from '../components/ui/BlueprintCorners';
-import { THEME_PALETTES, type Theme } from '../components/ui/theme-palette';
-import { BrandLogo } from '../components/brand/BrandLogo';
-import '../components/ui/blueprint.css';
-import '../login/login.css';
+import { AccessStatusScreen, AccessTerminal } from '../components/arena/ArenaAccess';
+import { AccessAction, AccessGo, AccessHeading, AccessMessage, AccessSelected, AccessWaiting } from '../components/arena/AccessCard';
+import { HoldArcie } from '../components/arena/screenGuides';
+import { RESET_SCRIPT } from '../components/arena/screenScripts';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 
-const labelStyle: CSSProperties = {
-  fontFamily: 'var(--font-mono-marketing)',
-  fontSize: 10,
-  letterSpacing: '.1em',
-  textTransform: 'uppercase',
-  color: 'var(--ink2)',
-};
-
-const inputStyle: CSSProperties = {
-  height: 42,
-  padding: '0 13px',
-  border: '1px solid var(--line)',
-  background: 'var(--elevated)',
-  color: 'var(--ink)',
-  fontSize: 14,
-  fontFamily: 'var(--font-body-marketing), sans-serif',
-  outline: 'none',
-};
-
-function PageShell({ theme, onToggleTheme, children }: { theme: Theme; onToggleTheme: () => void; children: React.ReactNode }) {
-  const palette = THEME_PALETTES[theme];
-  const rootVars = useMemo(
-    () => ({ ...palette, background: palette['--ground'], color: palette['--ink'] }) as CSSProperties,
-    [palette]
-  );
-
-  return (
-    <div
-      className={`${spaceGroteskFont.variable} ${barlowFont.variable} ${jetBrainsMonoFont.variable}`}
-      style={{
-        ...rootVars,
-        minHeight: '100vh',
-        position: 'relative',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        transition: 'background .3s ease, color .3s ease',
-        fontFamily: 'var(--font-body-marketing), system-ui, sans-serif',
-      }}
-    >
-      <div
-        style={{
-          position: 'absolute',
-          inset: '-10% -2% 0',
-          backgroundImage: 'linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px)',
-          backgroundSize: '74px 74px',
-          opacity: 0.5,
-          pointerEvents: 'none',
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          width: 620,
-          height: 620,
-          left: '50%',
-          top: '40%',
-          transform: 'translate(-50%,-50%)',
-          background: 'radial-gradient(circle,var(--accent) 0%,transparent 70%)',
-          opacity: 0.14,
-          pointerEvents: 'none',
-        }}
-      />
-
-      <header style={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px clamp(20px,4vw,40px)' }}>
-        <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-          <BrandLogo size={26} style={{ color: 'var(--ink)' }} />
-        </Link>
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          title="Toggle theme"
-          className="wp-login-theme-btn"
-          style={{ width: 32, height: 32, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink2)', cursor: 'pointer' }}
-        >
-          <Icon icon={theme === 'light' ? 'lucide:moon' : 'lucide:sun'} width={15} />
-        </button>
-      </header>
-
-      <main style={{ position: 'relative', zIndex: 1, flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px 20px 64px' }}>
-        <div className="wp-blueprint" style={{ position: 'relative', width: '100%', maxWidth: 416, background: 'var(--panel)', padding: 'clamp(28px,4vw,36px) clamp(24px,4vw,32px)' }}>
-          <BlueprintCorners />
-          {children}
-        </div>
-      </main>
-    </div>
-  );
-}
+const TOO_SHORT = 'Password must be at least 8 characters.';
+const MISMATCH = 'Passwords do not match.';
 
 function ResetPasswordContent() {
   const router = useRouter();
@@ -109,7 +19,6 @@ function ResetPasswordContent() {
   const token = searchParams.get('token');
   const { setSessionFromToken } = useAuthStore();
 
-  const [theme, setTheme] = useState<Theme>('dark');
   const [checking, setChecking] = useState(true);
   const [valid, setValid] = useState(false);
   const [hasPassword, setHasPassword] = useState(true);
@@ -151,11 +60,11 @@ function ResetPasswordContent() {
     // Mirrors the API's password policy (apps/api/password_policy.go), which
     // is the authority — this just avoids a round trip for the obvious case.
     if (Array.from(password).length < 8) {
-      setError('Password must be at least 8 characters.');
+      setError(TOO_SHORT);
       return;
     }
     if (password !== confirm) {
-      setError('Passwords do not match.');
+      setError(MISMATCH);
       return;
     }
 
@@ -172,135 +81,97 @@ function ResetPasswordContent() {
       }
       const data: { token: string } = await res.json();
       setSessionFromToken(data.token);
-      router.push('/dashboard');
+      router.push('/arena/challenges');
     } catch (err) {
       setSubmitting(false);
       setError(err instanceof Error ? err.message : 'Failed to reset password.');
     }
   };
 
-  const heading = hasPassword ? 'Reset your password' : 'Set a password';
-  const toggleTheme = () => setTheme((t) => (t === 'light' ? 'dark' : 'light'));
-
-  if (checking) {
-    return (
-      <PageShell theme={theme} onToggleTheme={toggleTheme}>
-        <div style={{ textAlign: 'center', padding: '20px 0' }}>
-          <Icon icon="lucide:loader-2" className="animate-spin" width={28} style={{ color: 'var(--accent-ink)' }} />
-          <p style={{ margin: '14px 0 0', fontSize: 13.5, color: 'var(--ink2)' }}>Checking your link...</p>
-        </div>
-      </PageShell>
-    );
-  }
-
-  if (!token || !valid) {
-    return (
-      <PageShell theme={theme} onToggleTheme={toggleTheme}>
-        <div style={{ textAlign: 'center' }}>
-          <h1 style={{ margin: 0, fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 24, letterSpacing: '-.01em', color: 'var(--ink)' }}>Link invalid or expired</h1>
-          <p style={{ margin: '8px 0 0', fontSize: 13.5, lineHeight: 1.5, color: 'var(--ink2)' }}>This password link is no longer valid. Request a new one below.</p>
-        </div>
-        <Link
-          href="/forgot-password"
-          className="wp-blueprint wp-login-submit"
-          style={{
-            position: 'relative',
-            marginTop: 22,
-            height: 44,
-            background: 'var(--accent)',
-            color: 'var(--on-accent)',
-            border: 0,
-            fontFamily: 'var(--font-display)',
-            fontWeight: 600,
-            fontSize: 14.5,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <BlueprintCorners />
-          Request a new link
-        </Link>
-      </PageShell>
-    );
-  }
+  const expired = !checking && (!token || !valid);
+  const moment = checking
+    ? 'checking'
+    : expired
+      ? 'expired'
+      : submitting
+        ? 'saving'
+        : error === TOO_SHORT
+          ? 'short'
+          : error === MISMATCH
+            ? 'mismatch'
+            : error
+              ? 'failed'
+              : hasPassword
+                ? 'arrive'
+                : 'set';
+  const action = hasPassword ? 'RESET PASSWORD' : 'SET PASSWORD';
 
   return (
-    <PageShell theme={theme} onToggleTheme={toggleTheme}>
-      <div style={{ textAlign: 'center' }}>
-        <h1 style={{ margin: 0, fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 24, letterSpacing: '-.01em', color: 'var(--ink)' }}>{heading}</h1>
-        <p style={{ margin: '8px 0 0', fontSize: 13.5, lineHeight: 1.5, color: 'var(--ink2)' }}>
-          {hasPassword ? 'Choose a new password for your account.' : 'Your account currently signs in via Google or GitHub only — set a password to also sign in that way.'}
-        </p>
-      </div>
-
-      {error && (
-        <div style={{ marginTop: 20, display: 'flex', gap: 10, padding: '11px 13px', border: '1px solid var(--danger)', background: 'color-mix(in srgb, var(--danger) 14%, transparent)' }}>
-          <Icon icon="lucide:alert-circle" width={15} style={{ flexShrink: 0, marginTop: 1, color: 'var(--danger)' }} />
-          <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: 'var(--ink)' }}>{error}</p>
-        </div>
+    <AccessTerminal
+      transmission="New password time. Make it longer than my antenna and harder to guess than my age."
+      guide={<HoldArcie script={RESET_SCRIPT} moment={moment} />}
+    >
+      {checking ? (
+        <AccessWaiting title="CHECKING LINK" text="Checking your link..." />
+      ) : expired ? (
+        <>
+          <AccessHeading title="LINK EXPIRED">Link invalid or expired. This password link is no longer valid. Request a new one below.</AccessHeading>
+          <ol className="ac-list">
+            <AccessAction label="REQUEST A NEW LINK" href="/forgot-password" />
+          </ol>
+        </>
+      ) : (
+        <>
+          <AccessHeading title={hasPassword ? 'NEW PASSWORD' : 'SET A PASSWORD'}>
+            {hasPassword
+              ? 'Reset your password. Choose a new password for your account.'
+              : 'Set a password. Your account currently signs in via Google or GitHub only — set a password to also sign in that way.'}
+          </AccessHeading>
+          {error && <AccessMessage tone="err">{error}</AccessMessage>}
+          <ol className="ac-list">
+            <AccessSelected n={1} label={action}>
+              <form className="ac-form" aria-label={action} onSubmit={handleSubmit}>
+                <label className="ac-field">
+                  <span className="ac-lab">
+                    <span>NEW PASSWORD</span>
+                  </span>
+                  <input
+                    className="ac-in"
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="At least 8 characters"
+                    minLength={8}
+                    autoComplete="new-password"
+                  />
+                </label>
+                <label className="ac-field">
+                  <span className="ac-lab">
+                    <span>CONFIRM PASSWORD</span>
+                  </span>
+                  <input
+                    className="ac-in"
+                    type="password"
+                    required
+                    value={confirm}
+                    onChange={(e) => setConfirm(e.target.value)}
+                    placeholder="••••••••"
+                  />
+                </label>
+                <AccessGo type="submit" label={action} busy={submitting} />
+              </form>
+            </AccessSelected>
+          </ol>
+        </>
       )}
-
-      <form onSubmit={handleSubmit} style={{ marginTop: 22, display: 'grid', gap: 14 }}>
-        <label style={{ display: 'grid', gap: 6 }}>
-          <span style={labelStyle}>New password</span>
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="At least 8 characters"
-            minLength={8}
-            autoComplete="new-password"
-            className="wp-login-input"
-            style={inputStyle}
-          />
-        </label>
-        <label style={{ display: 'grid', gap: 6 }}>
-          <span style={labelStyle}>Confirm password</span>
-          <input
-            type="password"
-            required
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            placeholder="••••••••"
-            className="wp-login-input"
-            style={inputStyle}
-          />
-        </label>
-
-        <button
-          type="submit"
-          disabled={submitting}
-          className="wp-blueprint wp-login-submit"
-          style={{
-            position: 'relative',
-            marginTop: 6,
-            height: 44,
-            background: 'var(--accent)',
-            color: 'var(--on-accent)',
-            border: 0,
-            fontFamily: 'var(--font-display)',
-            fontWeight: 600,
-            fontSize: 14.5,
-            cursor: submitting ? 'default' : 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            opacity: submitting ? 0.7 : 1,
-          }}
-        >
-          <BlueprintCorners />
-          {submitting ? <Icon icon="lucide:loader-2" className="animate-spin" width={16} /> : hasPassword ? 'Reset password' : 'Set password'}
-        </button>
-      </form>
-    </PageShell>
+    </AccessTerminal>
   );
 }
 
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={<div style={{ minHeight: '100vh', background: '#0b0c0f' }} />}>
+    <Suspense fallback={<AccessStatusScreen state="loading" />}>
       <ResetPasswordContent />
     </Suspense>
   );

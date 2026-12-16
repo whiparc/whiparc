@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useVerificationStore } from '../../store/useVerificationStore';
 import type { AccountView } from './accountLogic';
 import {
   BADGES,
@@ -24,6 +25,7 @@ import {
   challengesScript,
   profileScript,
   workspaceScript,
+  type Script,
 } from './screenScripts';
 
 // One Arcie per screen: the script filled with that screen's data, and the
@@ -56,14 +58,24 @@ export function ChallengesArcie({ empty }: { empty: boolean }) {
     [solved],
   );
   const justClosed = useImproved('closed', solved, (now, before) => now > before);
-  return (
-    <ScreenArcie
-      spot="challenges"
-      script={script}
-      moment={empty ? 'empty' : justClosed ? 'closed' : 'arrive'}
-      walkFrom="left"
-    />
-  );
+  const strip = useStripMoment();
+  const moment = strip ?? (empty ? 'empty' : justClosed ? 'closed' : 'arrive');
+  return <ScreenArcie spot="challenges" script={script} moment={moment} walkFrom="left" />;
+}
+
+/** What the verify strip calls for, or null when there is nothing to say. */
+function useStripMoment(): string | null {
+  const user = useAuthStore((s) => s.user);
+  const { sending, sentNotice, errorNotice } = useVerificationStore();
+  const unverified = !!user && !user.email_verified;
+  // Only someone who saw the strip is told it has gone.
+  const [sawStrip, setSawStrip] = useState(unverified);
+  if (unverified && !sawStrip) setSawStrip(true);
+  if (!unverified) return sawStrip ? 'verified' : null;
+  if (sending) return 'resending';
+  if (errorNotice) return 'sendFailed';
+  if (sentNotice) return 'linkSent';
+  return 'unverified';
 }
 
 export function ArchiveArcie() {
@@ -145,4 +157,13 @@ export function AccessArcie({ signUp, moment }: { signUp: boolean; moment: strin
       moment={moment}
     />
   );
+}
+
+/**
+ * On the password, verify-email and invite cards. A click on him says the line
+ * for what the page is showing now.
+ */
+export function HoldArcie({ script, moment }: { script: Script; moment: string }) {
+  const current = useMemo(() => ({ ...script, tour: [moment] }), [script, moment]);
+  return <ScreenArcie spot="hold" script={current} moment={moment} />;
 }

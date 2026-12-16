@@ -7,6 +7,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { AVATAR_ACCEPT } from '../../lib/avatar';
 import AvatarCropper from '../AvatarCropper';
 import AvatarFace from '../AvatarFace';
+import { VerifyNote } from './VerifyNote';
 import { providerLinkUrl, requestPasswordLink, unlinkProvider, type Provider, type SignInMethods } from './accountApi';
 import { WORKSPACE_HREF, canDisconnect, clockParts, initialsOf, type AccountView, type LinkNotice } from './accountLogic';
 import { trapTab } from './accountFocus';
@@ -612,6 +613,7 @@ export function AccountPad({
                 OPEN THE WORKSPACE <ChevronIcon />
               </Link>
             </div>
+            {view === 'home' && <VerifyNote />}
           </div>
           <div className="p-act">
             {view === 'home' && (

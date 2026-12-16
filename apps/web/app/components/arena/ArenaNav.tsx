@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import EmailVerificationBanner from '../EmailVerificationBanner';
 import { ArenaAccount } from './ArenaAccount';
 import { ArenaLink } from './ArenaAccountLinks';
 import { SIGN_IN_HREF } from './accountLogic';
@@ -24,7 +25,7 @@ export function ArenaNav({ active, variant }: { active: ArenaSection; variant: '
   const compact = variant === 'compact';
   const links = variant === 'landing' ? LINKS.filter((l) => l.id !== 'home') : LINKS;
 
-  return (
+  const bar = (
     <nav
       aria-label="Arena"
       className="ar-row ar-nav ar-pad"
@@ -90,5 +91,14 @@ export function ArenaNav({ active, variant }: { active: ArenaSection; variant: '
         />
       </div>
     </nav>
+  );
+
+  // The landing page is at "/", outside the Arena screens that show the strip.
+  if (variant === 'landing') return bar;
+  return (
+    <>
+      {bar}
+      <EmailVerificationBanner arena />
+    </>
   );
 }

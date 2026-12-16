@@ -1,17 +1,12 @@
 'use client';
 
-import React, { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthStore } from '../../store/useAuthStore';
-import {
-  AuthPageShell,
-  AuthSpinner,
-  AuthHeading,
-  AuthNotice,
-  AuthPrimaryButton,
-  AuthSecondaryButton,
-  AuthTextLink,
-} from '../../components/ui/AuthPageShell';
+import { AccessStatusScreen, AccessTerminal } from '../../components/arena/ArenaAccess';
+import { AccessAction, AccessHeading, AccessLinkItem, AccessMessage, AccessWaiting } from '../../components/arena/AccessCard';
+import { HoldArcie } from '../../components/arena/screenGuides';
+import { INVITE_SCRIPT } from '../../components/arena/screenScripts';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 
@@ -109,114 +104,136 @@ function AcceptInviteContent() {
     })();
   }, [token, authToken, emailMatches, setSessionFromToken]);
 
+  // Every state is the same terminal; only the list and his line change.
+  const terminal = (moment: string, children: ReactNode) => (
+    <AccessTerminal
+      transmission="Someone wants you on their team. Rare. I’d take it."
+      guide={<HoldArcie script={INVITE_SCRIPT} moment={moment} />}
+    >
+      {children}
+    </AccessTerminal>
+  );
+
   if (!token) {
-    return (
-      <AuthPageShell>
-        <AuthHeading title="Missing invite link">This page needs the link from an invite email.</AuthHeading>
-        <AuthPrimaryButton href="/dashboard">Go to Dashboard</AuthPrimaryButton>
-      </AuthPageShell>
+    return terminal(
+      'noLink',
+      <>
+        <AccessHeading title="MISSING INVITE LINK">Missing invite link. This page needs the link from an invite email.</AccessHeading>
+        <ol className="ac-list">
+          <AccessAction label="ARENA" href="/arena/challenges" />
+        </ol>
+      </>,
     );
   }
 
   if (!hasHydrated || preview === 'loading') {
-    return (
-      <AuthPageShell>
-        <AuthSpinner label="Loading invite..." />
-      </AuthPageShell>
-    );
+    return terminal('loading', <AccessWaiting title="LOADING INVITE" text="Loading invite..." />);
   }
 
   if (preview === 'notfound' || !invite) {
-    return (
-      <AuthPageShell>
-        <AuthHeading title="Invite not found" />
-        <AuthNotice tone="error">This invite link isn&apos;t valid. Ask the team admin to send a new one.</AuthNotice>
-        <AuthPrimaryButton href="/dashboard">Go to Dashboard</AuthPrimaryButton>
-      </AuthPageShell>
+    return terminal(
+      'notFound',
+      <>
+        <AccessHeading title="INVITE NOT FOUND">Invite not found</AccessHeading>
+        <AccessMessage tone="err">This invite link isn&apos;t valid. Ask the team admin to send a new one.</AccessMessage>
+        <ol className="ac-list">
+          <AccessAction label="ARENA" href="/arena/challenges" />
+        </ol>
+      </>,
     );
   }
 
   const redirect = `/invites/accept?token=${encodeURIComponent(token)}`;
   const authQuery = `email=${encodeURIComponent(invite.email)}&redirect=${encodeURIComponent(redirect)}`;
   const offer = (
-    <AuthHeading title={`Join ${invite.team_name}`}>
-      {invite.invited_by_name} invited <strong style={{ color: 'var(--ink)' }}>{invite.email}</strong> to join as {invite.role.toLowerCase()}.
-    </AuthHeading>
+    <AccessHeading title={`JOIN ${invite.team_name.toUpperCase()}`}>
+      Join {invite.team_name}. <b>{invite.invited_by_name}</b> invited <b>{invite.email}</b> to join as <b>{invite.role.toLowerCase()}</b>.
+    </AccessHeading>
   );
 
   // Not signed in.
   if (!user || !authToken) {
     if (invite.status !== 'PENDING' || invite.expired) {
-      return (
-        <AuthPageShell>
-          <AuthHeading title="Invite unavailable" />
-          <AuthNotice tone="error">
-            {invite.status === 'ACCEPTED'
+      const used = invite.status === 'ACCEPTED';
+      return terminal(
+        used ? 'used' : 'expired',
+        <>
+          <AccessHeading title="INVITE UNAVAILABLE">
+            Invite unavailable.{' '}
+            {used
               ? 'This invite has already been used. Sign in to find the team.'
               : 'This invite has expired. Ask the team admin to send a new one.'}
-          </AuthNotice>
-          <AuthPrimaryButton href={`/login?${authQuery}`}>Sign in</AuthPrimaryButton>
-        </AuthPageShell>
+          </AccessHeading>
+          <ol className="ac-list">
+            <AccessAction label="SIGN IN" href={`/login?${authQuery}`} />
+          </ol>
+        </>,
       );
     }
-    return (
-      <AuthPageShell>
+    return terminal(
+      'arrive',
+      <>
         {offer}
-        <AuthPrimaryButton href={`/login?mode=signup&${authQuery}`} arrow>
-          Create account
-        </AuthPrimaryButton>
-        <AuthSecondaryButton href={`/login?${authQuery}`}>I already have an account</AuthSecondaryButton>
-      </AuthPageShell>
+        <ol className="ac-list">
+          <AccessAction label="CREATE ACCOUNT" href={`/login?mode=signup&${authQuery}`} />
+          <AccessLinkItem n={2} label="I ALREADY HAVE AN ACCOUNT" href={`/login?${authQuery}`} />
+        </ol>
+      </>,
     );
   }
 
   // Signed in as someone else.
   if (!emailMatches) {
-    return (
-      <AuthPageShell>
+    return terminal(
+      'other',
+      <>
         {offer}
-        <AuthNotice tone="error">
-          You&apos;re signed in as <strong>{user.email}</strong>, but this invite is for a different address.
-        </AuthNotice>
-        <AuthPrimaryButton onClick={() => logout()}>Sign out and continue</AuthPrimaryButton>
-        <AuthTextLink href="/dashboard">Back to Dashboard</AuthTextLink>
-      </AuthPageShell>
+        <AccessMessage tone="err">
+          You&apos;re signed in as <b>{user.email}</b>, but this invite is for a different address.
+        </AccessMessage>
+        <ol className="ac-list">
+          <AccessAction label="SIGN OUT AND CONTINUE" onClick={() => logout()} />
+          <AccessLinkItem n={2} label="ARENA" href="/arena/challenges" />
+        </ol>
+      </>,
     );
   }
 
   // Signed in as the invitee.
   if (status === 'success') {
-    return (
-      <AuthPageShell>
-        <AuthHeading title={`You've joined ${invite.team_name}`}>Your email is verified and you now have access to the team.</AuthHeading>
-        <AuthPrimaryButton onClick={() => router.push(joinedTeamId ? '/team' : '/dashboard')} arrow>
-          Go to Team
-        </AuthPrimaryButton>
-        <AuthTextLink href="/dashboard">Go to Dashboard</AuthTextLink>
-      </AuthPageShell>
+    return terminal(
+      'joined',
+      <>
+        <AccessHeading title={`JOINED ${invite.team_name.toUpperCase()}`}>
+          You&apos;ve joined {invite.team_name}. Your email is verified and you now have access to the team.
+        </AccessHeading>
+        <ol className="ac-list">
+          <AccessAction label="GO TO TEAM" onClick={() => router.push(joinedTeamId ? '/team' : '/arena/challenges')} />
+          <AccessLinkItem n={2} label="ARENA" href="/arena/challenges" />
+        </ol>
+      </>,
     );
   }
 
   if (status === 'error') {
-    return (
-      <AuthPageShell>
-        <AuthHeading title="Couldn't accept invite" />
-        <AuthNotice tone="error">{message}</AuthNotice>
-        <AuthPrimaryButton href="/dashboard">Go to Dashboard</AuthPrimaryButton>
-      </AuthPageShell>
+    return terminal(
+      'failed',
+      <>
+        <AccessHeading title="COULDN'T ACCEPT INVITE">Couldn&apos;t accept invite</AccessHeading>
+        <AccessMessage tone="err">{message}</AccessMessage>
+        <ol className="ac-list">
+          <AccessAction label="ARENA" href="/arena/challenges" />
+        </ol>
+      </>,
     );
   }
 
-  return (
-    <AuthPageShell>
-      <AuthSpinner label="Joining the team..." />
-    </AuthPageShell>
-  );
+  return terminal('joining', <AccessWaiting title="JOINING THE TEAM" text="Joining the team..." />);
 }
 
 export default function AcceptInvitePage() {
   return (
-    <Suspense fallback={<div style={{ minHeight: '100vh', background: '#0b0c0f' }} />}>
+    <Suspense fallback={<AccessStatusScreen state="loading" />}>
       <AcceptInviteContent />
     </Suspense>
   );
