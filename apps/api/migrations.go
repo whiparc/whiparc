@@ -590,6 +590,115 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		version:     19,
+		description: "add_arena_cases_table",
+		up: func(tx sqlExecer) error {
+			// The Arena case catalog, loaded from case folders by the
+			// arena-import subcommand (arena_import.go). version counts content
+			// changes, so an attempt can record which version of a case it
+			// played. num is not UNIQUE here: a retired case keeps its number, so
+			// the importer enforces uniqueness among the cases still in use.
+			// checks_json is reserved for the acceptance checks; nothing writes it
+			// yet and no handler returns it.
+			ddl := `CREATE TABLE arena_cases (
+				id TEXT PRIMARY KEY,
+				slug TEXT NOT NULL UNIQUE,
+				num INTEGER NOT NULL,
+				title TEXT NOT NULL,
+				category TEXT NOT NULL,
+				difficulty TEXT NOT NULL CHECK (difficulty IN ('Easy', 'Medium', 'Hard')),
+				points INTEGER NOT NULL,
+				version INTEGER NOT NULL DEFAULT 1,
+				content_hash TEXT NOT NULL,
+				status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'live', 'retired')),
+				hosted_free BOOLEAN NOT NULL DEFAULT FALSE,
+				sandbox_needs TEXT NOT NULL DEFAULT '[]',
+				intro_json TEXT NOT NULL,
+				workspace_json TEXT NOT NULL,
+				seed_canvas_json TEXT NOT NULL,
+				rules_json TEXT NOT NULL,
+				checks_json TEXT NOT NULL DEFAULT '[]',
+				created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+				updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+			)`
+			if t, ok := tx.(*dbTx); ok && t.backend == "postgres" {
+				ddl = pgSchema(ddl)
+			}
+			if _, err := tx.Exec(ddl); err != nil {
+				return fmt.Errorf("failed to create arena_cases: %w", err)
+			}
+			return nil
+		},
+	},
+	{
+		version:     20,
+		description: "add_arena_player_tables",
+		up: func(tx sqlExecer) error {
+			// The Arena player profile. No FKs, as with activity_events: these are
+			// scoring records, and account deletion removes them explicitly
+			// (account_delete.go) so SQLite and Postgres behave alike.
+			//
+			// arena_points is the ledger and the source of truth: append only, one
+			// row per award. arena_players holds a cache of it (totals, solved
+			// count, rank tiebreak) that arena-recount can rebuild from the ledger
+			// and arena_daily. handle_key is the lowercased handle, so uniqueness
+			// ignores case; both handle columns are NULL until the player picks one.
+			// points_reached_at is when points_total last grew: of two players on
+			// the same total, the one who got there first ranks higher.
+			//
+			// The partial unique index is what stops a case being scored twice for
+			// one player; daily and streak awards are not tied to a case, so they
+			// are not covered by it. day is a UTC 'YYYY-MM-DD'.
+			stmts := []struct{ what, ddl string }{
+				{"arena_players", `CREATE TABLE arena_players (
+					user_id TEXT PRIMARY KEY,
+					handle TEXT,
+					handle_key TEXT UNIQUE,
+					on_leaderboard BOOLEAN NOT NULL DEFAULT TRUE,
+					points_total INTEGER NOT NULL DEFAULT 0,
+					points_season INTEGER NOT NULL DEFAULT 0,
+					season TEXT NOT NULL DEFAULT 's1',
+					solved INTEGER NOT NULL DEFAULT 0,
+					streak_current INTEGER NOT NULL DEFAULT 0,
+					streak_best INTEGER NOT NULL DEFAULT 0,
+					last_active_day TEXT,
+					points_reached_at DATETIME,
+					created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+					updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+				)`},
+				{"arena_points", `CREATE TABLE arena_points (
+					id TEXT PRIMARY KEY,
+					user_id TEXT NOT NULL,
+					case_id TEXT NOT NULL,
+					attempt_id TEXT,
+					kind TEXT NOT NULL CHECK (kind IN ('solve', 'daily', 'streak')),
+					points INTEGER NOT NULL,
+					season TEXT NOT NULL,
+					created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+				)`},
+				{"arena_points solve index", "CREATE UNIQUE INDEX idx_arena_points_solve ON arena_points(user_id, case_id) WHERE kind = 'solve'"},
+				{"arena_points user index", "CREATE INDEX idx_arena_points_user ON arena_points(user_id)"},
+				{"arena_daily", `CREATE TABLE arena_daily (
+					user_id TEXT NOT NULL,
+					day TEXT NOT NULL,
+					runs INTEGER NOT NULL DEFAULT 0,
+					solves INTEGER NOT NULL DEFAULT 0,
+					PRIMARY KEY (user_id, day)
+				)`},
+			}
+			for _, s := range stmts {
+				ddl := s.ddl
+				if t, ok := tx.(*dbTx); ok && t.backend == "postgres" {
+					ddl = pgSchema(ddl)
+				}
+				if _, err := tx.Exec(ddl); err != nil {
+					return fmt.Errorf("failed to create %s: %w", s.what, err)
+				}
+			}
+			return nil
+		},
+	},
 }
 
 // runMigrations applies, in version order, any migration above not yet

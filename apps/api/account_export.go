@@ -77,12 +77,48 @@ type exportTemplate struct {
 	CreatedAt   string          `json:"created_at"`
 }
 
+type exportArenaPlayer struct {
+	Handle        *string `json:"handle"`
+	OnLeaderboard bool    `json:"on_leaderboard"`
+	Season        string  `json:"season"`
+	PointsSeason  int     `json:"points_season"`
+	PointsTotal   int     `json:"points_total"`
+	Solved        int     `json:"solved"`
+	StreakCurrent int     `json:"streak_current"`
+	StreakBest    int     `json:"streak_best"`
+	LastActiveDay *string `json:"last_active_day"`
+	CreatedAt     string  `json:"created_at"`
+}
+
+type exportArenaPoints struct {
+	CaseSlug  *string `json:"case_slug"`
+	Kind      string  `json:"kind"`
+	Points    int     `json:"points"`
+	Season    string  `json:"season"`
+	CreatedAt string  `json:"created_at"`
+}
+
+type exportArenaDay struct {
+	Day    string `json:"day"`
+	Runs   int    `json:"runs"`
+	Solves int    `json:"solves"`
+}
+
+// exportArena is the caller's Arena profile, the points ledger behind it and
+// their daily activity counts.
+type exportArena struct {
+	Player *exportArenaPlayer  `json:"player"`
+	Points []exportArenaPoints `json:"points"`
+	Daily  []exportArenaDay    `json:"daily"`
+}
+
 type accountExport struct {
 	FormatVersion int              `json:"format_version"`
 	ExportedAt    string           `json:"exported_at"`
 	User          exportUser       `json:"user"`
 	Teams         []exportTeam     `json:"teams"`
 	Templates     []exportTemplate `json:"templates"`
+	Arena         exportArena      `json:"arena"`
 	NotIncluded   []string         `json:"not_included"`
 }
 
@@ -112,7 +148,8 @@ func rawJSON(s string) json.RawMessage {
 // Scope mirrors what DELETE /api/auth/account destroys: the profile, every
 // team the user owns with its projects (canvas, snapshots, custom nodes), and
 // the marketplace templates they published. Secrets are deliberately out of
-// scope (see exportNotIncluded). Rate limited per user because the query fan-out
+// scope (see exportNotIncluded). The Arena profile, points and activity are in
+// it too, since account deletion removes them. Rate limited per user because the query fan-out
 // is proportional to the size of the account.
 func handleExportAccount(w http.ResponseWriter, r *http.Request) {
 	user, ok := GetUserFromContext(r)
@@ -195,6 +232,12 @@ func handleExportAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	tplRows.Close()
 
+	out.Arena, err = exportArenaData(user.ID)
+	if err != nil {
+		fail("arena", err)
+		return
+	}
+
 	body, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {
 		fail("encode", err)
@@ -205,6 +248,69 @@ func handleExportAccount(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="whiparc-export-%s.json"`, time.Now().UTC().Format("2006-01-02")))
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(body)
+}
+
+// exportArenaData reads the caller's Arena rows. Each query's rows are closed
+// before the next one runs (SQLite has one connection).
+func exportArenaData(userID string) (exportArena, error) {
+	out := exportArena{Points: []exportArenaPoints{}, Daily: []exportArenaDay{}}
+
+	var p exportArenaPlayer
+	var handle, lastDay, created sql.NullString
+	switch err := db.QueryRow(`SELECT handle, on_leaderboard, season, points_season, points_total, solved,
+		streak_current, streak_best, last_active_day, created_at FROM arena_players WHERE user_id = ?`, userID).
+		Scan(&handle, &p.OnLeaderboard, &p.Season, &p.PointsSeason, &p.PointsTotal, &p.Solved,
+			&p.StreakCurrent, &p.StreakBest, &lastDay, &created); err {
+	case nil:
+		if handle.Valid {
+			p.Handle = &handle.String
+		}
+		if lastDay.Valid {
+			p.LastActiveDay = &lastDay.String
+		}
+		p.CreatedAt = created.String
+		out.Player = &p
+	case sql.ErrNoRows:
+		// Never opened the Arena profile: player stays null.
+	default:
+		return out, err
+	}
+
+	prows, err := db.Query(`SELECT c.slug, p.kind, p.points, p.season, p.created_at
+		FROM arena_points p LEFT JOIN arena_cases c ON c.id = p.case_id
+		WHERE p.user_id = ? ORDER BY p.created_at, p.id`, userID)
+	if err != nil {
+		return out, err
+	}
+	for prows.Next() {
+		var e exportArenaPoints
+		var slug, ts sql.NullString
+		if err := prows.Scan(&slug, &e.Kind, &e.Points, &e.Season, &ts); err != nil {
+			prows.Close()
+			return out, err
+		}
+		if slug.Valid {
+			e.CaseSlug = &slug.String
+		}
+		e.CreatedAt = ts.String
+		out.Points = append(out.Points, e)
+	}
+	prows.Close()
+
+	drows, err := db.Query("SELECT day, runs, solves FROM arena_daily WHERE user_id = ? ORDER BY day", userID)
+	if err != nil {
+		return out, err
+	}
+	for drows.Next() {
+		var d exportArenaDay
+		if err := drows.Scan(&d.Day, &d.Runs, &d.Solves); err != nil {
+			drows.Close()
+			return out, err
+		}
+		out.Daily = append(out.Daily, d)
+	}
+	drows.Close()
+	return out, nil
 }
 
 func exportTeamProjects(teamID string) ([]exportProject, error) {
