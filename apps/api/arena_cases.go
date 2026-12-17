@@ -107,11 +107,16 @@ type arenaCaseDetail struct {
 	Rules        arenaRules      `json:"rules"`
 }
 
-// registerArenaRoutes adds the Arena endpoints. Both are public: a session adds
-// progress to the list, and turns a case's preview into the case itself.
+// registerArenaRoutes adds the Arena endpoints. The case routes are public: a
+// session adds progress to the list, and turns a case's preview into the case
+// itself. /me is the signed-in player's profile (arena_profile.go). Its
+// preflight is answered by CORSWrapper, which allows PATCH; AuthMiddleware's own
+// method list does not, but only a response to OPTIONS is checked against it.
 func registerArenaRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/arena/cases", enableCORS(handleListArenaCases))
 	mux.HandleFunc("GET /api/arena/cases/{slug}", enableCORS(handleGetArenaCase))
+	mux.Handle("GET /api/arena/me", AuthMiddleware(http.HandlerFunc(handleGetArenaMe)))
+	mux.Handle("PATCH /api/arena/me", AuthMiddleware(http.HandlerFunc(handlePatchArenaMe)))
 }
 
 // optionalUser reads the session on a public route. A missing, invalid or
@@ -131,12 +136,6 @@ func optionalUser(r *http.Request) (*TokenClaims, bool) {
 		return nil, false
 	}
 	return claims, true
-}
-
-// solvedArenaCases returns the ids of the cases a player has solved. Attempts
-// are not recorded yet, so there are none.
-func solvedArenaCases(userID string) map[string]bool {
-	return map[string]bool{}
 }
 
 // arenaUnlocksAfter returns the case that has to be solved before the locked
@@ -197,7 +196,13 @@ func handleListArenaCases(w http.ResponseWriter, r *http.Request) {
 	// listLiveArenaCases has closed its rows: SQLite runs on one connection, so
 	// the lookup below would otherwise block.
 	if claims, ok := optionalUser(r); ok {
-		markArenaProgress(cases, solvedArenaCases(claims.ID))
+		solved, err := solvedArenaCases(claims.ID)
+		if err != nil {
+			log.Printf("[ARENA] solved cases: %v", err)
+			writeError(w, http.StatusInternalServerError, codeInternal, "Failed to load cases", nil)
+			return
+		}
+		markArenaProgress(cases, solved)
 	}
 	writeJSONStatus(w, http.StatusOK, map[string]any{"cases": cases})
 }
@@ -272,7 +277,12 @@ func serveArenaCase(w http.ResponseWriter, r *http.Request) {
 		writeArenaCaseError(w, r, err)
 		return
 	}
-	markArenaProgress(cases, solvedArenaCases(user.ID))
+	solved, err := solvedArenaCases(user.ID)
+	if err != nil {
+		writeArenaCaseError(w, r, err)
+		return
+	}
+	markArenaProgress(cases, solved)
 	i := slices.IndexFunc(cases, func(c arenaCaseSummary) bool { return c.Slug == slug })
 	if i < 0 {
 		writeArenaCaseError(w, r, sql.ErrNoRows)

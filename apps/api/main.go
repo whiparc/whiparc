@@ -146,6 +146,8 @@ var (
 	avatarLimiter      *RateLimiter
 	deleteAcctLimiter  *RateLimiter
 	exportLimiter      *RateLimiter
+	// arenaProfileLimiter caps PATCH /api/arena/me per user (arena_profile.go).
+	arenaProfileLimiter *RateLimiter
 )
 
 // waitForPostgres retries the initial ping instead of failing on first
@@ -308,6 +310,12 @@ func main() {
 		db.Close()
 		os.Exit(code)
 	}
+	// Operator subcommand: rebuild the cached Arena player totals from the ledger.
+	if len(os.Args) > 1 && os.Args[1] == "arena-recount" {
+		code := runArenaRecountCommand(os.Args[2:], os.Stdout)
+		db.Close()
+		os.Exit(code)
+	}
 	startupLegacyStateCheck()
 
 	// Initialize mailer, billing provider, and rate limiters
@@ -321,6 +329,7 @@ func main() {
 	avatarLimiter = NewRateLimiter(10, 15*time.Minute, 10)       // 10 avatar uploads per 15 min per user
 	deleteAcctLimiter = NewRateLimiter(5, 15*time.Minute, 5)     // 5 account-deletion attempts per 15 min per user (password guessing guard)
 	exportLimiter = NewRateLimiter(5, 15*time.Minute, 5)         // 5 data exports per 15 min per user (each walks the whole account)
+	arenaProfileLimiter = NewRateLimiter(10, 15*time.Minute, 10) // 10 Arena profile changes per 15 min per user, valid or not (stops handle probing)
 	subscribeLimiter = NewRateLimiter(5, 15*time.Minute, 5)      // 5 newsletter signups per 15 min per IP
 	subscribeGlobalLimiter = NewRateLimiter(120, time.Hour, 120) // ceiling on confirmation emails per hour, holds even if X-Forwarded-For is spoofed
 	contactLimiter = NewRateLimiter(3, time.Hour, 3)             // 3 contact messages per hour per IP

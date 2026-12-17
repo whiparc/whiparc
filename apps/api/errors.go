@@ -36,6 +36,8 @@ const (
 	codeSessionExpired = "SESSION_EXPIRED"
 	codeCaseLocked     = "CASE_LOCKED"
 	codeCaseNotFound   = "CASE_NOT_FOUND"
+	codeHandleInvalid  = "HANDLE_INVALID"
+	codeHandleTaken    = "HANDLE_TAKEN"
 	codeInternal       = "INTERNAL"
 )
 
