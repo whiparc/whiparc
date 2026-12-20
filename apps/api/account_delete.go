@@ -64,7 +64,7 @@ func deleteProjectsTx(tx *dbTx, projectIDs []string) error {
 //
 // What is deleted: the user, their personal/solo teams with all projects,
 // credentials and agents under them, their marketplace templates, memberships,
-// identities, reset tokens and avatar. What is kept but detached: rows they
+// identities, reset tokens, avatar and Arena profile, points and activity. What is kept but detached: rows they
 // created inside teams owned by someone else (projects, canvases, snapshots,
 // custom nodes, credentials, agents) are reassigned to that team's owner so
 // teammates lose nothing, and audit events keep their row with the actor
@@ -248,6 +248,9 @@ func handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 		"DELETE FROM oauth_identities WHERE user_id = ?",
 		"DELETE FROM password_resets WHERE user_id = ?",
 		"DELETE FROM user_avatars WHERE user_id = ?",
+		"DELETE FROM arena_points WHERE user_id = ?",
+		"DELETE FROM arena_daily WHERE user_id = ?",
+		"DELETE FROM arena_players WHERE user_id = ?",
 		"DELETE FROM users WHERE id = ?",
 	} {
 		if _, err := tx.Exec(stmt, user.ID); err != nil {

@@ -22,14 +22,15 @@ import (
 
 func withTestDB(t *testing.T) *dbHandle {
 	t.Helper()
-	oldDB, oldAvatar, oldDel, oldExport := db, avatarLimiter, deleteAcctLimiter, exportLimiter
+	oldDB, oldAvatar, oldDel, oldExport, oldArena := db, avatarLimiter, deleteAcctLimiter, exportLimiter, arenaProfileLimiter
 	testDB := setupAuthTestDB(t)
 	db = testDB
 	avatarLimiter = NewRateLimiter(100, time.Minute, 100)
 	deleteAcctLimiter = NewRateLimiter(100, time.Minute, 100)
 	exportLimiter = NewRateLimiter(100, time.Minute, 100)
+	arenaProfileLimiter = NewRateLimiter(100, time.Minute, 100)
 	t.Cleanup(func() {
-		db, avatarLimiter, deleteAcctLimiter, exportLimiter = oldDB, oldAvatar, oldDel, oldExport
+		db, avatarLimiter, deleteAcctLimiter, exportLimiter, arenaProfileLimiter = oldDB, oldAvatar, oldDel, oldExport, oldArena
 		testDB.Close()
 	})
 	return testDB
