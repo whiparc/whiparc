@@ -1,0 +1,278 @@
+/* Arcie's hint panel on the console, and the chip that opens it. */
+
+.ar-root .ar-hint-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 10px;
+  background: transparent;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  border-radius: 7px;
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: #f59e0b;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ar-root .ar-hint-chip[aria-expanded='true'] {
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.ar-hints-col {
+  flex: 0 0 380px;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.ar-hints {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: #0e0a07;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  border-radius: 12px;
+  box-shadow: 0 0 30px rgba(245, 158, 11, 0.08);
+  overflow: hidden;
+  text-align: left;
+}
+.ar-root .ar-hints-upgrade {
+  margin-top: 12px;
+}
+.ar-hints-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(255, 106, 61, 0.2);
+  background: rgba(245, 158, 11, 0.05);
+}
+.ar-hints-count {
+  font-size: 10px;
+  color: #a3826e;
+  margin-top: 3px;
+}
+.ar-hints-badge {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #0a0906;
+  background: #f59e0b;
+  border-radius: 3px;
+  padding: 2px 5px;
+  white-space: nowrap;
+}
+.ar-hints-scroll {
+  max-height: 560px;
+  overflow: auto;
+}
+.ar-hints-ladder {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ar-hints-ladder li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 11px 14px;
+  border-bottom: 1px dashed rgba(255, 106, 61, 0.15);
+}
+.ar-hints-n {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(255, 106, 61, 0.06);
+  color: #6b4a38;
+}
+.ar-hints-ladder li[data-status='done'] .ar-hints-n {
+  background: rgba(34, 197, 94, 0.14);
+  color: #22c55e;
+}
+.ar-hints-ladder li[data-status='next'] .ar-hints-n {
+  background: rgba(245, 158, 11, 0.16);
+  color: #f59e0b;
+}
+.ar-hints-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ar-hints-name {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ffd4b0;
+}
+.ar-hints-cost {
+  font-size: 10px;
+  font-weight: 700;
+  color: #f59e0b;
+  white-space: nowrap;
+}
+.ar-hints-ladder li[data-status='lock'] .ar-hints-name {
+  color: #8a6450;
+}
+.ar-hints-ladder li[data-status='lock'] .ar-hints-cost {
+  color: #6b4a38;
+}
+.ar-hints-desc {
+  font-size: 11.5px;
+  color: #a3826e;
+  margin-top: 2px;
+  line-height: 1.45;
+}
+.ar-root .ar-hints-get {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 11px;
+}
+.ar-hint-msg {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+}
+.ar-hint-bubble {
+  flex: 1;
+  min-width: 0;
+  background: #140e09;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #ffd4b0;
+  overflow-wrap: anywhere;
+}
+.ar-hint-bubble b {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #f59e0b;
+  margin-bottom: 4px;
+}
+.ar-hint-mine {
+  justify-content: flex-end;
+}
+.ar-hint-mine .ar-hint-bubble {
+  flex: 0 1 auto;
+  max-width: 80%;
+  background: rgba(255, 106, 61, 0.08);
+  border-color: rgba(255, 106, 61, 0.3);
+  color: #c98a64;
+}
+.ar-hints-confirm {
+  margin: 0 14px 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.07);
+}
+.ar-hints-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ar-root .ar-hints-choices button {
+  min-height: 34px;
+}
+.ar-hints-ask {
+  display: flex;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid rgba(255, 106, 61, 0.18);
+}
+.ar-hints-ask input {
+  flex: 1;
+  min-width: 0;
+  background: #0a0906;
+  border: 1px solid rgba(255, 106, 61, 0.35);
+  border-radius: 8px;
+  color: #ffd4b0;
+  font: 12px Inter, system-ui, sans-serif;
+  padding: 0 12px;
+  min-height: 38px;
+  outline: none;
+}
+.ar-hints-ask input:focus {
+  border-color: #ff6a3d;
+}
+.ar-root .ar-hints-ask button {
+  min-height: 38px;
+}
+.ar-hints-note {
+  padding: 0 14px 12px;
+  font-size: 11px;
+}
+.ar-hints-last {
+  padding: 12px 14px;
+  border-top: 1px solid rgba(255, 106, 61, 0.18);
+}
+.ar-hints-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid rgba(255, 106, 61, 0.18);
+  font-size: 10px;
+  color: #a3826e;
+}
+.ar-hints-foot b {
+  color: #f59e0b;
+}
+
+/* Phones: a sheet at the bottom of the screen. */
+.ar-hints-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  max-height: 88%;
+  display: flex;
+  flex-direction: column;
+  padding: 0 8px 8px;
+}
+.ar-hints-sheet .ar-hints {
+  min-height: 0;
+}
+.ar-hints-sheet .ar-hints-scroll {
+  min-height: 0;
+  max-height: none;
+}
+.ar-root .ar-hints-grab {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  align-self: center;
+  width: 88px;
+  height: 24px;
+  flex-shrink: 0;
+  padding: 0 0 8px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.ar-hints-grab span {
+  width: 40px;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 106, 61, 0.5);
+}
+.ar-hints-sheet .ar-hints-upgrade {
+  align-self: flex-start;
+  flex-shrink: 0;
+}

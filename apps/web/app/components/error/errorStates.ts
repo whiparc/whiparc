@@ -3,6 +3,7 @@
 // Arena design canvas.
 
 import { ApiError } from '../../lib/apiFetch';
+import { buildOAuthLoginUrl } from '../../lib/oauthRedirect';
 
 export type ErrorStateKey =
   | 'server'
@@ -12,7 +13,8 @@ export type ErrorStateKey =
   | 'sealed'
   | 'notfound'
   | 'rate'
-  | 'offline';
+  | 'offline'
+  | 'timeout';
 
 const STATE_BY_CODE: Record<string, ErrorStateKey> = {
   INTERNAL: 'server',
@@ -25,6 +27,7 @@ const STATE_BY_CODE: Record<string, ErrorStateKey> = {
   RATE_LIMITED: 'rate',
   UNAVAILABLE: 'offline',
   NETWORK: 'offline',
+  OAUTH_TIMEOUT: 'timeout',
 };
 
 /** Anything not listed is shown as a server fault. */
@@ -79,7 +82,8 @@ export type Rich = Array<string | { b: string }>;
 
 export type ErrorAction =
   | { kind: 'retry' | 'back'; label: string }
-  | { kind: 'link'; label: string; href: string; note?: string }
+  /** `go` is the text on the solid button, when it is not the row's own. */
+  | { kind: 'link'; label: string; href: string; note?: string; go?: string }
   /** A link that drops the saved sign-in first. */
   | { kind: 'auth'; label: string; href: string; note?: string };
 
@@ -92,7 +96,8 @@ export interface ErrorContent {
   tone: 'err' | 'note';
   message: Rich;
   transmission: string;
-  arcie: { label: string; line: string };
+  /** `face` and `after` are only for a state whose action sends him off to do something. */
+  arcie: { label: string; line: string; face?: 'curious' | 'half'; after?: { label: string; line: string } };
   actions: ErrorAction[];
 }
 
@@ -105,6 +110,8 @@ export interface ErrorContext {
   here: string;
   /** The sealed case itself, which CASE_LOCKED does not carry. */
   sealed?: { num: number; title: string };
+  /** The provider of an OAUTH_TIMEOUT, from the address. */
+  provider?: string;
 }
 
 const pad = (num: number) => String(num).padStart(2, '0');
@@ -127,7 +134,15 @@ export function signInHref(here: string, signUp = false): string {
 const RETRY: ErrorAction = { kind: 'retry', label: 'TRY AGAIN' };
 const BACK: ErrorAction = { kind: 'back', label: 'GO BACK' };
 
-export function errorContent({ error, signedIn, email, here, sealed }: ErrorContext): ErrorContent {
+/** Providers a timed-out sign-in can name. */
+export const OAUTH_PROVIDERS = { google: 'Google', github: 'GitHub' } as const;
+export type OAuthProvider = keyof typeof OAUTH_PROVIDERS;
+
+export function oauthProvider(value: string | null | undefined): OAuthProvider | undefined {
+  return value && Object.hasOwn(OAUTH_PROVIDERS, value) ? (value as OAuthProvider) : undefined;
+}
+
+export function errorContent({ error, signedIn, email, here, sealed, provider }: ErrorContext): ErrorContent {
   const state = errorState(error.code);
   const home: ErrorAction = { kind: 'link', label: 'HOME', href: homeHref(signedIn) };
 
@@ -226,6 +241,38 @@ export function errorContent({ error, signedIn, email, here, sealed }: ErrorCont
               { kind: 'link', label: 'THE ARCHIVE', href: '/arena/archive' },
             ]
           : [home, BACK],
+      };
+    }
+    case 'timeout': {
+      // The provider's consent page waited 10 minutes. Nothing on the account
+      // changed, and starting the sign-in again takes seconds.
+      const key = oauthProvider(provider);
+      const name = key ? OAUTH_PROVIDERS[key] : 'Your sign-in';
+      const first: ErrorAction = key
+        ? {
+            kind: 'link',
+            label: 'TRY SIGN-IN AGAIN',
+            go: `CONTINUE WITH ${name.toUpperCase()}`,
+            href: buildOAuthLoginUrl(key),
+          }
+        : { kind: 'link', label: 'TRY SIGN-IN AGAIN', go: 'SIGN IN', href: signInHref('') };
+      return {
+        state,
+        title: 'SIGN-IN TIMED OUT',
+        monitor: 'HANDSHAKE · TIMED OUT',
+        sub: [`${name} waited 10 minutes for you.`],
+        tone: 'note',
+        message: [
+          `Nothing changed on your account. Start the sign-in again. If you’re still signed in to ${key ? name : 'your provider'}, it takes a few seconds.`,
+        ],
+        transmission: `You went to ${key ? name : 'your provider'} to sign in and the window waited ten minutes for you. Then it closed, as windows do. Nothing on your account changed. Start again and it takes seconds.`,
+        arcie: {
+          label: 'SIGN-IN TIMED OUT',
+          line: `${key ? name : 'Your provider'} waited ten minutes, then gave up on you. Rude, but fair. Start again, it takes seconds.`,
+          face: 'half',
+          after: { label: 'TRIED AGAIN', line: "Off you go. Quicker this time. I'll be right here." },
+        },
+        actions: [first, { kind: 'link', label: 'USE EMAIL INSTEAD', href: signInHref('') }, BACK],
       };
     }
     case 'rate':

@@ -3,6 +3,9 @@
 import { useMemo, useState } from 'react';
 import { ArenaFrame } from './ArenaFrame';
 import { ArenaNav } from './ArenaNav';
+import { CliSolvedMark, useCliOption } from './CliMark';
+import { closedOnCli } from './cliSolveLogic';
+import { CommunityTabs } from './CommunityParts';
 import { ProgressRing } from './ProgressRing';
 import { ChallengesArcie } from './screenGuides';
 import {
@@ -23,11 +26,13 @@ export function ArenaChallenges() {
   const [query, setQuery] = useState('');
   const rows = useMemo(() => filterCases(category, query), [category, query]);
   const solved = solvedCount();
+  const cli = useCliOption();
   const potd = CASES[PROBLEM_OF_THE_DAY.caseNum - 1];
 
   return (
     <ArenaFrame unit="DISPLAY UNIT · WD-05" guide={<ChallengesArcie empty={rows.length === 0} />}>
       <ArenaNav active="challenges" variant="player" />
+      <CommunityTabs active="official" />
 
       <div className="ar-pad" style={{ paddingTop: 'clamp(24px,3vw,32px)' }}>
         <div className="ar-row" style={{ justifyContent: 'space-between', marginBottom: 14 }}>
@@ -112,7 +117,10 @@ export function ArenaChallenges() {
             <span style={{ width: 24 }} aria-label={c.solved ? 'Solved' : 'Not solved'}>
               {c.solved ? <CheckIcon /> : <PlayCircleIcon />}
             </span>
-            <span style={{ flex: 1, fontSize: 12.5, fontWeight: 600, color: '#FFD4B0' }}>{c.title}</span>
+            <span className="ar-row" style={{ flex: 1, minWidth: 0, gap: 8, flexWrap: 'wrap', fontSize: 12.5, fontWeight: 600, color: '#FFD4B0' }}>
+              {c.title}
+              {closedOnCli(c.num) && <CliSolvedMark option={cli} />}
+            </span>
             <span className="ar-mono ar-hide-narrow" style={{ width: 100, fontSize: 10.5, color: '#A3826E', textTransform: 'uppercase' }}>
               {c.category}
             </span>

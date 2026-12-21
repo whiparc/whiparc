@@ -4,7 +4,7 @@
 // account alike. It also stands in for the root layout (global-error), so it
 // uses plain links and window.location instead of the router.
 
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { AccessGo } from '../arena/AccessCard';
 import { Glyphs, StatusRow } from '../arena/ArenaAccess';
@@ -36,18 +36,27 @@ export function ErrorScreen({
   error,
   onRetry,
   sealed,
+  provider,
 }: {
   error: ErrorInfo;
   /** Loads the failed part again. Without it, Try again reloads the page. */
   onRetry?: () => void;
   /** The case a CASE_LOCKED error is about. */
   sealed?: { num: number; title: string };
+  /** The provider a timed-out sign-in was with. */
+  provider?: string;
 }) {
   const here = useHere();
   const { token, user, hasHydrated, logout } = useAuthStore();
   const signedIn = hasHydrated && !!token;
-  const content = errorContent({ error, signedIn, email: signedIn ? user?.email : undefined, here, sealed });
-  const script = useMemo(() => errorScript(content.arcie.label, content.arcie.line), [content.arcie.label, content.arcie.line]);
+  const content = errorContent({ error, signedIn, email: signedIn ? user?.email : undefined, here, sealed, provider });
+  const { label, line, face, after } = content.arcie;
+  const script = useMemo(
+    () => errorScript(label, line, { face, after }),
+    [label, line, face, after?.label, after?.line], // eslint-disable-line react-hooks/exhaustive-deps -- `after` is rebuilt on every render; its two strings are what matter
+  );
+  // Set once the way back in is pressed, for the line he says then.
+  const [tried, setTried] = useState(false);
   const ref = error.requestId || '—';
 
   // A sign-in the server no longer accepts is not kept.
@@ -75,8 +84,12 @@ export function ErrorScreen({
       </div>
       <div className="ac-form" role="group" aria-label={action.label}>
         {action.kind === 'link' || action.kind === 'auth' ? (
-          <a className="ac-go" href={action.href} onClick={action.kind === 'auth' ? logout : undefined}>
-            <span aria-hidden="true">▶</span> {action.label}
+          <a
+            className="ac-go"
+            href={action.href}
+            onClick={action.kind === 'auth' ? logout : action.kind === 'link' && action.go ? () => setTried(true) : undefined}
+          >
+            <span aria-hidden="true">▶</span> {(action.kind === 'link' && action.go) || action.label}
           </a>
         ) : (
           <AccessGo label={action.label} onClick={action.kind === 'retry' ? retry : back} />
@@ -142,7 +155,7 @@ export function ErrorScreen({
           </div>
 
           <div className="ac-actions">
-            <HoldArcie script={script} moment="arrive" />
+            <HoldArcie script={script} moment={tried ? 'tried' : 'arrive'} />
             <div className="ac-head" aria-hidden="true">
               ACTION LIST <span className="ac-slashes">{'////'}</span>
             </div>

@@ -1,11 +1,27 @@
+'use client';
+
 import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
 import { ArenaFrame } from './ArenaFrame';
 import { ArenaNav } from './ArenaNav';
 import { GuideTransmission } from './GuideTransmission';
 import { ProgressRing } from './ProgressRing';
 import { ArchiveArcie } from './screenGuides';
-import { ARCHIVE_TRANSMISSION, CASES, caseNumber, caseStatus, solvedCount, type CaseStatus } from './arenaData';
+import { ARCHIVE_TRANSMISSION, caseNumber, caseStatus, type ArenaCase, type CaseStatus } from './arenaData';
 import { CheckIcon, LockIcon } from './icons';
+import { useSampleCases } from './sampleProgress';
+import { CliSolvedMark, useCliOption } from './CliMark';
+import { closedOnCli } from './cliSolveLogic';
+import {
+  UNLOCK_TIMING,
+  findUnlock,
+  readStatuses,
+  writeStatuses,
+  type StatusMap,
+  type Unlock,
+  type UnlockPhase,
+} from './unlockLogic';
+import './arenaScreens.css';
 
 const STATUS_STYLE: Record<
   CaseStatus,
@@ -37,12 +53,114 @@ const STATUS_STYLE: Record<
   },
 };
 
+const LAST_UNLOCK_KEY = 'whiparc-arena-last-unlock';
+
+/** What the Archive last showed against what it shows now, read once on arrival. */
+function readArrival(cases: ArenaCase[], order: string[]): { found: Unlock | null; last: Unlock | null } {
+  if (typeof window === 'undefined') return { found: null, last: null };
+  const now: StatusMap = Object.fromEntries(cases.map((c) => [c.slug, caseStatus(c, cases)]));
+  const found = findUnlock(readStatuses(window.localStorage), now, order) ?? null;
+  if (found) return { found, last: found };
+  try {
+    const last = JSON.parse(window.localStorage.getItem(LAST_UNLOCK_KEY) ?? 'null') as Unlock | null;
+    if (last && now[last.opened] === 'current' && now[last.closed] === 'solved') return { found: null, last };
+  } catch {
+    // No remembered unlock.
+  }
+  return { found: null, last: null };
+}
+
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function unlockLine(phase: UnlockPhase, closed: ArenaCase, opened: ArenaCase): string {
+  if (phase === 'closing') {
+    return `Case ${caseNumber(closed.num)} closed. The pipeline is merely smouldering now. Stand by, something is coming loose in the Archive.`;
+  }
+  if (phase === 'unsealing') {
+    return `Hear that? That's a seal breaking. Case File ${caseNumber(opened.num)} has been waiting for someone with your particular lack of fear.`;
+  }
+  return ARCHIVE_TRANSMISSION;
+}
+
 export function ArenaArchive() {
-  const solved = solvedCount();
-  const percent = Math.round((solved / CASES.length) * 100);
+  const cases = useSampleCases();
+  const cli = useCliOption();
+  const order = cases.map((c) => c.slug);
+  const statusOf = (c: ArenaCase) => caseStatus(c, cases);
+  const solved = cases.filter((c) => c.solved).length;
+  const percent = Math.round((solved / cases.length) * 100);
+
+  // The moment a closed case opens the next one. It plays when the statuses
+  // last shown differ from today's, and again on Replay. Reading the storage
+  // here changes nothing, so a double render finds the same unlock.
+  const [arrival] = useState(() => readArrival(cases, order));
+  const [unlock, setUnlock] = useState<Unlock | null>(arrival.found ?? arrival.last);
+  const [phase, setPhase] = useState<UnlockPhase>(arrival.found && !reducedMotion() ? 'closing' : 'ready');
+  const [replay, setReplay] = useState(0);
+  const [toast, setToast] = useState(!!arrival.found && reducedMotion());
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  function schedule() {
+    timers.current.forEach(clearTimeout);
+    timers.current = [
+      setTimeout(() => setPhase('unsealing'), UNLOCK_TIMING.unsealing),
+      setTimeout(() => {
+        setPhase('ready');
+        setToast(true);
+      }, UNLOCK_TIMING.ready),
+    ];
+  }
+
+  function play(u: Unlock) {
+    setUnlock(u);
+    setReplay((n) => n + 1);
+    if (reducedMotion()) {
+      timers.current.forEach(clearTimeout);
+      setPhase('ready');
+      setToast(true);
+      return;
+    }
+    setToast(false);
+    setPhase('closing');
+    schedule();
+  }
+
+  // Remember what was shown, so the moment plays once per unlock.
+  useEffect(() => {
+    const now: StatusMap = Object.fromEntries(cases.map((c) => [c.slug, statusOf(c)]));
+    writeStatuses(window.localStorage, now);
+    if (!arrival.found) return;
+    try {
+      window.localStorage.setItem(LAST_UNLOCK_KEY, JSON.stringify(arrival.found));
+    } catch {
+      // Replay is then only offered on the visit it played in.
+    }
+    if (!reducedMotion()) schedule();
+    // Runs once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach(clearTimeout);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(false), 9000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const closedCase = unlock ? cases.find((c) => c.slug === unlock.closed) : undefined;
+  const openedCase = unlock ? cases.find((c) => c.slug === unlock.opened) : undefined;
+  const playing = !!(unlock && closedCase && openedCase && (phase !== 'ready' || toast));
+  const animating = playing && phase !== 'ready';
 
   return (
-    <ArenaFrame unit="DISPLAY UNIT · WD-02" guide={<ArchiveArcie />}>
+    <ArenaFrame
+      unit="DISPLAY UNIT · WD-02"
+      guide={<ArchiveArcie unlock={playing && openedCase ? { phase, opened: openedCase } : undefined} settled={!playing ? openedCase : undefined} />}
+    >
       <ArenaNav active="archive" variant="compact" />
 
       <section className="ar-pad" style={{ paddingTop: 'clamp(28px,3.5vw,44px)', maxWidth: 680 }}>
@@ -63,7 +181,10 @@ export function ArenaArchive() {
       </section>
 
       <div style={{ margin: '24px clamp(20px,3vw,40px) 0' }}>
-        <GuideTransmission message={ARCHIVE_TRANSMISSION} withSlot />
+        <GuideTransmission
+          message={animating && closedCase && openedCase ? unlockLine(phase, closedCase, openedCase) : ARCHIVE_TRANSMISSION}
+          withSlot
+        />
       </div>
 
       <div
@@ -72,13 +193,29 @@ export function ArenaArchive() {
         style={{ justifyContent: 'space-between', paddingTop: 28, paddingBottom: 4 }}
       >
         <span style={{ fontSize: 13, fontWeight: 700, color: '#FFD4B0' }}>
-          {solved} of {CASES.length} cases closed
+          {solved} of {cases.length} cases closed
         </span>
-        <ProgressRing done={solved} total={CASES.length} size={46} label={`${percent}%`} />
+        <div className="ar-row" style={{ gap: 14 }}>
+          {unlock && (
+            <button
+              type="button"
+              className="ar-bs"
+              style={{ minHeight: 30, fontSize: 11 }}
+              onClick={() => {
+                if (unlock) play(unlock);
+              }}
+            >
+              Replay the moment
+            </button>
+          )}
+          <ProgressRing done={solved} total={cases.length} size={46} label={`${percent}%`} />
+        </div>
       </div>
 
       <ol
+        key={replay}
         className="ar-pad"
+        data-unlock-phase={animating ? phase : undefined}
         style={{
           listStyle: 'none',
           margin: 0,
@@ -89,15 +226,31 @@ export function ArenaArchive() {
           alignItems: 'center',
         }}
       >
-        {CASES.map((c, i) => {
-          const status = caseStatus(c);
+        {cases.map((c, i) => {
+          const isOpened = animating && c.slug === unlock?.opened;
+          const isClosed = animating && c.slug === unlock?.closed;
+          // While the moment plays, the case about to open still looks sealed.
+          const status: CaseStatus = isOpened ? 'locked' : statusOf(c);
           const s = STATUS_STYLE[status];
+          const unsealing = isOpened && phase === 'unsealing';
+          const justOpened = playing && !animating && c.slug === unlock?.opened;
           return (
             <li key={c.slug} style={{ width: '100%', maxWidth: 680, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              {i > 0 && <div aria-hidden="true" style={{ width: 2, height: 24, background: 'rgba(255,106,61,.2)' }} />}
+              {i > 0 &&
+                (isOpened || justOpened ? (
+                  <div
+                    aria-hidden="true"
+                    className="ar-line-fill"
+                    data-fill={justOpened ? 'done' : phase === 'unsealing' ? 'on' : 'off'}
+                  />
+                ) : (
+                  <div aria-hidden="true" style={{ width: 2, height: 24, background: 'rgba(255,106,61,.2)' }} />
+                ))}
               <div
-                className="ar-row ar-case-row"
+                className={`ar-row ar-case-row ${unsealing || justOpened ? 'ar-glow-once' : ''}`}
                 data-arcie-say={status === 'current' ? 'next' : 'hover'}
+                data-status={status}
+                data-case={caseNumber(c.num)}
                 style={{
                   width: '100%',
                   maxWidth: 680,
@@ -122,7 +275,11 @@ export function ArenaArchive() {
                   }}
                 >
                   {status === 'solved' && <CheckIcon size={19} color="#0A0906" width={3} />}
-                  {status === 'locked' && <LockIcon />}
+                  {status === 'locked' && (
+                    <span className={unsealing ? 'ar-shake' : undefined} style={{ display: 'flex' }}>
+                      <LockIcon color={unsealing ? '#F59E0B' : undefined} />
+                    </span>
+                  )}
                   {status === 'current' && (
                     <span className="ar-mono" style={{ fontSize: 16, fontWeight: 700, color: '#0A0906' }}>
                       {c.num}
@@ -135,6 +292,30 @@ export function ArenaArchive() {
                   </span>
                   <div style={{ fontSize: 13.5, fontWeight: 600, color: s.title, marginTop: 2 }}>{c.title}</div>
                 </div>
+                {isClosed && !(cli === 'b' && closedOnCli(c.num)) && (
+                  <span
+                    className="ar-stamp ar-mono"
+                    style={{
+                      border: '2px solid #22C55E',
+                      color: '#22C55E',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      letterSpacing: '0.14em',
+                      padding: '4px 8px',
+                      borderRadius: 5,
+                      flexShrink: 0,
+                    }}
+                  >
+                    CLOSED · +{c.points}
+                  </span>
+                )}
+                {(isClosed || status === 'solved') && closedOnCli(c.num) && (
+                  <span className="ar-row" style={{ marginLeft: 'auto', gap: 8, flexShrink: 0 }}>
+                    {cli === 'a' && !isClosed && <span className="ar-tag ar-t-pass">CLOSED · +{c.points}</span>}
+                    <CliSolvedMark option={cli} />
+                  </span>
+                )}
+                {unsealing && <span className="ar-tag ar-t-wait">UNSEALING</span>}
                 {status === 'current' && (
                   <Link
                     href={`/arena/archive/${c.slug}`}
@@ -149,6 +330,25 @@ export function ArenaArchive() {
           );
         })}
       </ol>
+
+      {toast && openedCase && (
+        <div className="ar-toast-layer" role="status">
+          <div className="ar-toast ar-rise">
+            <CheckIcon size={18} color="#F59E0B" width={3} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="ar-kick" style={{ marginBottom: 3 }}>
+                CASE FILE NO. {caseNumber(openedCase.num)} UNSEALED
+              </div>
+              <div style={{ fontSize: 12, lineHeight: 1.5, color: '#C98A64' }}>
+                {openedCase.title} · {openedCase.category} · {openedCase.difficulty} · {openedCase.points} points
+              </div>
+            </div>
+            <button type="button" onClick={() => setToast(false)} aria-label="Dismiss" style={{ background: 'none', border: 0, cursor: 'pointer', padding: 4, color: '#A3826E' }}>
+              ×
+            </button>
+          </div>
+        </div>
+      )}
     </ArenaFrame>
   );
 }

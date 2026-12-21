@@ -3,6 +3,8 @@
 // and leaderboard arrive in later phases of the Arena plan. Replace these
 // exports with API-backed hooks when those endpoints exist.
 
+import { CASE_02_WORKSPACE } from './arenaSample';
+
 export type Difficulty = 'Easy' | 'Medium' | 'Hard';
 
 export type Category =
@@ -144,11 +146,15 @@ export interface CaseWorkspace {
   terraform: Array<{ text: string; flag?: boolean; note?: boolean; muted?: boolean }>;
   output: Array<{ text: string; state: CheckState }>;
   sandbox: { status: string; resources: number; region: string; cost: string };
+  /** A console whose content is not designed yet: it draws skeleton bars. */
+  placeholder?: boolean;
 }
 
-// Only Case File 07 has a console in the design. Other cases keep the console
-// button inert until the challenge engine can provision their sandboxes.
+// Case File 07 has a full console in the design; Case File 02's is a skeleton
+// (see arenaSample.ts) used by the hosted-time screens. Other cases keep the
+// console button inert until the challenge engine can provision their sandboxes.
 export const CASE_WORKSPACES: Record<number, CaseWorkspace> = {
+  2: CASE_02_WORKSPACE,
   7: {
     session: 'SANDBOX 0417 · 18:32 ELAPSED',
     scenario:

@@ -1,0 +1,51 @@
+/* Arcie in the page flow, with his bubble, as drawn on the growth boards. */
+
+.ar-arcie-still {
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+.ar-says {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.ar-says-bubble {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 24px;
+  background: #1a120b;
+  border: 1px solid rgba(255, 106, 61, 0.55);
+  color: #ffd4b0;
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-family: var(--font-body, 'Inter'), system-ui, sans-serif;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: left;
+  box-shadow: 0 0 24px rgba(255, 106, 61, 0.16), 0 12px 24px rgba(0, 0, 0, 0.45);
+}
+
+.ar-says-bubble b {
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: #f59e0b;
+}
+
+.ar-says-tail {
+  position: absolute;
+  left: -8px;
+  bottom: 22px;
+  width: 14px;
+  height: 14px;
+  background: #1a120b;
+  border-right: 1px solid rgba(255, 106, 61, 0.55);
+  border-bottom: 1px solid rgba(255, 106, 61, 0.55);
+  transform: rotate(135deg);
+}

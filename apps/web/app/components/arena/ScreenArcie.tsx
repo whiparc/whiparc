@@ -5,7 +5,7 @@ import { animate, motion, useMotionValue, useSpring } from 'framer-motion';
 import { Arcie } from './Arcie';
 import { ArcieSound } from './ArcieSound';
 import { useArcieStore } from './arcieStore';
-import { SCREEN_IDLE_STEP_MS, WALK_FRAME_MS, WALK_MS, gazeToward, idleTurn } from './arcieLogic';
+import { NUDGE_SHOWN_MS, SCREEN_IDLE_STEP_MS, WALK_FRAME_MS, WALK_MS, gazeToward, idleTurn, nudgeAt } from './arcieLogic';
 import { WALK_REST, composePose } from './arciePoses';
 import type { Script } from './screenScripts';
 import './screenArcie.css';
@@ -64,6 +64,11 @@ function useMediaQuery(query: string): boolean {
 
 const noSubscription = () => () => {};
 
+/** A `once` idle line that was already said is silent: his pose stays, the bubble goes. */
+function heardOnce<T extends { once?: boolean; line: string }>(m: T, heard: boolean): T {
+  return m.once && heard ? { ...m, line: '' } : m;
+}
+
 export function ScreenArcie(props: Props) {
   // He depends on the window and the pointer, so there is nothing to render on
   // the server.
@@ -94,12 +99,21 @@ function Guide({ spot, script, moment, walkFrom }: Props) {
   const holding = spot === 'hold';
 
   const [shown, setShown] = useState({ from: moment, key: moment, turn: 0 });
-  if (shown.from !== moment) setShown({ from: moment, key: moment, turn: shown.turn + 1 });
+  // Idle lines marked `once` that this card has already said.
+  const [heard, setHeard] = useState<number[]>([]);
+  if (shown.from !== moment) {
+    setShown({ from: moment, key: moment, turn: shown.turn + 1 });
+    setHeard([]);
+  }
   const say = useCallback((key: string) => {
     setShown((s) => (s.key === key ? s : { ...s, key, turn: s.turn + 1 }));
   }, []);
 
   const [idle, setIdle] = useState<number | null>(null);
+  // A nudge is said once per quiet spell, and a new input starts the count again.
+  const [nudge, setNudge] = useState<number | null>(null);
+  const lastIdle = useRef<number | null>(null);
+  const nudged = useRef<{ index: number | null; hide?: ReturnType<typeof setTimeout> }>({ index: null });
   // Set once, so a later change of screen size does not replay the walk.
   const [walkSide] = useState(() =>
     walkFrom && !window.matchMedia(`${DOCKED_AT[spot]}, (prefers-reduced-motion: reduce)`).matches ? walkFrom : null,
@@ -122,7 +136,12 @@ function Guide({ spot, script, moment, walkFrom }: Props) {
     };
   }, [walkSide, walkX]);
 
-  const active = idle !== null ? script.idle[idle] : (script.moments[shown.key] ?? script.moments[script.tour[0]]);
+  const active =
+    nudge !== null && script.nudges
+      ? script.nudges[nudge].moment
+      : idle !== null
+        ? heardOnce(script.idle[idle], heard.includes(idle))
+        : (script.moments[shown.key] ?? script.moments[script.tour[0]]);
   const mirrored = docked || MIRRORED[spot];
   const pose = composePose(active.arms, active.face, mirrored);
 
@@ -166,7 +185,13 @@ function Guide({ spot, script, moment, walkFrom }: Props) {
     inputAt.current = Date.now();
     const onInput = () => {
       inputAt.current = Date.now();
+      const before = lastIdle.current;
+      if (before !== null && script.idle[before]?.once) setHeard((h) => (h.includes(before) ? h : [...h, before]));
+      lastIdle.current = null;
       setIdle(null);
+      setNudge(null);
+      clearTimeout(nudged.current.hide);
+      nudged.current.index = null;
     };
     const onPointer = (e: PointerEvent) => {
       // A finger dragging is a scroll, not somewhere to look.
@@ -205,21 +230,41 @@ function Guide({ spot, script, moment, walkFrom }: Props) {
   }, [script, say, look]);
 
   const idleCount = script.idle.length;
+  const nudges = script.nudges;
   useEffect(() => {
     if (still) return;
     const timer = setInterval(() => {
       if (document.hidden) return;
-      setIdle(idleTurn(Date.now() - inputAt.current, idleCount));
+      const rested = Date.now() - inputAt.current;
+      const turn = idleTurn(rested, idleCount);
+      // A line he has moved on from is not said again on the next round.
+      const before = lastIdle.current;
+      if (before !== null && before !== turn && script.idle[before]?.once) {
+        setHeard((h) => (h.includes(before) ? h : [...h, before]));
+      }
+      lastIdle.current = turn;
+      setIdle(turn);
+      const due = nudgeAt(rested, nudges);
+      if (due !== null && due !== nudged.current.index) {
+        nudged.current.index = due;
+        clearTimeout(nudged.current.hide);
+        setNudge(due);
+        nudged.current.hide = setTimeout(() => setNudge(null), NUDGE_SHOWN_MS);
+      }
     }, SCREEN_IDLE_STEP_MS / 9);
     return () => clearInterval(timer);
-  }, [still, idleCount]);
+  }, [still, idleCount, nudges, script.idle]);
+  useEffect(() => {
+    const state = nudged.current;
+    return () => clearTimeout(state.hide);
+  }, []);
 
   const next = () => {
     const at = script.tour.indexOf(shown.key);
     say(script.tour[(at + 1) % script.tour.length]);
   };
 
-  const act = still || walking || idle !== null ? undefined : active.act;
+  const act = still || walking || idle !== null || nudge !== null ? undefined : active.act;
   const speaking = !walking && !!active.line;
 
   return (

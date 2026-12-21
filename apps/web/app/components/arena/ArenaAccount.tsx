@@ -7,8 +7,9 @@ import { createPortal } from 'react-dom';
 import { useAuthStore } from '../../store/useAuthStore';
 import AvatarFace from '../AvatarFace';
 import { fetchSignInMethods, type SignInMethods } from './accountApi';
-import { SIGN_IN_HREF, initialsOf, padPosition, readLinkReturn, type AccountView, type LinkNotice } from './accountLogic';
+import { SIGN_IN_HREF, initialsOf, padPosition, readAccountLink, readLinkReturn, type AccountView, type LinkNotice } from './accountLogic';
 import { useAccountNotice } from './accountNotice';
+import { useDevices } from './deviceSessions';
 import { useArcieStore } from './arcieStore';
 import { AccountDelete } from './AccountDelete';
 import { AccountPad, type AccountUser } from './AccountPad';
@@ -133,6 +134,7 @@ function AccountMenu({ user }: { user: AccountUser }) {
   const close = useCallback(() => {
     setOpen(false);
     showView('home');
+    useDevices.getState().forget();
   }, [showView]);
 
   // Back from connecting GitHub or Google: open the menu where it was left, and
@@ -144,6 +146,15 @@ function AccountMenu({ user }: { user: AccountUser }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reacting once to the API's redirect, not derived render state
     setLinkNotice(back.notice);
     openAt('signin');
+  }, [openAt]);
+
+  // From an email link (?account=): open the menu on that view, once.
+  useEffect(() => {
+    const link = readAccountLink(window.location.search);
+    if (!link) return;
+    window.history.replaceState(null, '', window.location.pathname + link.search + window.location.hash);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reacting once to the address, not derived render state
+    openAt(link.view);
   }, [openAt]);
 
   // The menu brings its own Arcie, so the screen's steps aside.

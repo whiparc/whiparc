@@ -1,7 +1,20 @@
 // Pure rules behind the Arena account menu, kept apart from the components so
 // they can be tested without a browser.
 
-export type AccountView = 'home' | 'profile' | 'email' | 'signin' | 'password' | 'data';
+export type AccountView = 'home' | 'profile' | 'email' | 'signin' | 'password' | 'data' | 'notify' | 'sessions';
+
+/**
+ * The view an emailed link asks the menu to open (?account=), and the query
+ * without it. Null when the address asks for none.
+ */
+export function readAccountLink(query: string): { view: AccountView; search: string } | null {
+  const params = new URLSearchParams(query);
+  const view = params.get('account');
+  if (view !== 'notify' && view !== 'sessions') return null;
+  params.delete('account');
+  const rest = params.toString();
+  return { view, search: rest ? `?${rest}` : '' };
+}
 
 /**
  * Where the plain "Sign in" links go. Without a `redirect`, a finished sign-in

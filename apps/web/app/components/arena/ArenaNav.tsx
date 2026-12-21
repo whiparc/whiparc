@@ -21,7 +21,18 @@ const LINKS: Array<{ id: ArenaSection; label: string; href: string }> = [
  * is the smaller bar used on The Archive and Profile. Signed in, every bar
  * ends in the profile icon that opens the account menu.
  */
-export function ArenaNav({ active, variant }: { active: ArenaSection; variant: 'landing' | 'player' | 'compact' }) {
+export function ArenaNav({
+  active,
+  variant,
+  stats,
+}: {
+  active: ArenaSection;
+  variant: 'landing' | 'player' | 'compact';
+  /** The streak and points in the `player` bar, when they are not the sample's. */
+  stats?: { streak: number; points: number };
+}) {
+  const streak = stats?.streak ?? PLAYER.streakDays;
+  const points = stats?.points ?? PLAYER.headerPoints;
   const compact = variant === 'compact';
   const links = variant === 'landing' ? LINKS.filter((l) => l.id !== 'home') : LINKS;
 
@@ -66,12 +77,12 @@ export function ArenaNav({ active, variant }: { active: ArenaSection; variant: '
             <div className="ar-row ar-mono" style={{ gap: 6, fontSize: 11, fontWeight: 600, color: '#F59E0B' }}>
               <FlameIcon size={13} />
               <span>
-                {PLAYER.streakDays}
+                {streak}
                 <span className="ar-not-phone"> DAY STREAK</span>
               </span>
             </div>
             <span className="ar-mono ar-not-phone" style={{ fontSize: 11, color: '#A3826E' }}>
-              {PLAYER.headerPoints.toLocaleString('en-US')} PTS
+              {points.toLocaleString('en-US')} PTS
             </span>
           </>
         )}

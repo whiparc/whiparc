@@ -1,0 +1,260 @@
+/* CLI solves: the mark, and the leaderboard in its two options. */
+
+.ar-mk {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.ar-mk-cli {
+  color: #ffb08a;
+  border: 1px solid rgba(255, 106, 61, 0.4);
+}
+.ar-mk-web {
+  color: #a3826e;
+  border: 1px dashed rgba(255, 106, 61, 0.25);
+}
+
+.ar-lb-page {
+  padding-top: clamp(28px, 3.4vw, 40px);
+  padding-bottom: 40px;
+}
+.ar-lb-opt {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #0a0906;
+  background: #f59e0b;
+  border-radius: 4px;
+  padding: 4px 9px;
+}
+.ar-root .ar-lb-page h1 {
+  font-weight: 700;
+  font-size: 22px;
+  color: #ffd4b0;
+  margin: 10px 0 0;
+  text-shadow: 0 0 10px rgba(255, 106, 61, 0.3);
+}
+.ar-lb-page p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #c98a64;
+  margin: 6px 0 0;
+}
+
+.ar-lb-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 18px;
+}
+.ar-lb-stats .ar-card {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+}
+.ar-lb-stats dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffd4b0;
+}
+.ar-lb-stats dt {
+  margin-top: 4px;
+}
+
+.ar-lb-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.ar-root .ar-lb-title h2 {
+  font-weight: 700;
+  font-size: 13px;
+  color: #ffd4b0;
+  margin: 0;
+}
+.ar-root .ar-lb-title .ar-bs {
+  min-height: 32px;
+}
+
+.ar-root .ar-lb-tabs {
+  display: flex;
+  border-bottom: 1px solid rgba(255, 106, 61, 0.2);
+  margin-bottom: 14px;
+}
+.ar-root .ar-lb-tabs button {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: #a3826e;
+  font: 600 12px Inter, system-ui, sans-serif;
+  padding: 12px 16px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.ar-root .ar-lb-tabs button[aria-selected='true'] {
+  border-bottom-color: #ff6a3d;
+  color: #ffd4b0;
+  font-weight: 700;
+}
+
+.ar-lb {
+  overflow: hidden;
+}
+.ar-lb-h,
+.ar-lb-r {
+  display: flex;
+  align-items: center;
+  padding: 11px 18px;
+  border-bottom: 1px dashed rgba(255, 106, 61, 0.15);
+}
+.ar-lb-h {
+  padding-top: 10px;
+  padding-bottom: 10px;
+  background: rgba(255, 106, 61, 0.08);
+  border-bottom-color: rgba(255, 106, 61, 0.3);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #a3826e;
+  letter-spacing: 0.05em;
+}
+.ar-lb-r[data-you] {
+  background: rgba(255, 106, 61, 0.08);
+}
+.ar-lb-gap {
+  font-size: 11.5px;
+  color: #a3826e;
+}
+.ar-lb-rank {
+  width: 60px;
+  flex-shrink: 0;
+}
+.ar-lb-name {
+  flex: 1;
+  min-width: 0;
+}
+.ar-lb-streak {
+  width: 80px;
+  flex-shrink: 0;
+}
+.ar-lb-solved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.ar-lb-points {
+  width: 80px;
+  flex-shrink: 0;
+  text-align: right;
+}
+.ar-lb-r .ar-lb-rank,
+.ar-lb-r .ar-lb-streak,
+.ar-lb-r .ar-lb-solved > .ar-mono:first-child {
+  font-size: 11.5px;
+  color: #a3826e;
+}
+.ar-lb-r .ar-lb-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #ffd4b0;
+  overflow-wrap: anywhere;
+}
+.ar-lb-r .ar-lb-points {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #f59e0b;
+}
+
+.ar-lb-mine {
+  margin-top: 12px;
+  overflow: hidden;
+}
+.ar-lb-mine > .ar-lab {
+  padding: 10px 14px;
+}
+.ar-lb-mine ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ar-lb-mine li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-top: 1px dashed rgba(255, 106, 61, 0.12);
+}
+.ar-lb-mine li > span:first-child {
+  width: 26px;
+  flex-shrink: 0;
+  font-size: 10.5px;
+  color: #a3826e;
+}
+.ar-lb-mine li > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: #ffd4b0;
+}
+.ar-lb-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+.ar-lb-page p.ar-lb-note {
+  font-size: 12px;
+  color: #a3826e;
+  margin-top: 12px;
+}
+
+/* Phones: rank, then the name with what they solved under it, then points. */
+@media (max-width: 699px) {
+  .ar-root .ar-lb-page {
+    padding: 16px 12px 28px;
+  }
+  .ar-lb-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ar-lb-h,
+  .ar-lb-streak {
+    display: none;
+  }
+  .ar-lb-r[role='row'] {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    row-gap: 3px;
+    padding: 10px 12px;
+  }
+  .ar-lb-r .ar-lb-rank {
+    width: auto;
+    grid-row: 1 / span 2;
+  }
+  .ar-lb-r .ar-lb-name {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .ar-lb-r .ar-lb-solved {
+    grid-column: 2;
+    grid-row: 2;
+    width: auto !important;
+  }
+  .ar-lb-r .ar-lb-points {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    width: auto;
+  }
+}

@@ -103,6 +103,25 @@ export const SCREEN_IDLE_AFTER_MS = 7000;
 /** Then one action this often. */
 export const SCREEN_IDLE_STEP_MS = 4500;
 
+/** A line he says once, after this long without input, while his idle actions stay silent. */
+export interface Nudge<T> {
+  afterMs: number;
+  moment: T;
+}
+
+/** The latest nudge due after `restedMs` without input, or null before the first. */
+export function nudgeAt<T>(restedMs: number, nudges: ReadonlyArray<Nudge<T>> | undefined): number | null {
+  if (!nudges) return null;
+  let due: number | null = null;
+  nudges.forEach((n, i) => {
+    if (restedMs >= n.afterMs && (due === null || n.afterMs >= nudges[due].afterMs)) due = i;
+  });
+  return due;
+}
+
+/** How long a nudge stays on screen. */
+export const NUDGE_SHOWN_MS = 8000;
+
 /** Which idle action is due after `restedMs` without input, in order; null while not idle. */
 export function idleTurn(restedMs: number, count: number): number | null {
   if (count <= 0 || restedMs < SCREEN_IDLE_AFTER_MS) return null;

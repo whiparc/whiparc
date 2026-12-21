@@ -11,16 +11,22 @@ import {
   PLAYER,
   PROBLEM_OF_THE_DAY,
   caseNumber,
-  passedCount,
   solvedCount,
   type ArenaCase,
 } from './arenaData';
+import { BONUS } from './arenaSample';
 import { ScreenArcie } from './ScreenArcie';
 import {
   ACCOUNT_SCRIPT,
+  BILLING_SCRIPT,
+  CLI_SCRIPT,
+  HANDLE_CHANGE_MOMENTS,
+  HANDLE_SCRIPT,
+  PLANS_SCRIPT,
   SIGN_IN_SCRIPT,
   SIGN_UP_SCRIPT,
   archiveScript,
+  withCardIdle,
   caseScript,
   challengesScript,
   profileScript,
@@ -78,19 +84,31 @@ function useStripMoment(): string | null {
   return 'unverified';
 }
 
-export function ArchiveArcie() {
+/** `unlock` is set while the case-unlocked moment plays: the case that opened, and the phase. */
+export function ArchiveArcie({
+  unlock,
+  settled,
+}: {
+  unlock?: { phase: 'closing' | 'unsealing' | 'ready'; opened: ArenaCase };
+  /** The case a finished unlock opened, so his idle lines are about it. */
+  settled?: ArenaCase;
+}) {
   const solved = solvedCount();
   const open = CASES.find((c) => !c.solved);
+  const opened = unlock?.opened;
+  const stillOpen = (opened ?? settled) && !(opened ?? settled)?.solved ? (opened ?? settled) : undefined;
   const script = useMemo(
     () =>
       archiveScript({
         total: CASES.length,
         solved,
         next: open ? { num: caseNumber(open.num), onFire: open.slug === ON_FIRE } : undefined,
+        unlock: opened ? { openedNum: caseNumber(opened.num), openedTitle: opened.title } : undefined,
+        opened: stillOpen ? { num: caseNumber(stillOpen.num) } : undefined,
       }),
-    [solved, open],
+    [solved, open, opened, stillOpen],
   );
-  return <ScreenArcie spot="archive" script={script} moment={open ? 'arrive' : 'all'} walkFrom="right" />;
+  return <ScreenArcie spot="archive" script={script} moment={unlock?.phase ?? (open ? 'arrive' : 'all')} walkFrom="right" />;
 }
 
 export function CaseArcie({ arenaCase, preview = false }: { arenaCase: ArenaCase; preview?: boolean }) {
@@ -108,39 +126,84 @@ export function CaseArcie({ arenaCase, preview = false }: { arenaCase: ArenaCase
   return <ScreenArcie spot="case" script={script} moment={preview ? 'preview' : 'arrive'} />;
 }
 
-export function ConsoleArcie({ caseNum, showingChecks }: { caseNum: number; showingChecks: boolean }) {
-  const ws = CASE_WORKSPACES[caseNum];
-  const passed = passedCount(ws.output);
-  const total = ws.output.length;
-  const script = useMemo(
-    () => workspaceScript({ passed, total, failing: ws.resources.find((r) => r.state === 'fail')?.label }),
-    [ws, passed, total],
-  );
-  const solved = passed === total;
+/**
+ * `moment` is what the console is showing (a key of workspaceScript), or
+ * undefined to fall back to the sandbox-ready line, or the stuck hint after
+ * five minutes without a closed case.
+ */
+export function ConsoleArcie({
+  passed,
+  total,
+  failing,
+  moment,
+  closed,
+}: {
+  passed: number;
+  total: number;
+  failing?: string;
+  moment?: string;
+  closed: boolean;
+}) {
+  const base = useMemo(() => workspaceScript({ passed, total, failing }), [passed, total, failing]);
+  // The hosted-time and CLI cards each have one idle line of their own.
+  const script = useMemo(() => withCardIdle(base, moment), [base, moment]);
   const [stuck, setStuck] = useState(false);
   useEffect(() => {
-    if (solved) return;
+    if (closed) return;
     const timer = setTimeout(() => setStuck(true), STUCK_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [solved]);
+  }, [closed]);
 
-  const moment = solved ? 'passed' : showingChecks ? 'checks' : stuck ? 'stuck' : 'ready';
-  return <ScreenArcie spot="console" script={script} moment={moment} />;
+  return <ScreenArcie spot="console" script={script} moment={moment ?? (stuck ? 'stuck' : 'ready')} />;
 }
 
-export function ProfileArcie() {
+/** `handle` is a handle-form moment (pick, bad, taken, saved) while that card is open. */
+export function ProfileArcie({ handle, dailyDone }: { handle?: string; dailyDone?: boolean }) {
   const script = useMemo(
-    () =>
-      profileScript({
+    () => {
+      const base = profileScript({
         rank: PLAYER.rank,
         percentile: PLAYER.percentile,
         streakDays: PLAYER.streakDays,
         badges: BADGES.length,
-      }),
-    [],
+        dailyBonus: BONUS.daily,
+        dailyDone,
+      });
+      return { ...base, moments: { ...base.moments, ...HANDLE_SCRIPT.moments, ...HANDLE_CHANGE_MOMENTS } };
+    },
+    [dailyDone],
   );
   const rankedUp = useImproved('rank', PLAYER.rank, (now, before) => now < before);
-  return <ScreenArcie spot="profile" script={script} moment={rankedUp ? 'rankup' : 'arrive'} />;
+  // Changing a handle from the profile has its own two lines.
+  const handleKey = handle === 'pick' ? 'change' : handle === 'saved' ? 'updated' : handle;
+  return <ScreenArcie spot="profile" script={script} moment={handleKey ?? (rankedUp ? 'rankup' : 'arrive')} />;
+}
+
+/** On the pick-your-handle page: `moment` is pick, bad, taken or saved. */
+export function HandleArcie({ moment }: { moment: string }) {
+  return <ScreenArcie spot="challenges" script={HANDLE_SCRIPT} moment={moment} walkFrom="left" />;
+}
+
+/** On the Plans page: his corner changes tone for a Pro player. */
+export function PlansArcie({ pro }: { pro: boolean }) {
+  return <ScreenArcie spot="profile" script={PLANS_SCRIPT} moment={pro ? 'pro' : 'main'} />;
+}
+
+/** On the CLI install page: `moment` is a key of CLI_SCRIPT. He stands in the bottom-right lane. */
+export function CliArcie({ moment }: { moment: string }) {
+  return <ScreenArcie spot="profile" script={CLI_SCRIPT} moment={moment} />;
+}
+
+/**
+ * On checkout, Manage billing and the waitlist: `moment` is a key of BILLING_SCRIPT.
+ * He says nothing extra while the provider is confirming a payment.
+ */
+export function BillingArcie({ moment }: { moment: string }) {
+  const script = useMemo(
+    () => ({ ...BILLING_SCRIPT, tour: [moment], idle: moment === 'processing' ? [] : BILLING_SCRIPT.idle }),
+    [moment],
+  );
+  return <ScreenArcie spot="profile" script={script} moment={moment} />;
 }
 
 export function AccountArcie({ view, deleting }: { view: AccountView; deleting: boolean }) {

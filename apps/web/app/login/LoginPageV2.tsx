@@ -7,6 +7,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { buildOAuthLoginUrl, resolvePostAuthPath } from '../lib/oauthRedirect';
 import { AccessTerminal, GitHubMark, GoogleMark, Spinner } from '../components/arena/ArenaAccess';
 import { AccessArcie } from '../components/arena/screenGuides';
+import '../components/arena/account.css';
 
 // Login and sign-up in the Arena access terminal (Login & Sign up page of the
 // Arena design canvas). Dark only, so there is no theme toggle. The fields,
@@ -192,6 +193,16 @@ export function LoginPageV2() {
           ? 'Create your account. Join teams shipping infrastructure as diagrams.'
           : 'Welcome back. Sign in to your workspace.'}
       </p>
+
+      {searchParams.get('notice') === 'signed-out-remotely' && !notification && (
+        <div className="am">
+          <div className="toast static" role="status">
+            <b>SIGNED OUT</b>
+            <span>This device was signed out from your account settings. Sign in again to keep playing.</span>
+            <Link href={withRedirect('/login')}>SIGN IN</Link>
+          </div>
+        </div>
+      )}
 
       {notice && !notification && (
         <div className="ac-msg ac-note" role="status">

@@ -50,6 +50,46 @@ export function DownloadGlyph({ size = 16, fill }: { size?: number; fill?: strin
   );
 }
 
+export const BellGlyph = () => (
+  <Glyph>
+    <path d="M8 0a1 1 0 011 1v1.1A5 5 0 0113 7v4l2 2v1H1v-1l2-2V7a5 5 0 014-4.9V1a1 1 0 011-1z" />
+  </Glyph>
+);
+
+export const DevicesGlyph = () => (
+  <Glyph>
+    <path fillRule="evenodd" d="M0 1h10v7H0zM2 3v3h6V3z" />
+    <path d="M3 9h4v1.6H3zM1 11h8v1.6H1z" />
+    <path fillRule="evenodd" d="M11 5h5v11h-5zM12.5 6.5v6.5h2V6.5z" />
+  </Glyph>
+);
+
+/** One signed-in device in the list. */
+export function DeviceIcon({ kind }: { kind: 'computer' | 'phone' | 'cli' }) {
+  return (
+    <Glyph size={18}>
+      {kind === 'computer' && (
+        <>
+          <path fillRule="evenodd" d="M0 2h16v10H0zM2 4v6h12V4z" />
+          <path d="M5 13h6v2H5z" />
+        </>
+      )}
+      {kind === 'phone' && (
+        <>
+          <path fillRule="evenodd" d="M4 0h8v16H4zM5.6 2v10h4.8V2z" />
+          <path d="M7 13h2v1.5H7z" />
+        </>
+      )}
+      {kind === 'cli' && (
+        <>
+          <path fillRule="evenodd" d="M0 1h16v14H0zM2 3v10h12V3z" />
+          <path d="M3.5 5l3 2.5-3 2.5V8.6l1.4-1.1-1.4-1.1zM7.5 10h4v1.5h-4z" />
+        </>
+      )}
+    </Glyph>
+  );
+}
+
 export const SignOutIcon = () => (
   <Glyph size={14} fill="currentColor">
     <path d="M0 0h9v3H3v10h6v3H0z" />

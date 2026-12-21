@@ -11,6 +11,8 @@ export interface Moment {
   arms: ArmsName;
   face: FaceName;
   act?: 'jump' | 'hop';
+  /** An idle line said once, then silent for the rest of the card's quiet spell. */
+  once?: boolean;
 }
 
 export interface Script {
@@ -18,6 +20,11 @@ export interface Script {
   /** Moments a click on him steps through, those that are true on arrival. */
   tour: string[];
   idle: Moment[];
+  /**
+   * Lines for a long quiet spell, said once each on top of the idle round.
+   * Only the console has them: a challenge stays silent for the first two minutes.
+   */
+  nudges?: Array<{ afterMs: number; moment: Moment }>;
 }
 
 const moment = (label: string, arms: ArmsName, face: FaceName, line: string, act?: Moment['act']): Moment => ({
@@ -78,11 +85,17 @@ export function archiveScript({
   total,
   solved,
   next,
+  unlock,
+  opened,
 }: {
   total: number;
   solved: number;
   /** The open case: its number as shown, and whether it is the pipeline fire. */
   next?: { num: string; onFire: boolean };
+  /** Set while the unlock moment plays: how many cases are closed, and the one that opened. */
+  unlock?: { openedNum: string; openedTitle: string };
+  /** The case that opened and has not been solved yet: his idle lines are about it. */
+  opened?: { num: string };
 }): Script {
   const percent = total > 0 ? Math.round((solved / total) * 100) : 0;
   const moments: Script['moments'] = {
@@ -96,18 +109,41 @@ export function archiveScript({
     ),
     all: moment(`ALL ${total} CLOSED`, 'stretch', 'happy', `${capitalize(words(total))} of ${words(total)}. The timeline is stable and I'm framing this.`, 'jump'),
   };
+  if (unlock) {
+    moments.closing = moment('CASE CLOSED', 'stretch', 'happy', `${capitalize(words(solved))} down. I felt that one in my antennae.`, 'jump');
+    moments.unsealing = moment('UNSEALING', 'point', 'wide', 'Hear that? A seal breaking. Or my speaker. Probably the seal.');
+    moments.ready = moment(
+      `CASE ${unlock.openedNum} OPEN`,
+      'point',
+      'happy',
+      `${sentence(unlock.openedTitle)} Trust me. Actually, don't. That's the case.`,
+      'jump',
+    );
+  }
   if (next) {
     const fire = next.onFire ? " It's on fire. That's the title, not a warning. Mostly." : '';
     moments.next = moment('NEXT OPEN CASE', 'point', 'talk', `Case ${next.num} is next.${fire}`);
   }
+  const idle = opened
+    ? [
+        moment('IDLE · POINT', 'point', 'talk', `Case ${opened.num} is open. It won't solve itself. I checked.`),
+        moment('IDLE · TUNE', 'tune', 'focused', `Enjoying the moment? Good. Moment's over. Case ${opened.num}.`),
+        moment(
+          'IDLE · STRETCH',
+          'stretch',
+          'yawn',
+          `${capitalize(words(solved))} down, ${words(total - solved)} to go. I'm counting. Loudly.`,
+        ),
+      ]
+    : [
+        moment('IDLE · PEEK', 'peek', 'curious', "Still scrolling? The cases don't solve themselves. I asked."),
+        moment('IDLE · TUNE', 'tune', 'focused', "Hold on. The archive's signal is older than me."),
+        moment('IDLE · STRETCH', 'stretch', 'yawn', 'Reading case files is tiring. For you, I mean.'),
+      ];
   return {
     moments,
     tour: next ? ['arrive', 'next', 'progress'] : ['all', 'arrive'],
-    idle: [
-      moment('IDLE · PEEK', 'peek', 'curious', "Still scrolling? The cases don't solve themselves. I asked."),
-      moment('IDLE · TUNE', 'tune', 'focused', "Hold on. The archive's signal is older than me."),
-      moment('IDLE · STRETCH', 'stretch', 'yawn', 'Reading case files is tiring. For you, I mean.'),
-    ],
+    idle,
   };
 }
 
@@ -167,6 +203,18 @@ export function workspaceScript({ passed, total, failing }: { passed: number; to
     running: moment('RUNNING', 'rest', 'focused', "Running. I'll pretend not to watch."),
     error: moment('SANDBOX ERROR', 'rest', 'static', 'The sandbox tripped over its own cables. Try it once more.'),
     passed: moment('ALL CHECKS PASSED', 'stretch', 'happy', "All green. I'm not crying, it's just static.", 'jump'),
+    valPass: moment('VALIDATE PASSED', 'rest', 'curious', 'Looks right on paper. Paper has never been on call.'),
+    // A failed Validate always gets a line, however many times it fails.
+    valFail: moment('VALIDATE FAILED', 'rest', 'wide', 'Caught on paper, before it caught fire. Fix the red one and try again.'),
+    valFailAgain: moment('FAILED AGAIN, SAME CHECK', 'rest', 'curious', "Same check, same red. The canvas won't fix itself. I've asked it nicely."),
+    valFailMany: moment('3 OR MORE CHECKS FAILED', 'rest', 'wide', "That's a lot of red. Start at the top. I'll hold the extinguisher."),
+    fixed: moment('FIXED AFTER A FAIL', 'wave', 'happy', 'Fixed. The second draft is always better. My first draft was a toaster.', 'hop'),
+    replay: moment('REPLAY', 'rest', 'wink', 'Back for more? The points already left. I respect the dedication.'),
+    // Free hosted time and the local CLI.
+    used: moment('OUT OF TIME', 'rest', 'half', 'The hosted sandbox needs a nap. Your laptop, however, looks well rested.'),
+    cli: moment('THREE STEPS', 'point', 'talk', 'Install, sign in, play. Even I could do it, and I have no fingers. Well, gloves.'),
+    connected: moment('CONNECTED', 'wave', 'happy', 'Your machine is on the line. Same case, your electricity.'),
+    local: moment('LOCAL MODE', 'rest', 'smile', 'Playing locally. I can still see you. I am a TV, after all.', 'hop'),
     stuck: moment('STUCK FOR 5 MINUTES', 'talk', 'talk', 'Stuck? Read the incident log again. It\'s trying to tell you something.'),
   };
   if (failing && passed < total) {
@@ -180,22 +228,52 @@ export function workspaceScript({ passed, total, failing }: { passed: number; to
   return {
     moments,
     tour: passed === total ? ['passed', 'ready'] : ['ready', 'checks'].filter((key) => key in moments),
-    // No bubble while he idles here, so the work area stays clear.
+    // No bubble while he idles here, so the work area stays clear. After two
+    // and four quiet minutes he says one line each, then goes silent again.
     idle: [moment('IDLE', 'tune', 'focused', ''), moment('IDLE', 'rest', 'half', ''), moment('IDLE', 'knob', 'curious', '')],
+    nudges: [
+      { afterMs: CONSOLE_NUDGE_MS[0], moment: moment('IDLE · NUDGE (2 MIN)', 'tune', 'focused', "Still thinking? Thinking is allowed. It doesn't use hosted time.") },
+      { afterMs: CONSOLE_NUDGE_MS[1], moment: moment('IDLE · LOG (4 MIN)', 'point', 'talk', "The incident log has clues. I'm not saying which. I'm saying it has clues.") },
+    ],
   };
 }
+
+/**
+ * What he says once after seven quiet seconds on each hosted-time card, keyed by
+ * the moment the card raises. The rest of the round stays silent.
+ */
+export const CONSOLE_CARD_IDLE: Record<string, Moment> = {
+  used: { ...moment('IDLE · USED-UP CARD', 'knob', 'curious', "I'd lend you some hosted time, but I'm paid in static."), once: true },
+  cli: { ...moment('IDLE · WAITING FOR MACHINE', 'tune', 'focused', 'Still waiting for your machine. Is it on? Is Docker on? Is anyone on?'), once: true },
+  local: { ...moment('IDLE · LOCAL MODE', 'stretch', 'yawn', 'The CLI is free. So is my advice, which explains the price.'), once: true },
+};
+
+/** The console script for a moment: the card's one idle line first, then silent actions. */
+export function withCardIdle(script: Script, momentKey: string | undefined): Script {
+  const line = momentKey ? CONSOLE_CARD_IDLE[momentKey] : undefined;
+  return line ? { ...script, idle: [line, ...script.idle.slice(1)] } : script;
+}
+
+/** Quiet time before each console nudge: two minutes, then four. */
+export const CONSOLE_NUDGE_MS = [2 * 60 * 1000, 4 * 60 * 1000] as const;
 
 export function profileScript({
   rank,
   percentile,
   streakDays,
   badges,
+  dailyBonus,
+  dailyDone,
 }: {
   rank: number;
   /** As shown on the profile, for example "Top 8%". */
   percentile: string;
   streakDays: number;
   badges: number;
+  /** The daily case bonus in points, when the profile shows the daily card. */
+  dailyBonus?: number;
+  /** Whether today's daily case is closed. Set on the profile, where the bonus cards sit. */
+  dailyDone?: boolean;
 }): Script {
   const moments: Script['moments'] = {
     arrive: moment('ARRIVE', 'wave', 'happy', `Rank ${rank}. ${percentile.replaceAll('%', ' percent')}. I'd clap, but the gloves muffle it.`),
@@ -206,17 +284,41 @@ export function profileScript({
     const days = streakDays === 1 ? 'One day' : `${capitalize(words(streakDays))} days`;
     moments.streak = moment('STREAK', 'point', 'talk', `${days} in a row. Don't break it. I've grown attached.`);
   }
+  if (dailyBonus) {
+    moments.daily = moment(
+      'DAILY BONUS',
+      'point',
+      'talk',
+      `${capitalize(words(dailyBonus))} extra points for showing up. That's more than I get for showing up.`,
+    );
+  }
   if (badges === 0) {
     moments.nobadges = moment('NO BADGES YET', 'rest', 'half', 'No badges yet. Everyone starts somewhere. Usually right here.');
   }
+  // With the bonus cards on the page his idle lines are about them. The streak
+  // lines only fit while today's case is still open.
+  const idle =
+    dailyDone === undefined
+      ? [
+          moment('IDLE · TUNE', 'tune', 'focused', "Hold on, the leaderboard's flickering."),
+          moment('IDLE · STRETCH', 'stretch', 'yawn', "Admiring your stats? Same. I'll stretch."),
+          moment('IDLE · PEEK', 'peek', 'curious', 'Where did your cursor go?'),
+        ]
+      : dailyDone
+        ? [moment('IDLE · PEEK', 'peek', 'curious', "Admiring the flame? It's warmer if you solve something.")]
+        : [
+            moment(
+              'IDLE · TUNE',
+              'tune',
+              'focused',
+              `${streakDays > 0 ? capitalize(words(streakDays)) : 'Your'} ${streakDays === 1 ? 'day' : 'days'}. I'd hate for anything to happen to it. Just saying.`,
+            ),
+            moment('IDLE · STRETCH', 'stretch', 'yawn', "Today's case is still open. It's very patient. Unlike your streak."),
+          ];
   return {
     moments,
-    tour: ['arrive', 'streak', 'leaderboard', 'nobadges'].filter((key) => key in moments),
-    idle: [
-      moment('IDLE · TUNE', 'tune', 'focused', "Hold on, the leaderboard's flickering."),
-      moment('IDLE · STRETCH', 'stretch', 'yawn', "Admiring your stats? Same. I'll stretch."),
-      moment('IDLE · PEEK', 'peek', 'curious', 'Where did your cursor go?'),
-    ],
+    tour: ['arrive', 'streak', 'daily', 'leaderboard', 'nobadges'].filter((key) => key in moments),
+    idle,
   };
 }
 
@@ -241,10 +343,19 @@ export const ACCOUNT_SCRIPT: Script = {
 // Holding the card he has no free hands: only his face changes.
 const held = (label: string, face: FaceName, line: string, act?: Moment['act']) => moment(label, 'rest', face, line, act);
 
-/** The error screen: one line for what went wrong, and two for waiting. */
-export function errorScript(label: string, line: string): Script {
+/**
+ * The error screen: one line for what went wrong, and two for waiting. `after`
+ * is what he says once the player has pressed the way back in.
+ */
+export function errorScript(
+  label: string,
+  line: string,
+  options: { face?: 'curious' | 'half'; after?: { label: string; line: string } } = {},
+): Script {
+  const moments: Script['moments'] = { arrive: held(label, options.face ?? 'curious', line) };
+  if (options.after) moments.tried = held(options.after.label, 'happy', options.after.line);
   return {
-    moments: { arrive: held(label, 'curious', line) },
+    moments,
     tour: ['arrive'],
     idle: [
       held('IDLE · HANGING ON', 'half', "I'll wait. I'm good at waiting. I'm a TV."),
@@ -376,5 +487,84 @@ export const EMAIL_CHANGE_SCRIPT: Script = {
   idle: [
     held('IDLE · HANGING ON', 'half', "Take your time. Emails don't change themselves. Well, this one does."),
     held('IDLE · PEEK', 'curious', 'Still there? I could do this all day. I literally do.'),
+  ],
+};
+
+/** Pick your handle, and change it from the profile. */
+export const HANDLE_SCRIPT: Script = {
+  moments: {
+    pick: moment('NEW HANDLER', 'point', 'talk', "Pick a name for the leaderboard. Not your real one. I've seen your real one.", 'jump'),
+    bad: moment('THAT WON\'T WORK', 'rest', 'wide', "Letters, digits, underscores. Start with a letter. I didn't make the rules. I just enjoy them."),
+    taken: moment('TAKEN', 'rest', 'wink', 'Someone got there first. Be original. I was.'),
+    saved: moment('HANDLE SAVED', 'stretch', 'happy', 'Lovely. Now go earn some points so it looks less lonely up there.', 'hop'),
+  },
+  tour: ['pick'],
+  idle: [
+    moment('IDLE · TUNE', 'tune', 'focused', 'Take your time. Names are forever. Well, until you change them.'),
+    moment('IDLE · PEEK', 'peek', 'curious', "Nobody asked me what I wanted to be called either. Arcie. Fine."),
+    moment('IDLE · STRETCH', 'stretch', 'yawn', 'Typing is optional. Waiting, apparently, is not.'),
+  ],
+};
+
+/** The handle changes made from the profile. */
+export const HANDLE_CHANGE_MOMENTS: Script['moments'] = {
+  change: moment('IDENTITY CRISIS?', 'rest', 'curious', "New handle, same handler. I'll update my files."),
+  updated: moment('UPDATED', 'wave', 'happy', "Done. I'll pretend I always called you that.", 'hop'),
+};
+
+/** The Plans page. */
+export const PLANS_SCRIPT: Script = {
+  moments: {
+    main: moment('PLANS', 'rest', 'smile', 'Prices are still being argued about. I suggested free forever. Nobody laughed.'),
+    pro: moment('PRO', 'wave', 'happy', 'Ah, a patron of the arts. The art is infrastructure. Sorry.'),
+  },
+  tour: ['main'],
+  idle: [
+    moment('IDLE · TUNE', 'tune', 'focused', "Comparing tables? I'm a TV. I've seen every infomercial."),
+    moment('IDLE · PEEK', 'peek', 'curious', "Free is a perfectly fine plan. I'm on it. Look at me."),
+    moment('IDLE · KNOB', 'knob', 'curious', "Yearly saves money, I'm told. I wouldn't know. I'm paid in static."),
+  ],
+};
+
+/** The CLI install page. His lines come from the "Arcie - missing lines" board. */
+export const CLI_SCRIPT: Script = {
+  moments: {
+    arrive: moment('FOUR STEPS', 'point', 'talk', 'Four steps and the sandbox moves into your computer. It pays no rent.'),
+    os: moment('SYSTEM SWITCHED', 'rest', 'curious', 'Different computer, same four steps. I like consistency.'),
+    copied: moment('COPIED', 'wave', 'smile', 'Copied. Paste it somewhere sensible. A terminal, ideally.'),
+    noDocker: moment('NO DOCKER FOUND', 'rest', 'wide', "No Docker, no sandbox. It's not personal. It's containers."),
+    code: moment('CONFIRM THE CODE', 'talk', 'talk', 'Check the code in your terminal matches this one. Trust, but verify.'),
+    paired: moment('PAIRED', 'stretch', 'happy', 'Paired. Your machine and I are now on speaking terms.', 'hop'),
+    denied: moment('NOT PAIRED', 'rest', 'curious', "Not you? Then nobody gets in. I'm a very strict TV."),
+    expired: moment('CODE EXPIRED', 'rest', 'half', 'That code went stale. Codes do. Run whiparc login again.'),
+  },
+  tour: ['arrive'],
+  idle: [
+    moment('IDLE · TUNE', 'tune', 'focused', 'Still here? The terminal is the black window. Usually.'),
+    moment('IDLE · STRETCH', 'stretch', 'yawn', 'Installing things is scary. I was installed once. Look how I turned out.'),
+  ],
+};
+
+/** Checkout, Manage billing and the Team waitlist. `quiet` is for the states his board gives no line. */
+export const BILLING_SCRIPT: Script = {
+  moments: {
+    pick: moment('PLAN PICKED', 'point', 'talk', 'Monthly or yearly. Commitment is a big step. For both of us.'),
+    pay: moment('PAYMENT DETAILS', 'rest', 'closed', "I'll look away while you type. I'm very good at looking away."),
+    processing: moment('PROCESSING', 'rest', 'focused', "Talking to the bank. Banks are slow. I'm being polite about it."),
+    done: moment('PAID', 'stretch', 'happy', 'Welcome to Pro. Every case, in the browser. Your laptop fan says thanks.', 'jump'),
+    declined: moment('DECLINED', 'rest', 'curious', "That didn't go through, and nothing was charged. Another card, or try again later."),
+    active: moment('MANAGE BILLING', 'wave', 'smile', 'Here is your plan. No surprises. I checked twice.'),
+    confirm: moment('CANCEL, STEP 1', 'rest', 'wide', 'Leaving Pro? Your cases and points stay. Only the hosted time goes.'),
+    cancelled: moment('CANCELLED', 'rest', 'half', "Done. Pro stays until the end of this period. I'll pretend I'm not hurt."),
+    resumed: moment('STAYING', 'wave', 'happy', "You stayed. I knew you would. I didn't. But I hoped.", 'hop'),
+    form: moment('WAITLIST', 'talk', 'talk', "Team plans aren't open yet. Leave your email and you'll hear first."),
+    bad: moment('THAT EMAIL', 'rest', 'wide', "That's not an email. I'd know. I've read a lot of them."),
+    joined: moment('ON THE WAITLIST', 'wave', 'happy', "You're on the list. It's a short list. You're near the top.", 'hop'),
+    quiet: moment('QUIET', 'rest', 'smile', ''),
+  },
+  tour: ['pick'],
+  idle: [
+    moment('IDLE · TUNE', 'tune', 'focused', 'Reading the small print? Good. Somebody should.'),
+    moment('IDLE · KNOB', 'knob', 'curious', 'No rush. Money decisions deserve a slow think.'),
   ],
 };

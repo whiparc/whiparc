@@ -5,6 +5,7 @@ import {
   errorInfo,
   errorState,
   isFormError,
+  oauthProvider,
   signInHref,
   type ErrorContext,
 } from '../errorStates';
@@ -129,5 +130,37 @@ describe('errorInfo', () => {
     });
     expect(errorInfo('boom')).toMatchObject({ code: 'INTERNAL', status: 500 });
     expect(errorInfo(null)).toMatchObject({ code: 'INTERNAL' });
+  });
+});
+
+describe('OAUTH_TIMEOUT', () => {
+  const timeout = (provider?: string) =>
+    errorContent({ error: { code: 'OAUTH_TIMEOUT', status: 400 }, signedIn: false, here: '/error', provider });
+
+  it('maps the API code to the timeout state', () => {
+    expect(errorState('OAUTH_TIMEOUT')).toBe('timeout');
+    expect(timeout().state).toBe('timeout');
+  });
+
+  it('names Google or GitHub and offers that provider first', () => {
+    const google = timeout('google');
+    expect(google.title).toBe('SIGN-IN TIMED OUT');
+    expect(google.sub.join(' ')).toContain('Google');
+    expect(google.actions[0]).toMatchObject({ label: 'TRY SIGN-IN AGAIN', go: 'CONTINUE WITH GOOGLE' });
+    expect(timeout('github').actions[0]).toMatchObject({ go: 'CONTINUE WITH GITHUB' });
+    expect(labels(google)).toEqual(['TRY SIGN-IN AGAIN', 'USE EMAIL INSTEAD', expect.any(String)]);
+  });
+
+  it('falls back to the plain sign-in page for an unknown provider', () => {
+    const unknown = timeout('facebook');
+    expect(unknown.actions[0]).toMatchObject({ go: 'SIGN IN' });
+    expect(unknown.sub.join(' ')).toContain('Your sign-in');
+    expect(oauthProvider('github')).toBe('github');
+    expect(oauthProvider('toString')).toBeUndefined();
+    expect(oauthProvider(null)).toBeUndefined();
+  });
+
+  it('gives Arcie a line for trying again', () => {
+    expect(timeout('google').arcie?.after?.label).toBe('TRIED AGAIN');
   });
 });

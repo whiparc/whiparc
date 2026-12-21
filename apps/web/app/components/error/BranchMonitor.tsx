@@ -118,6 +118,8 @@ const DRAWINGS: Record<ErrorStateKey, ReactNode> = {
       </text>
     </>
   ),
+  // The provider's page waited, then closed: stopped at the door, on an hourglass.
+  timeout: stoppedAtDoor(<path d="M-5 -7h10M-5 7h10M-4 -7c0 4 8 4 8 7s-8 3-8 7M4 -7c0 4-8 4-8 7s8 3 8 7" className="tl-locks" />),
   rate: (
     <>
       {[

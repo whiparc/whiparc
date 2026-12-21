@@ -193,7 +193,9 @@ func consumeOAuthState(state string) (oauthStateEntry, bool) {
 	}
 	delete(oauthStates, state) // single-use
 	if time.Now().After(entry.expiry) {
-		return oauthStateEntry{}, false
+		// The entry is returned so the caller can tell a state that ran out of time
+		// (expiry set) from one it never issued or already used (zero value).
+		return entry, false
 	}
 	return entry, true
 }
@@ -269,6 +271,13 @@ func handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 
 	stateEntry, ok := consumeOAuthState(r.URL.Query().Get("state"))
 	if !ok {
+		// A sign-in that waited past the state's 10 minutes gets the web error
+		// screen. A Connect round-trip, and a state that was never issued or was
+		// already used, keep the plain error.
+		if !stateEntry.expiry.IsZero() && stateEntry.linkUserID == "" {
+			http.Redirect(w, r, oauthTimeoutURL(provider), http.StatusFound)
+			return
+		}
 		http.Error(w, "Invalid or expired OAuth state", http.StatusBadRequest)
 		return
 	}
@@ -337,6 +346,13 @@ func handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	redirectURL := oauthFrontendBase() + "/oauth/callback#" + fragment
 	http.Redirect(w, r, redirectURL, http.StatusTemporaryRedirect)
+}
+
+// oauthTimeoutURL is the web error screen for a sign-in whose state expired,
+// naming the provider so the screen can offer to start it again.
+func oauthTimeoutURL(provider string) string {
+	query := url.Values{"code": {"OAUTH_TIMEOUT"}, "provider": {provider}}
+	return oauthFrontendBase() + "/error?" + query.Encode()
 }
 
 // linkReturnURL is where the browser goes after a link round-trip: the page

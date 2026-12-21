@@ -7,14 +7,18 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { AVATAR_ACCEPT } from '../../lib/avatar';
 import AvatarCropper from '../AvatarCropper';
 import AvatarFace from '../AvatarFace';
+import { AccountDevices } from './AccountDevices';
+import { AccountNotify } from './AccountNotify';
+import { ViewHead } from './AccountViewHead';
 import { VerifyNote } from './VerifyNote';
 import { providerLinkUrl, requestPasswordLink, unlinkProvider, type Provider, type SignInMethods } from './accountApi';
 import { WORKSPACE_HREF, canDisconnect, clockParts, initialsOf, type AccountView, type LinkNotice } from './accountLogic';
 import { trapTab } from './accountFocus';
 import {
-  BackIcon,
+  BellGlyph,
   ChevronIcon,
   CloseIcon,
+  DevicesGlyph,
   DownloadGlyph,
   EmailGlyph,
   GitHubIcon,
@@ -27,6 +31,7 @@ import {
   WarnIcon,
   WhiparcMark,
 } from './accountIcons';
+import { deviceCount, deviceRows, useDevices } from './deviceSessions';
 
 export interface AccountUser {
   name: string;
@@ -41,14 +46,19 @@ const SECTIONS: Array<{ view: AccountView; label: string; Glyph: () => React.Rea
   { view: 'signin', label: 'Sign-in methods', Glyph: SignInGlyph },
   { view: 'password', label: 'Password', Glyph: PasswordGlyph },
   { view: 'data', label: 'Download my data', Glyph: () => <DownloadGlyph /> },
+  { view: 'notify', label: 'Email notifications', Glyph: BellGlyph },
+  { view: 'sessions', label: 'Signed-in devices', Glyph: DevicesGlyph },
 ];
 
-const ACTIONS: Array<{ view: AccountView; title: string; note: string }> = [
+const ACTIONS: Array<{ view: AccountView; title: string; note: string; isNew?: boolean }> = [
   { view: 'profile', title: 'PROFILE', note: 'Name and photo' },
   { view: 'email', title: 'EMAIL', note: 'Change your sign-in email' },
   { view: 'signin', title: 'SIGN-IN METHODS', note: 'GitHub and Google' },
   { view: 'password', title: 'PASSWORD', note: 'Change or set a password' },
   { view: 'data', title: 'DOWNLOAD MY DATA', note: 'A copy of your account as JSON' },
+  { view: 'notify', title: 'EMAIL NOTIFICATIONS', note: 'Streaks, unlocks, weekly summary', isNew: true },
+  // The note is the number of devices, filled in where the list is drawn.
+  { view: 'sessions', title: 'SIGNED-IN DEVICES', note: '', isNew: true },
 ];
 
 const PROVIDERS: Array<{ id: Provider; name: string; Icon: () => React.ReactNode }> = [
@@ -101,19 +111,6 @@ function ErrorLine({ text }: { text: string }) {
       {text}
     </p>
   ) : null;
-}
-
-function ViewHead({ title, sub, onBack }: { title: string; sub: string; onBack: () => void }) {
-  return (
-    <>
-      <button type="button" className="p-back" onClick={onBack}>
-        <BackIcon />
-        ACCOUNT ACTIONS
-      </button>
-      <h3 className="p-st">{title}</h3>
-      <p className="p-sub">{sub}</p>
-    </>
-  );
 }
 
 function ProfileView({ user, screen, onBack }: { user: AccountUser; screen: HTMLElement; onBack: () => void }) {
@@ -559,6 +556,9 @@ export function AccountPad({
 }) {
   const home = () => onView('home');
   const [today] = useState(() => clockParts(new Date()).date);
+  const greyed = useDevices((s) => s.greyed);
+  const removed = useDevices((s) => s.removed);
+  const devices = deviceCount(deviceRows(greyed, removed).live);
 
   return (
     <div
@@ -628,7 +628,8 @@ export function AccountPad({
                         <span className="p-n">{String(i + 1).padStart(2, '0')}</span>
                         <span className="p-t">
                           {a.title}
-                          <span className="p-s">{a.note}</span>
+                          {a.isNew && <span className="prop">NEW</span>}
+                          <span className="p-s">{a.view === 'sessions' ? devices : a.note}</span>
                         </span>
                         <ChevronIcon />
                       </button>
@@ -655,6 +656,8 @@ export function AccountPad({
             {view === 'signin' && <SignInView methods={methods} loadError={methodsError} reload={reloadMethods} linkNotice={linkNotice} onBack={home} />}
             {view === 'password' && <PasswordView user={user} methods={methods} loadError={methodsError} onBack={home} />}
             {view === 'data' && <DataView onBack={home} />}
+            {view === 'notify' && <AccountNotify email={user.email} onBack={home} />}
+            {view === 'sessions' && <AccountDevices onBack={home} />}
           </div>
         </div>
         <div className="pad-foot">
