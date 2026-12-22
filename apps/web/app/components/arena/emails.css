@@ -1,0 +1,312 @@
+/* The email previews, the gallery that shows them, and the unsubscribe page. */
+
+.ar-root.ar-gal-page {
+  overflow: auto;
+}
+.ar-gal-wrap {
+  max-width: 1440px;
+  padding: 56px 64px 80px;
+}
+.ar-root .ar-gal-wrap h1 {
+  font-size: 40px;
+  font-weight: 700;
+  color: #ffd4b0;
+}
+.ar-gal-sub {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #f59e0b;
+  margin: 10px 0 36px;
+}
+.ar-root .ar-gal-wrap h2 {
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #ffd4b0;
+  margin: 0 0 20px;
+}
+.ar-root .ar-gal-wrap h2.ar-gal-second {
+  margin-top: 56px;
+}
+.ar-gal {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 40px 32px;
+  align-items: start;
+}
+.ar-gal-cap {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #f59e0b;
+  margin: 0 0 4px;
+}
+.ar-gal-note {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #c98a64;
+  margin: 0 0 12px;
+}
+.ar-mclient {
+  background: #0e0b08;
+  border: 1px solid rgba(255, 106, 61, 0.25);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.ar-mhead {
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(255, 106, 61, 0.18);
+  background: #120d09;
+  overflow-wrap: anywhere;
+}
+.ar-mhead-s {
+  font-size: 14px;
+  font-weight: 600;
+  color: #f5f5f6;
+}
+.ar-mhead-f {
+  font-size: 11px;
+  color: #a3826e;
+  margin-top: 4px;
+}
+.ar-mhead-p {
+  font-size: 12px;
+  color: #8a6450;
+  margin-top: 3px;
+}
+.ar-mwrap {
+  padding: 22px 16px;
+  background: #07080a;
+}
+
+/* The email itself. */
+.ar-mail {
+  max-width: 600px;
+  margin: 0 auto;
+  background: #0a0906;
+  border: 1px solid rgba(255, 106, 61, 0.35);
+  border-radius: 10px;
+  overflow: hidden;
+  text-align: left;
+}
+.ar-mail-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px;
+  border-bottom: 1px solid rgba(255, 106, 61, 0.2);
+}
+.ar-mail-wm {
+  font-family: var(--font-brand), 'Barlow', system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 18px;
+  color: #ffd4b0;
+}
+.ar-mail-wm span {
+  color: #ff6a3d;
+}
+.ar-mail-in {
+  padding: 24px;
+}
+.ar-root .ar-mail-in h2 {
+  font-family: var(--font-display), 'Space Grotesk', system-ui, sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: #ffd4b0;
+  margin: 8px 0 10px;
+  line-height: 1.25;
+}
+.ar-mail-in p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #c98a64;
+  margin: 0 0 14px;
+}
+.ar-mail-in p b {
+  color: #ffd4b0;
+}
+.ar-mail-in p.ar-mail-small {
+  font-size: 13px;
+  margin-top: 14px;
+}
+.ar-root .ar-mail-cta {
+  display: inline-block;
+  background: #ff6a3d;
+  color: #0a0906;
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 12px 20px;
+  border-radius: 8px;
+}
+.ar-mail-arc {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  margin: 6px 0 18px;
+}
+.ar-mail-q {
+  flex: 1;
+  min-width: 0;
+  background: #140e09;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #ffb08a;
+}
+.ar-mail-q b {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: #f59e0b;
+  margin-bottom: 3px;
+}
+.ar-mail-foot {
+  padding: 16px 24px;
+  border-top: 1px dashed rgba(255, 106, 61, 0.25);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: #8a6450;
+}
+.ar-mail-foot b {
+  color: #c98a64;
+}
+.ar-root .ar-mail-foot a {
+  color: #c98a64;
+  text-decoration: underline;
+}
+.ar-mail-streak {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 12px 0 6px;
+}
+.ar-mail-streak span {
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 64px;
+  font-weight: 700;
+  line-height: 1;
+  color: #f59e0b;
+  text-shadow: 0 0 20px rgba(245, 158, 11, 0.4);
+}
+.ar-mail-stat {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.ar-mail-stat div {
+  border: 1px solid rgba(255, 106, 61, 0.25);
+  border-radius: 8px;
+  padding: 10px;
+}
+.ar-mail-stat b {
+  display: block;
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 18px;
+  font-weight: 700;
+  color: #f59e0b;
+}
+.ar-mail-stat span {
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #a3826e;
+}
+.ar-mail-li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px dashed rgba(255, 106, 61, 0.15);
+  font-size: 13px;
+  color: #ffd4b0;
+}
+.ar-mail-li span {
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f59e0b;
+}
+.ar-mail-rule {
+  border-top: 1px dashed rgba(255, 106, 61, 0.15);
+  margin-bottom: 16px;
+}
+.ar-mail-prop {
+  display: inline-block;
+  font-size: 9px;
+  color: #0a0906;
+  background: #f59e0b;
+  border-radius: 3px;
+  padding: 2px 6px;
+  margin: 0 4px;
+}
+
+/* The unsubscribe page. */
+.ar-uns-top {
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(255, 106, 61, 0.2);
+}
+.ar-uns-top .ar-mail-wm {
+  font-size: 16px;
+}
+.ar-uns-page {
+  padding: 72px 40px 90px;
+}
+.ar-uns {
+  max-width: 560px;
+  margin: 0 auto;
+}
+.ar-uns-card {
+  padding: 28px 28px 24px;
+}
+.ar-root .ar-uns-card h1 {
+  font-weight: 700;
+  font-size: 26px;
+  color: #ffd4b0;
+  margin: 10px 0;
+  text-shadow: 0 0 10px rgba(255, 106, 61, 0.3);
+}
+.ar-uns-card p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #c98a64;
+  margin: 0 0 18px;
+}
+.ar-uns-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 999px) {
+  .ar-gal {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 699px) {
+  .ar-gal-wrap {
+    padding: 28px 12px 48px;
+  }
+  .ar-mail-in,
+  .ar-mail-top,
+  .ar-mail-foot {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .ar-mail-stat {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .ar-uns-page {
+    padding: 28px 12px 40px;
+  }
+}

@@ -1,0 +1,624 @@
+/*
+ * Shared pieces of the six Arena game screens (console results, handle, hosted
+ * time, plans, bonuses, case unlocked), ported from the "Whiparc Arena" design
+ * canvas with the same `ar-` prefix as arena.css. Dark only.
+ */
+
+.ar-kick {
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #f59e0b;
+}
+
+.ar-lab {
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #a3826e;
+}
+
+.ar-tag {
+  display: inline-block;
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 3px 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.ar-t-pass {
+  color: #22c55e;
+  background: rgba(34, 197, 94, 0.12);
+}
+.ar-t-fail {
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.14);
+}
+.ar-t-wait {
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.12);
+}
+.ar-t-mute {
+  color: #a3826e;
+  background: rgba(255, 106, 61, 0.08);
+}
+.ar-t-kind {
+  color: #ffb08a;
+  background: transparent;
+  border: 1px solid rgba(255, 106, 61, 0.3);
+}
+
+/* Buttons: primary (orange), amber, secondary (outline). */
+.ar-bp,
+.ar-ba,
+.ar-bs {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 12px;
+  min-height: 40px;
+  border-radius: 8px;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ar-bp,
+.ar-ba {
+  border: none;
+  color: #0a0906 !important;
+  padding: 0 18px;
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+}
+.ar-bp {
+  background: #ff6a3d;
+}
+.ar-ba {
+  background: #f59e0b;
+}
+.ar-bs {
+  background: transparent;
+  border: 1px solid rgba(255, 106, 61, 0.35);
+  color: #ffd4b0 !important;
+  font-weight: 600;
+  padding: 0 16px;
+  font-family: inherit;
+}
+.ar-bp:hover,
+.ar-ba:hover,
+.ar-bs:hover {
+  filter: brightness(1.08);
+}
+.ar-bp[disabled],
+.ar-bs[disabled],
+.ar-bp[aria-disabled='true'],
+.ar-bs[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+  filter: none;
+}
+
+/* One check of the validation output. */
+.ar-chk {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px dashed rgba(255, 106, 61, 0.15);
+}
+.ar-chk:last-child {
+  border-bottom: 0;
+}
+.ar-chk-ic {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.ar-chk-tt {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #ffd4b0;
+}
+.ar-chk-dd {
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: #a3826e;
+  margin-top: 3px;
+}
+
+.ar-term {
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  background: #0a0906;
+  border: 1px solid rgba(255, 106, 61, 0.2);
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: #a3826e;
+}
+
+.ar-cmd {
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  background: #0a0906;
+  border: 1px solid rgba(255, 106, 61, 0.28);
+  border-radius: 7px;
+  padding: 9px 12px;
+  font-size: 11.5px;
+  color: #ffd4b0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.ar-cmd .ar-cmd-p {
+  color: #ff6a3d;
+}
+
+.ar-field {
+  width: 100%;
+  background: #0a0906;
+  border: 1px solid rgba(255, 106, 61, 0.4);
+  border-radius: 8px;
+  color: #ffd4b0;
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 15px;
+  padding: 0 14px;
+  min-height: 46px;
+  outline: none;
+}
+.ar-field:focus {
+  border-color: #ff6a3d;
+  box-shadow: 0 0 0 3px rgba(255, 106, 61, 0.18);
+}
+.ar-field.ar-bad {
+  border-color: #f87171;
+}
+
+.ar-rule {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #c98a64;
+  padding: 3px 0;
+}
+
+.ar-note {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #a3826e;
+}
+
+.ar-amber-card {
+  background: rgba(255, 106, 61, 0.05);
+  border: 1px solid rgba(255, 106, 61, 0.25);
+  border-radius: 12px;
+}
+
+/* A card or dialog laid over the screen. */
+.ar-ov {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(7, 5, 3, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow-y: auto;
+}
+.ar-modal {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  background: #120d09;
+  border: 1px solid rgba(255, 106, 61, 0.5);
+  border-radius: 14px;
+  box-shadow: 0 0 60px rgba(255, 106, 61, 0.18), 0 30px 60px rgba(0, 0, 0, 0.6);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+
+.ar-seg {
+  display: inline-flex;
+  border: 1px solid rgba(255, 106, 61, 0.3);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.ar-seg button {
+  background: transparent;
+  border: 0;
+  color: #a3826e;
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 0 14px;
+  min-height: 34px;
+  cursor: pointer;
+}
+.ar-seg button.ar-on {
+  background: rgba(255, 106, 61, 0.18);
+  color: #ffd4b0;
+}
+
+.ar-toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #140e09;
+  border: 1px solid rgba(245, 158, 11, 0.6);
+  border-radius: 10px;
+  padding: 10px 14px;
+  box-shadow: 0 0 30px rgba(245, 158, 11, 0.18), 0 16px 30px rgba(0, 0, 0, 0.5);
+}
+.ar-phone-only {
+  display: none;
+}
+@media (max-width: 699px) {
+  .ar-phone-only {
+    display: block;
+  }
+}
+.ar-toast-layer {
+  position: fixed;
+  top: 76px;
+  right: 24px;
+  z-index: 80;
+  max-width: min(380px, calc(100vw - 32px));
+}
+
+.ar-spin {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 106, 61, 0.25);
+  border-top-color: #ff6a3d;
+  animation: ar-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes ar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ar-pulse {
+  animation: ar-pulse 1.4s ease-in-out infinite;
+}
+@keyframes ar-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+.ar-caret::after {
+  content: '_';
+  animation: ar-pulse 1s steps(1) infinite;
+  color: #ff6a3d;
+}
+.ar-stamp {
+  animation: ar-stamp 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes ar-stamp {
+  0% {
+    transform: scale(2.2) rotate(-8deg);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1) rotate(-4deg);
+    opacity: 1;
+  }
+}
+.ar-rise {
+  animation: ar-rise 0.5s ease-out both;
+}
+@keyframes ar-rise {
+  from {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* Case unlocked: the line fills, the lock shakes, the row glows once. */
+.ar-line-fill {
+  width: 2px;
+  height: 24px;
+  background: rgba(255, 106, 61, 0.2);
+  position: relative;
+  overflow: hidden;
+}
+.ar-line-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #f59e0b;
+  transform-origin: top;
+  transform: scaleY(0);
+}
+.ar-line-fill[data-fill='on']::after {
+  animation: ar-fill 0.9s ease-out forwards;
+}
+.ar-line-fill[data-fill='done']::after {
+  transform: scaleY(1);
+}
+@keyframes ar-fill {
+  to {
+    transform: scaleY(1);
+  }
+}
+.ar-shake {
+  animation: ar-shake 0.7s ease-in-out 0.9s both;
+}
+@keyframes ar-shake {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  20% {
+    transform: rotate(-14deg);
+  }
+  40% {
+    transform: rotate(12deg);
+  }
+  60% {
+    transform: rotate(-8deg);
+  }
+  80% {
+    transform: rotate(5deg);
+  }
+}
+.ar-glow-once {
+  animation: ar-glow-once 1.4s ease-out 1.2s both;
+}
+@keyframes ar-glow-once {
+  0% {
+    box-shadow: 0 0 0 rgba(245, 158, 11, 0);
+  }
+  35% {
+    box-shadow: 0 0 34px rgba(245, 158, 11, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 rgba(245, 158, 11, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ar-spin,
+  .ar-pulse,
+  .ar-stamp,
+  .ar-rise,
+  .ar-caret::after,
+  .ar-line-fill[data-fill='on']::after,
+  .ar-shake,
+  .ar-glow-once {
+    animation: none;
+  }
+  .ar-line-fill[data-fill='on']::after {
+    transform: scaleY(1);
+  }
+}
+
+/* Billing: checkout, manage billing and the Team waitlist. */
+
+.ar-rail {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ar-rail .ar-s {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #8a6450;
+}
+.ar-rail .ar-s i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 106, 61, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-style: normal;
+  font-size: 10px;
+  color: #a3826e;
+}
+.ar-rail .ar-s.ar-now {
+  color: #ffd4b0;
+}
+.ar-rail .ar-s.ar-now i {
+  border-color: #f59e0b;
+  color: #f59e0b;
+}
+.ar-rail .ar-s.ar-done {
+  color: #ffd4b0;
+}
+.ar-rail .ar-s.ar-done i {
+  background: #ff6a3d;
+  border-color: #ff6a3d;
+  color: #0a0906;
+}
+.ar-rail .ar-ln {
+  width: 34px;
+  height: 1px;
+  background: rgba(255, 106, 61, 0.3);
+}
+
+.ar-opt {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 106, 61, 0.3);
+  border-radius: 10px;
+  cursor: pointer;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+.ar-opt.ar-on {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.06);
+  box-shadow: 0 0 22px rgba(245, 158, 11, 0.1);
+}
+.ar-opt .ar-rd {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 106, 61, 0.5);
+  flex-shrink: 0;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ar-opt.ar-on .ar-rd {
+  border-color: #f59e0b;
+}
+.ar-opt.ar-on .ar-rd::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f59e0b;
+}
+
+.ar-flab {
+  display: block;
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #a3826e;
+  margin: 0 0 6px;
+}
+.ar-slot {
+  border: 1px dashed rgba(255, 106, 61, 0.4);
+  border-radius: 8px;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: #8a6450;
+  background: rgba(10, 9, 6, 0.6);
+}
+.ar-sumrow {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 13px;
+  color: #c98a64;
+  border-top: 1px dashed rgba(255, 106, 61, 0.15);
+}
+.ar-sumrow b {
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  color: #ffd4b0;
+  font-weight: 700;
+}
+.ar-banner {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 10px;
+}
+.ar-banner-bad {
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.07);
+}
+.ar-banner-good {
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.07);
+}
+.ar-banner-warn {
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.06);
+}
+.ar-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid rgba(255, 106, 61, 0.35);
+  border-radius: 999px;
+  padding: 0 14px;
+  min-height: 38px;
+  font-size: 12.5px;
+  color: #ffd4b0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+.ar-chip.ar-on {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.1);
+}
+.ar-inv {
+  display: grid;
+  grid-template-columns: 1.1fr 1.2fr 1fr 0.8fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px dashed rgba(255, 106, 61, 0.15);
+  font-size: 12.5px;
+  color: #c98a64;
+}
+.ar-stamp {
+  border: 2px solid currentColor;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  padding: 6px 12px;
+  border-radius: 6px;
+}
+select.ar-field {
+  appearance: none;
+  font-size: 13px;
+}
+textarea.ar-field {
+  padding: 10px 14px;
+  font-size: 13px;
+  resize: vertical;
+  font-family: inherit;
+}
+.ar-link-btn {
+  background: transparent;
+  border: 0;
+  color: #a3826e;
+  font-size: 10px;
+  text-decoration: underline;
+  cursor: pointer;
+  min-height: 24px;
+  padding: 0;
+}
+.ar-bs.ar-danger {
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #fca5a5;
+}
