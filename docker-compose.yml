@@ -36,13 +36,29 @@ services:
       - PORT=8080
       - IS_DOCKER=true
       - VERBOSE=true
+      - CHECKD_ADDR=checkd:50051
     volumes:
       - ./sandbox:/app/sandbox
       - api-db-data:/app/data
     depends_on:
       - localstack
+      - checkd
       - ubuntu_ssh_1
       - ubuntu_ssh_2
+
+  # The Arena's check engine (apps/checkd): it grades a case's canvas over gRPC
+  # inside this network only. No published port, no database, no secrets.
+  checkd:
+    build:
+      context: .
+      dockerfile: apps/checkd/Dockerfile
+    image: whiparc/checkd:dev
+    pull_policy: never
+    container_name: whiparc-checkd
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
 
   localstack:
     container_name: whiparc-localstack

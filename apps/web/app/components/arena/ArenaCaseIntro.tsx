@@ -1,9 +1,14 @@
+'use client';
+
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { useAuthStore } from '../../store/useAuthStore';
+import { arena } from './arenaClient';
 import EmailVerificationBanner from '../EmailVerificationBanner';
 import { signInHref } from '../error/errorStates';
 import { ArenaFrame, SignalDial } from './ArenaFrame';
 import { GuideTransmission } from './GuideTransmission';
-import { CASE_INTROS, CASE_WORKSPACES, CASES, caseNumber, type ArenaCase } from './arenaData';
+import { CASES, caseNumber, type ArenaCase, type CaseIntro } from './arenaData';
 import { ArrowLeftIcon } from './icons';
 import { CaseArcie } from './screenGuides';
 import './casePreview.css';
@@ -27,21 +32,14 @@ function Tag({ children, danger = false }: { children: string; danger?: boolean 
   );
 }
 
-function ConsoleFooter({ href, label = 'ENTER THE CONSOLE' }: { href?: string; label?: string }) {
+function ConsoleFooter({ href, label = 'ENTER THE CONSOLE' }: { href: string; label?: string }) {
   return (
     <div className="ar-row ar-bezel-bottom ar-console-footer">
       <div className="ar-knob" style={{ width: 13, height: 13 }} aria-hidden="true" />
       <div className="ar-knob" style={{ width: 13, height: 13 }} aria-hidden="true" />
-      {href ? (
-        <Link href={href} className="ar-btn ar-console-btn" data-arcie-say="enter">
-          ▶ {label}
-        </Link>
-      ) : (
-        // Cases without a console in the sample data keep the button inert.
-        <span className="ar-btn ar-console-btn" role="button" aria-disabled="true">
-          ▶ {label}
-        </span>
-      )}
+      <Link href={href} className="ar-btn ar-console-btn" data-arcie-say="enter">
+        ▶ {label}
+      </Link>
       <div className="ar-knob" style={{ width: 13, height: 13 }} aria-hidden="true" />
       <div className="ar-row" style={{ gap: 10, marginLeft: 4 }} aria-hidden="true">
         <span className="ar-signal">SIGNAL</span>
@@ -89,7 +87,14 @@ function PreviewGate({ here }: { here: string }) {
 
 export function ArenaCaseIntro({ arenaCase, preview = false }: { arenaCase: ArenaCase; preview?: boolean }) {
   const here = `/arena/archive/${arenaCase.slug}`;
-  const intro = CASE_INTROS[arenaCase.num];
+  const token = useAuthStore((s) => s.token);
+  // The server sends a signed-out visitor the transmission only, never the brief.
+  const [intro, setIntro] = useState<Partial<CaseIntro> | null>(null);
+  useEffect(() => {
+    void arena<{ intro?: Partial<CaseIntro> }>(`/api/arena/cases/${encodeURIComponent(arenaCase.slug)}`, { token: preview ? null : token }).then(
+      (res) => setIntro(res.ok ? (res.data?.intro ?? null) : null),
+    );
+  }, [arenaCase.slug, token, preview]);
   const num = caseNumber(arenaCase.num);
 
   return (
@@ -103,7 +108,7 @@ export function ArenaCaseIntro({ arenaCase, preview = false }: { arenaCase: Aren
         preview ? (
           <ConsoleFooter href={signInHref(here)} label="SIGN IN TO ENTER THE CONSOLE" />
         ) : (
-          <ConsoleFooter href={CASE_WORKSPACES[arenaCase.num] ? `${here}/console` : undefined} />
+          <ConsoleFooter href={`${here}/console`} />
         )
       }
     >
@@ -155,12 +160,12 @@ export function ArenaCaseIntro({ arenaCase, preview = false }: { arenaCase: Aren
 
         <div className="ar-row" style={{ justifyContent: 'center', gap: 9, marginBottom: 24, flexWrap: 'wrap' }}>
           <Tag>{`Branch: ${intro?.branch ?? num}`}</Tag>
-          {intro && <Tag>{`Cycle: ${intro.cycle}`}</Tag>}
-          {intro && <Tag danger>{`Status: ${intro.status}`}</Tag>}
+          {intro?.cycle && <Tag>{`Cycle: ${intro.cycle}`}</Tag>}
+          {intro?.status && <Tag danger>{`Status: ${intro.status}`}</Tag>}
           <Tag>{`Difficulty: ${arenaCase.difficulty}`}</Tag>
         </div>
 
-        {intro && <GuideTransmission message={intro.transmission} variant="panel" />}
+        {intro?.transmission && <GuideTransmission message={intro.transmission} variant="panel" />}
 
         {preview ? (
           <PreviewGate here={here} />

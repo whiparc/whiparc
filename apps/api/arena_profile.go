@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -59,12 +60,6 @@ const (
 	arenaBlockerOptedOut   = "opted_out"
 )
 
-type arenaActivityDay struct {
-	Day    string `json:"day"`
-	Runs   int    `json:"runs"`
-	Solves int    `json:"solves"`
-}
-
 type arenaProfile struct {
 	Handle              *string  `json:"handle"`
 	OnLeaderboard       bool     `json:"on_leaderboard"`
@@ -78,15 +73,50 @@ type arenaProfile struct {
 	// Rank and Percentile are null unless the player is eligible and has points.
 	// Rank is by total points, from 1. Percentile is the share of ranked players
 	// at or below this one, rounded down: 100 for first place.
-	Rank       *int `json:"rank"`
-	Percentile *int `json:"percentile"`
-	Solved     int  `json:"solved"`
-	Streak     struct {
-		Current int `json:"current"`
-		Best    int `json:"best"`
-	} `json:"streak"`
-	Activity []arenaActivityDay `json:"activity"`
-	Badges   []any              `json:"badges"`
+	Rank       *int        `json:"rank"`
+	Percentile *int        `json:"percentile"`
+	Solved     int         `json:"solved"`
+	Streak     arenaStreak `json:"streak"`
+	// Activity is the last 84 days, oldest first: runs and solves together, one
+	// number a day, ending today.
+	Activity []int    `json:"activity"`
+	Badges   []string `json:"badges"`
+	Plan     string   `json:"plan"`
+	// Hosted is null for a player with no hosted time limit.
+	Hosted   *arenaHosted  `json:"hosted"`
+	Daily    *arenaDaily   `json:"daily"`
+	Progress arenaProgress `json:"progress"`
+}
+
+type arenaStreak struct {
+	Current int `json:"current"`
+	Best    int `json:"best"`
+	// Week is this week's days, Monday first: true where a Run passed.
+	Week  [7]bool `json:"week"`
+	Today bool    `json:"today"`
+	// NextMilestone is 0 past the last one.
+	NextMilestone int       `json:"next_milestone"`
+	Bonus         int       `json:"bonus"`
+	EndsAt        time.Time `json:"ends_at"`
+}
+
+type arenaDaily struct {
+	arenaCaseRef
+	Category   string    `json:"category"`
+	Difficulty string    `json:"difficulty"`
+	Points     int       `json:"points"`
+	Bonus      int       `json:"bonus"`
+	Done       bool      `json:"done"`
+	ResetsAt   time.Time `json:"resets_at"`
+}
+
+// arenaProgress is which cases the player has solved and which they are on; the
+// public case list carries neither.
+type arenaProgress struct {
+	Solved  []string `json:"solved"`
+	Current string   `json:"current,omitempty"`
+	// CLI is the solved cases that were closed with the CLI.
+	CLI []string `json:"cli"`
 }
 
 // The players who count on the leaderboard: a handle, a verified email (read
@@ -122,8 +152,8 @@ func buildArenaProfile(userID string) (arenaProfile, error) {
 		OnLeaderboard:       true,
 		LeaderboardBlockers: []string{},
 		Season:              arenaSeason,
-		Activity:            []arenaActivityDay{},
-		Badges:              []any{},
+		Badges:              []string{},
+		Progress:            arenaProgress{Solved: []string{}, CLI: []string{}},
 	}
 
 	var verified bool
@@ -132,10 +162,11 @@ func buildArenaProfile(userID string) (arenaProfile, error) {
 	}
 
 	var handle sql.NullString
+	var lastPass string
 	err := db.QueryRow(
-		`SELECT handle, on_leaderboard, points_total, points_season, solved, streak_current, streak_best
+		`SELECT handle, on_leaderboard, points_total, points_season, solved, streak_current, streak_best, COALESCE(last_pass_day, '')
 		 FROM arena_players WHERE user_id = ?`, userID,
-	).Scan(&handle, &p.OnLeaderboard, &p.Points.Total, &p.Points.Season, &p.Solved, &p.Streak.Current, &p.Streak.Best)
+	).Scan(&handle, &p.OnLeaderboard, &p.Points.Total, &p.Points.Season, &p.Solved, &p.Streak.Current, &p.Streak.Best, &lastPass)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return p, err
 	}
@@ -165,13 +196,109 @@ func buildArenaProfile(userID string) (arenaProfile, error) {
 		}
 	}
 
-	p.Activity, err = arenaActivity(userID, arenaNow())
-	return p, err
+	now := arenaNow()
+	p.Streak.Current = arenaStreakNow(p.Streak.Current, lastPass, now)
+	p.Streak.Today = lastPass == arenaDay(now)
+	p.Streak.Bonus = arenaStreakBonus()
+	p.Streak.EndsAt = arenaDayStart(now).AddDate(0, 0, 1)
+	for _, m := range arenaStreakMilestones() {
+		if m > p.Streak.Current {
+			p.Streak.NextMilestone = m
+			break
+		}
+	}
+	if p.Streak.Week, err = arenaPassWeek(userID, now); err != nil {
+		return p, err
+	}
+	if p.Activity, err = arenaActivity(userID, now); err != nil {
+		return p, err
+	}
+	if p.Badges, err = arenaBadges(userID, p.Streak.Best); err != nil {
+		return p, err
+	}
+	p.Plan = arenaPlan(userID)
+	if p.Hosted, err = arenaHostedTime(userID); err != nil {
+		return p, err
+	}
+	return p, addArenaCaseProgress(&p, userID, now)
 }
 
-// arenaActivity returns the last 84 UTC days ending with the day of now, oldest
-// first, with a zero row for each day nothing happened.
-func arenaActivity(userID string, now time.Time) ([]arenaActivityDay, error) {
+// addArenaCaseProgress sets the player's solved and current cases and the case
+// of the day.
+func addArenaCaseProgress(p *arenaProfile, userID string, now time.Time) error {
+	current, cases, err := arenaCurrentCase(userID)
+	if err != nil {
+		return err
+	}
+	if current != nil {
+		p.Progress.Current = current.Slug
+	}
+	for _, c := range cases {
+		if c.Status == arenaProgressSolved {
+			p.Progress.Solved = append(p.Progress.Solved, c.Slug)
+		}
+	}
+	rows, err := db.Query("SELECT case_id FROM arena_points WHERE user_id = ? AND kind = ? AND source = 'cli'", userID, arenaPointsSolve)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		if i := slices.IndexFunc(cases, func(c arenaCaseSummary) bool { return c.id == id }); i >= 0 {
+			p.Progress.CLI = append(p.Progress.CLI, cases[i].Slug)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	c, ok := arenaDailyCase(cases, now)
+	if !ok {
+		return nil
+	}
+	var done int
+	if err := db.QueryRow("SELECT COUNT(*) FROM arena_points WHERE user_id = ? AND kind = ? AND day = ?",
+		userID, arenaPointsDaily, arenaDay(now)).Scan(&done); err != nil {
+		return err
+	}
+	p.Daily = &arenaDaily{
+		arenaCaseRef: arenaCaseRef{Slug: c.Slug, Num: c.Num, Title: c.Title},
+		Category:     c.Category, Difficulty: c.Difficulty, Points: c.Points,
+		Bonus: arenaDailyBonus(), Done: done > 0, ResetsAt: arenaDayStart(now).AddDate(0, 0, 1),
+	}
+	return nil
+}
+
+// arenaPassWeek is which days of this week had a passing Run.
+func arenaPassWeek(userID string, now time.Time) ([7]bool, error) {
+	var week [7]bool
+	monday := arenaWeekStart(now)
+	rows, err := db.Query("SELECT day FROM arena_daily WHERE user_id = ? AND day >= ? AND passes > 0", userID, arenaDay(monday))
+	if err != nil {
+		return week, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var day string
+		if err := rows.Scan(&day); err != nil {
+			return week, err
+		}
+		for i := range week {
+			if arenaDay(monday.AddDate(0, 0, i)) == day {
+				week[i] = true
+			}
+		}
+	}
+	return week, rows.Err()
+}
+
+// arenaActivity returns runs plus solves for each of the last 84 UTC days ending
+// with the day of now, oldest first.
+func arenaActivity(userID string, now time.Time) ([]int, error) {
 	first := now.UTC().AddDate(0, 0, -(arenaActivityDays - 1))
 	rows, err := db.Query("SELECT day, runs, solves FROM arena_daily WHERE user_id = ? AND day >= ? AND day <= ?",
 		userID, arenaDay(first), arenaDay(now))
@@ -180,45 +307,40 @@ func arenaActivity(userID string, now time.Time) ([]arenaActivityDay, error) {
 	}
 	defer rows.Close()
 
-	byDay := map[string]arenaActivityDay{}
+	byDay := map[string]int{}
 	for rows.Next() {
-		var d arenaActivityDay
-		if err := rows.Scan(&d.Day, &d.Runs, &d.Solves); err != nil {
+		var day string
+		var runs, solves int
+		if err := rows.Scan(&day, &runs, &solves); err != nil {
 			return nil, err
 		}
-		byDay[d.Day] = d
+		byDay[day] = runs + solves
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 
-	days := make([]arenaActivityDay, 0, arenaActivityDays)
-	for i := 0; i < arenaActivityDays; i++ {
-		day := arenaDay(first.AddDate(0, 0, i))
-		d, ok := byDay[day]
-		if !ok {
-			d = arenaActivityDay{Day: day}
-		}
-		days = append(days, d)
+	days := make([]int, arenaActivityDays)
+	for i := range days {
+		days[i] = byDay[arenaDay(first.AddDate(0, 0, i))]
 	}
 	return days, nil
 }
 
-func writeArenaProfile(w http.ResponseWriter, userID string) {
+func writeArenaProfile(w http.ResponseWriter, r *http.Request, userID string) {
 	p, err := buildArenaProfile(userID)
 	if err != nil {
 		log.Printf("[ARENA] profile %s: %v", userID, err)
 		writeError(w, http.StatusInternalServerError, codeInternal, "Failed to load your profile", nil)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSONStatus(w, http.StatusOK, p)
+	writeArenaJSON(w, r, http.StatusOK, p)
 }
 
 // handleGetArenaMe serves the caller's profile. It runs behind AuthMiddleware.
 func handleGetArenaMe(w http.ResponseWriter, r *http.Request) {
 	user, _ := GetUserFromContext(r)
-	writeArenaProfile(w, user.ID)
+	writeArenaProfile(w, r, user.ID)
 }
 
 var errArenaHandleTaken = errors.New("arena handle taken")
@@ -337,5 +459,5 @@ func handlePatchArenaMe(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeArenaProfile(w, user.ID)
+	writeArenaProfile(w, r, user.ID)
 }

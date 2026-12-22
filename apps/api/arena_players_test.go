@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -411,10 +412,19 @@ func TestArenaSolvesDriveUnlocks(t *testing.T) {
 	other := signedInPlayer(t, "usr_other")
 	at := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 
+	// The list is public; the player's progress is in their profile.
 	statuses := func(token string) string {
+		p := decodeProfile(t, meRequest(t, http.MethodGet, "", token))
 		var s []string
-		for _, c := range arenaList(t, token) {
-			s = append(s, c.Slug+"="+c.Status)
+		for _, c := range arenaList(t, "") {
+			status := "locked"
+			switch {
+			case slices.Contains(p.Progress.Solved, c.Slug):
+				status = "solved"
+			case p.Progress.Current == c.Slug:
+				status = "current"
+			}
+			s = append(s, c.Slug+"="+status)
 		}
 		return strings.Join(s, " ")
 	}
@@ -502,7 +512,7 @@ func TestArenaProfileDefaultsAndNeverWrites(t *testing.T) {
 		keys = append(keys, k)
 	}
 	want := []string{"activity", "badges", "handle", "leaderboard_blockers", "leaderboard_eligible", "on_leaderboard",
-		"percentile", "points", "rank", "season", "solved", "streak"}
+		"percentile", "points", "rank", "season", "solved", "streak", "plan", "hosted", "daily", "progress"}
 	if len(keys) != len(want) {
 		t.Fatalf("keys = %v, want %v", keys, want)
 	}
@@ -512,27 +522,19 @@ func TestArenaProfileDefaultsAndNeverWrites(t *testing.T) {
 		}
 	}
 	for k, v := range map[string]string{"handle": "null", "rank": "null", "percentile": "null", "badges": "[]",
-		"points": `{"season":0,"total":0}`, "streak": `{"current":0,"best":0}`} {
+		"points": `{"season":0,"total":0}`, "daily": "null", "hosted": "null", "plan": `"pro"`,
+		"progress": `{"solved":[],"cli":[]}`} {
 		if string(raw[k]) != v {
 			t.Fatalf("%s = %s, want %s", k, raw[k], v)
 		}
 	}
 
-	// 84 days, oldest first, the last one today (UTC), all zero.
-	if len(p.Activity) != 84 || p.Activity[0].Day != "2026-09-25" || p.Activity[83].Day != "2026-12-17" {
-		t.Fatalf("activity runs %s to %s over %d days", p.Activity[0].Day, p.Activity[len(p.Activity)-1].Day, len(p.Activity))
+	// 84 days, all zero, and a streak that has not started.
+	if len(p.Activity) != 84 || slices.Max(p.Activity) != 0 {
+		t.Fatalf("activity: %v", p.Activity)
 	}
-	for i, d := range p.Activity {
-		if d.Runs != 0 || d.Solves != 0 {
-			t.Fatalf("day %d is not empty: %+v", i, d)
-		}
-		if i > 0 {
-			prev, _ := time.Parse("2006-01-02", p.Activity[i-1].Day)
-			cur, _ := time.Parse("2006-01-02", d.Day)
-			if cur.Sub(prev) != 24*time.Hour {
-				t.Fatalf("days %s and %s are not consecutive", p.Activity[i-1].Day, d.Day)
-			}
-		}
+	if p.Streak.Current != 0 || p.Streak.NextMilestone != 7 || p.Streak.Week != [7]bool{} {
+		t.Fatalf("streak: %+v", p.Streak)
 	}
 
 	// Reading never wrote anything, not even for a player who has no row.
@@ -577,20 +579,10 @@ func TestArenaProfileActivityWindow(t *testing.T) {
 	}
 
 	p := decodeProfile(t, meRequest(t, http.MethodGet, "", token))
-	if len(p.Activity) != 84 || p.Activity[0].Day != arenaDay(first) || p.Activity[83].Day != "2026-12-17" {
-		t.Fatalf("window %s to %s (%d)", p.Activity[0].Day, p.Activity[len(p.Activity)-1].Day, len(p.Activity))
-	}
-	if p.Activity[0] != (arenaActivityDay{Day: arenaDay(first), Runs: 2, Solves: 1}) ||
-		p.Activity[82] != (arenaActivityDay{Day: "2026-12-16", Runs: 5}) ||
-		p.Activity[83] != (arenaActivityDay{Day: "2026-12-17", Runs: 1, Solves: 1}) {
-		t.Fatalf("counts: first %+v, yesterday %+v, today %+v", p.Activity[0], p.Activity[82], p.Activity[83])
-	}
-	total := 0
-	for _, d := range p.Activity {
-		total += d.Runs + d.Solves
-	}
-	if total != 2+1+5+1+1 {
-		t.Fatalf("days outside the window or other players leaked in: total %d", total)
+	want := make([]int, 84)
+	want[0], want[82], want[83] = 2+1, 5, 1+1
+	if !slices.Equal(p.Activity, want) {
+		t.Fatalf("activity: %v", p.Activity)
 	}
 }
 
@@ -1188,7 +1180,7 @@ func TestArenaPlayersOnPostgres(t *testing.T) {
 	// Solves feed the Archive's unlock order.
 	token := signedInPlayer(t, "usr_pg")
 	award(t, "usr_pg", caseID(t, "first-live"), 250, at)
-	if got := arenaList(t, token); got[0].Status != "solved" || got[1].Status != "current" {
+	if got := decodeProfile(t, meRequest(t, http.MethodGet, "", token)).Progress; !slices.Equal(got.Solved, []string{"first-live"}) || got.Current != "second-live" {
 		t.Fatalf("progress on Postgres: %+v", got)
 	}
 
@@ -1196,7 +1188,7 @@ func TestArenaPlayersOnPostgres(t *testing.T) {
 	if _, err := db.Exec("DELETE FROM arena_points WHERE user_id = 'usr_pg'"); err != nil {
 		t.Fatal(err)
 	}
-	if got := arenaList(t, token); got[0].Status != "current" {
+	if got := decodeProfile(t, meRequest(t, http.MethodGet, "", token)).Progress; len(got.Solved) != 0 || got.Current != "first-live" {
 		t.Fatalf("progress after the ledger is cleared: %+v", got)
 	}
 	var export exportArena

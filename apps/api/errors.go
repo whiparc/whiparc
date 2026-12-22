@@ -38,7 +38,18 @@ const (
 	codeCaseNotFound   = "CASE_NOT_FOUND"
 	codeHandleInvalid  = "HANDLE_INVALID"
 	codeHandleTaken    = "HANDLE_TAKEN"
-	codeInternal       = "INTERNAL"
+
+	codeAttemptNotFound = "ATTEMPT_NOT_FOUND"
+	codeCanvasInvalid   = "CANVAS_INVALID"
+	codeCanvasConflict  = "CANVAS_CONFLICT"
+	codeChecksBusy      = "CHECKS_BUSY"
+	codeCaseNotPlayable = "CASE_NOT_PLAYABLE"
+	codePlanRequired    = "PLAN_REQUIRED"
+	codeHostedTimeUsed  = "HOSTED_TIME_USED"
+	codeRunLimit        = "RUN_LIMIT"
+	codeRunInProgress   = "RUN_IN_PROGRESS"
+	codeHintLimit       = "HINT_LIMIT"
+	codeInternal        = "INTERNAL"
 )
 
 // maxLoggedErrorBytes bounds how much of a 5xx body is copied into the log.

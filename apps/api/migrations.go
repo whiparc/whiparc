@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 )
@@ -699,6 +700,231 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		version:     21,
+		description: "add_arena_attempt_tables",
+		up: func(tx sqlExecer) error {
+			// An attempt is one player working on one case: the canvas they have
+			// got to, and how often they checked it. There is at most one active
+			// attempt per player and case. arena_check_results keeps what the
+			// check engine said, with its version, so a result can be explained
+			// later. No FKs, as with the other Arena tables.
+			return execArenaDDL(tx, []arenaDDL{
+				{"arena_attempts", `CREATE TABLE arena_attempts (
+					id TEXT PRIMARY KEY,
+					user_id TEXT NOT NULL,
+					case_id TEXT NOT NULL,
+					case_version INTEGER NOT NULL,
+					status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'solved', 'abandoned')),
+					canvas_json TEXT NOT NULL,
+					canvas_version INTEGER NOT NULL DEFAULT 1,
+					validates INTEGER NOT NULL DEFAULT 0,
+					runs INTEGER NOT NULL DEFAULT 0,
+					created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+					updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+					solved_at DATETIME
+				)`},
+				{"arena_attempts active index", "CREATE UNIQUE INDEX idx_arena_attempts_active ON arena_attempts(user_id, case_id) WHERE status = 'active'"},
+				{"arena_attempts user index", "CREATE INDEX idx_arena_attempts_user ON arena_attempts(user_id)"},
+				{"arena_check_results", `CREATE TABLE arena_check_results (
+					id TEXT PRIMARY KEY,
+					attempt_id TEXT NOT NULL,
+					user_id TEXT NOT NULL,
+					mode TEXT NOT NULL CHECK (mode IN ('validate', 'run')),
+					run_id TEXT,
+					canvas_version INTEGER NOT NULL,
+					engine_version TEXT NOT NULL,
+					results_json TEXT NOT NULL,
+					passed INTEGER NOT NULL,
+					total INTEGER NOT NULL,
+					created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+				)`},
+				{"arena_check_results index", "CREATE INDEX idx_arena_check_results_attempt ON arena_check_results(attempt_id, created_at)"},
+				{"arena_check_results user index", "CREATE INDEX idx_arena_check_results_user ON arena_check_results(user_id)"},
+			})
+		},
+	},
+	{
+		version:     22,
+		description: "add_arena_run_tables",
+		up: func(tx sqlExecer) error {
+			// A Run: the canvas as it was when the player pressed Run, waiting
+			// for the worker or done, and the events its console replays. One
+			// run per player at a time. seconds_used is what the free plan's
+			// weekly hosted time counts; a run that ends in an error keeps it 0.
+			//
+			// arena_points is rebuilt so that a daily or streak bonus, which
+			// belongs to no case, can be a row: case_id becomes nullable and
+			// day makes each bonus payable once a day.
+			return execArenaDDL(tx, []arenaDDL{
+				{"arena_runs", `CREATE TABLE arena_runs (
+					id TEXT PRIMARY KEY,
+					attempt_id TEXT NOT NULL,
+					user_id TEXT NOT NULL,
+					case_id TEXT NOT NULL,
+					status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'passed', 'failed', 'error')),
+					canvas_json TEXT NOT NULL,
+					canvas_version INTEGER NOT NULL,
+					log_wanted BOOLEAN NOT NULL DEFAULT FALSE,
+					seconds_used INTEGER NOT NULL DEFAULT 0,
+					created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+					claimed_at DATETIME,
+					finished_at DATETIME
+				)`},
+				{"arena_runs active index", "CREATE UNIQUE INDEX idx_arena_runs_active ON arena_runs(user_id) WHERE status IN ('queued', 'running')"},
+				{"arena_runs queue index", "CREATE INDEX idx_arena_runs_queue ON arena_runs(status, created_at)"},
+				{"arena_runs user index", "CREATE INDEX idx_arena_runs_user ON arena_runs(user_id, created_at)"},
+				{"arena_run_events", `CREATE TABLE arena_run_events (
+					run_id TEXT NOT NULL,
+					seq INTEGER NOT NULL,
+					type TEXT NOT NULL,
+					payload_json TEXT NOT NULL,
+					created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+					PRIMARY KEY (run_id, seq)
+				)`},
+				{"arena_points with bonuses", `CREATE TABLE arena_points_new (
+					id TEXT PRIMARY KEY,
+					user_id TEXT NOT NULL,
+					case_id TEXT,
+					attempt_id TEXT,
+					kind TEXT NOT NULL CHECK (kind IN ('solve', 'daily', 'streak')),
+					points INTEGER NOT NULL,
+					season TEXT NOT NULL,
+					day TEXT,
+					source TEXT NOT NULL DEFAULT 'web',
+					created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+				)`},
+				{"arena_points rows", `INSERT INTO arena_points_new (id, user_id, case_id, attempt_id, kind, points, season, created_at)
+					SELECT id, user_id, case_id, attempt_id, kind, points, season, created_at FROM arena_points`},
+				{"arena_points old table", "DROP TABLE arena_points"},
+				{"arena_points rename", "ALTER TABLE arena_points_new RENAME TO arena_points"},
+				{"arena_points solve index", "CREATE UNIQUE INDEX idx_arena_points_solve ON arena_points(user_id, case_id) WHERE kind = 'solve'"},
+				{"arena_points bonus index", "CREATE UNIQUE INDEX idx_arena_points_bonus ON arena_points(user_id, kind, day) WHERE kind <> 'solve'"},
+				{"arena_points user index", "CREATE INDEX idx_arena_points_user ON arena_points(user_id, created_at)"},
+				{"arena_players last_pass_day", "ALTER TABLE arena_players ADD COLUMN last_pass_day TEXT"},
+				{"arena_daily passes", "ALTER TABLE arena_daily ADD COLUMN passes INTEGER NOT NULL DEFAULT 0"},
+			})
+		},
+	},
+	{
+		version:     23,
+		description: "add_arena_hints",
+		up: func(tx sqlExecer) error {
+			// Arcie's scripted hints, from a case's private hints.yaml, and
+			// which of them a player has taken.
+			return execArenaDDL(tx, []arenaDDL{
+				{"arena_cases hints", "ALTER TABLE arena_cases ADD COLUMN hints_json TEXT NOT NULL DEFAULT 'null'"},
+				{"arena_hints", `CREATE TABLE arena_hints (
+					user_id TEXT NOT NULL,
+					case_id TEXT NOT NULL,
+					level INTEGER NOT NULL,
+					cost INTEGER NOT NULL DEFAULT 0,
+					created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+					PRIMARY KEY (user_id, case_id, level)
+				)`},
+			})
+		},
+	},
+	{
+		version:     24,
+		description: "add_arena_account_tables",
+		up: func(tx sqlExecer) error {
+			return execArenaDDL(tx, []arenaDDL{
+				{"auth_sessions", `CREATE TABLE auth_sessions (
+					id TEXT PRIMARY KEY,
+					user_id TEXT NOT NULL,
+					user_agent TEXT NOT NULL DEFAULT '',
+					created_at DATETIME NOT NULL,
+					last_seen_at DATETIME NOT NULL,
+					expires_at BIGINT NOT NULL,
+					revoked_at DATETIME
+				)`},
+				{"auth_sessions index", `CREATE INDEX idx_auth_sessions_user ON auth_sessions (user_id)`},
+				{"auth_cutoffs", `CREATE TABLE auth_cutoffs (user_id TEXT PRIMARY KEY, not_before BIGINT NOT NULL, keep_sid TEXT NOT NULL DEFAULT '')`},
+				{"arena_device_codes", `CREATE TABLE arena_device_codes (
+					device_hash TEXT PRIMARY KEY,
+					user_code TEXT NOT NULL UNIQUE,
+					user_id TEXT,
+					machine TEXT NOT NULL DEFAULT '',
+					os TEXT NOT NULL DEFAULT '',
+					expires_at BIGINT NOT NULL
+				)`},
+				{"arena_email_prefs", `CREATE TABLE arena_email_prefs (
+					user_id TEXT PRIMARY KEY,
+					streak_reminder BOOLEAN NOT NULL DEFAULT TRUE,
+					streak_lost BOOLEAN NOT NULL DEFAULT TRUE,
+					case_unlocked BOOLEAN NOT NULL DEFAULT TRUE,
+					weekly_summary BOOLEAN NOT NULL DEFAULT TRUE
+				)`},
+				{"arena_jobs", `CREATE TABLE arena_jobs (job TEXT NOT NULL, period TEXT NOT NULL, PRIMARY KEY (job, period))`},
+				{"arena_submissions", `CREATE TABLE arena_submissions (
+					id TEXT PRIMARY KEY,
+					user_id TEXT NOT NULL,
+					slug TEXT UNIQUE,
+					status TEXT NOT NULL,
+					draft_json TEXT NOT NULL,
+					title TEXT NOT NULL,
+					category TEXT NOT NULL,
+					difficulty TEXT NOT NULL,
+					reviewer_note TEXT NOT NULL DEFAULT '',
+					test_json TEXT NOT NULL DEFAULT '',
+					created_at DATETIME NOT NULL,
+					updated_at DATETIME NOT NULL,
+					sent_at DATETIME
+				)`},
+				{"arena_waitlist", `CREATE TABLE arena_waitlist (
+					email TEXT PRIMARY KEY,
+					team_size TEXT NOT NULL DEFAULT '',
+					uses_json TEXT NOT NULL DEFAULT '[]',
+					note TEXT NOT NULL DEFAULT '',
+					created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+				)`},
+			})
+		},
+	},
+}
+
+// arenaDDL is one statement of an Arena migration.
+type arenaDDL struct{ what, ddl string }
+
+func execArenaDDL(tx sqlExecer, stmts []arenaDDL) error {
+	for _, s := range stmts {
+		ddl := s.ddl
+		if t, ok := tx.(*dbTx); ok && t.backend == "postgres" {
+			ddl = pgSchema(ddl)
+		}
+		if _, err := tx.Exec(ddl); err != nil {
+			return fmt.Errorf("failed to create %s: %w", s.what, err)
+		}
+	}
+	return nil
+}
+
+// schemaLockKey names the Postgres advisory lock held while the schema is set up.
+const schemaLockKey = 0x57484950 // "WHIP"
+
+// lockSchema waits until no other process is creating or migrating the schema,
+// so two that start together cannot both create the same table. SQLite has one
+// writer anyway.
+func lockSchema(db *dbHandle) (func(), error) {
+	if db.backend != "postgres" {
+		return func() {}, nil
+	}
+	ctx := context.Background()
+	conn, err := db.DB.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", schemaLockKey); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return func() {
+		if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_unlock($1)", schemaLockKey); err != nil {
+			log.Printf("[DB] Failed to unlock the schema: %v", err)
+		}
+		conn.Close()
+	}, nil
 }
 
 // runMigrations applies, in version order, any migration above not yet

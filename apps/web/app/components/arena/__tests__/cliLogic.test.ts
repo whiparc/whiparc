@@ -42,7 +42,7 @@ describe('cliLogic', () => {
   it('copies the command for each step', () => {
     const c = cliCommands('win');
     expect(c.install).toBe(CLI_INSTALL.os.win.command);
-    expect(c.login).toBe('whiparc login');
+    expect(c.login).toBe('whiparc arena login');
     expect(c.play).toBe(`whiparc arena play ${CLI_INSTALL.exampleCase}`);
   });
 

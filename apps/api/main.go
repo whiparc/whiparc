@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -252,6 +253,13 @@ func main() {
 	db = &dbHandle{DB: rawDB, backend: dbBackend}
 	defer db.Close()
 
+	// One process sets the schema up at a time (the API, the Arena worker and
+	// the operator subcommands all run this).
+	unlockSchema, err := lockSchema(db)
+	if err != nil {
+		log.Fatalf("[DB] Failed to lock the schema: %v\n", err)
+	}
+
 	// Create table if not exists
 	schemaQuery := sqliteSchemaSQL
 	if dbBackend == "postgres" {
@@ -296,6 +304,7 @@ func main() {
 	if err := seedOfficialTemplates(); err != nil {
 		log.Fatalf("[DB] Failed to seed official templates: %v\n", err)
 	}
+	unlockSchema()
 	log.Println("[DB] Database initialized successfully.")
 
 	// Operator subcommand: it needs the database but not the server.
@@ -313,6 +322,13 @@ func main() {
 	// Operator subcommand: rebuild the cached Arena player totals from the ledger.
 	if len(os.Args) > 1 && os.Args[1] == "arena-recount" {
 		code := runArenaRecountCommand(os.Args[2:], os.Stdout)
+		db.Close()
+		os.Exit(code)
+	}
+	// The Arena's run worker on its own, for deployments that keep it out of the
+	// API process (ARENA_WORKER=off there).
+	if len(os.Args) > 1 && os.Args[1] == "arena-worker" {
+		code := runArenaWorkerCommand(os.Args[2:], os.Stdout)
 		db.Close()
 		os.Exit(code)
 	}
@@ -337,6 +353,10 @@ func main() {
 	captureTokenLimiter = NewRateLimiter(30, 15*time.Minute, 30) // newsletter confirm/unsubscribe attempts per 15 min per IP
 
 	initAIMode(os.Getenv)
+	// The Arena's grader. Without it Validate answers that checks are busy.
+	if err := initArenaChecker(); err != nil {
+		log.Printf("[ARENA] %v", err)
+	}
 
 	// Set up routing
 	mux := http.NewServeMux()
@@ -463,6 +483,7 @@ func main() {
 	mux.Handle("GET /api/contributions/mine", AuthMiddleware(http.HandlerFunc(handleListMyContributions)))
 
 	registerArenaRoutes(mux)
+	registerSessionRoutes(mux)
 
 	// Join Requests
 	mux.Handle("POST /api/projects/{id}/join-request", AuthMiddleware(http.HandlerFunc(handleCreateJoinRequest)))
@@ -524,6 +545,8 @@ func main() {
 	if port == "" {
 		port = "8080"
 	}
+
+	startArenaBackground(context.Background())
 
 	log.Printf("[SERVER] Listening on port %s\n", port)
 	if err := http.ListenAndServe(":"+port, apiHandler(mux)); err != nil {
@@ -611,6 +634,12 @@ func handleHealthz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusOK)
+	// The check engine being down stops Arena grading, not the API, so it is
+	// reported without failing the health check.
+	if arenaCheckerState(r.Context()) == "unreachable" {
+		_, _ = w.Write([]byte("ok\ncheckd: unreachable"))
+		return
+	}
 	_, _ = w.Write([]byte("ok"))
 }
 
@@ -1182,6 +1211,12 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Arena runs share the address; they are the player's own, not a project's.
+	if isArenaRunID(id) {
+		handleArenaRunSocket(w, r)
+		return
+	}
+
 	user, _ := GetUserFromContext(r) // guaranteed present: this route is behind AuthMiddleware
 
 	var projectID sql.NullString
@@ -1514,6 +1549,12 @@ type TokenClaims struct {
 	Name          string `json:"name"`
 	EmailVerified bool   `json:"email_verified"`
 	Exp           int64  `json:"exp"`
+	// Sid names the session, so a device can be signed out; Iat is when the
+	// token was made, in milliseconds.
+	Sid string `json:"sid,omitempty"`
+	Iat int64  `json:"iat,omitempty"`
+	// Scope limits a token to some routes. Empty is a full sign-in.
+	Scope string `json:"scope,omitempty"`
 }
 
 func generateRandomHex(n int) string {
@@ -1525,17 +1566,18 @@ func generateRandomHex(n int) string {
 }
 
 func GenerateToken(userID, email, name string, emailVerified bool) (string, error) {
+	return signToken(TokenClaims{ID: userID, Email: email, Name: name, EmailVerified: emailVerified}, 24*time.Hour)
+}
+
+// signToken makes a session of its own for the claims, valid for lifetime.
+func signToken(claims TokenClaims, lifetime time.Duration) (string, error) {
 	header := TokenHeader{Alg: "HS256", Typ: "JWT"}
 	headerJSON, _ := json.Marshal(header)
 	headerB64 := base64.RawURLEncoding.EncodeToString(headerJSON)
 
-	claims := TokenClaims{
-		ID:            userID,
-		Email:         email,
-		Name:          name,
-		EmailVerified: emailVerified,
-		Exp:           time.Now().Add(24 * time.Hour).Unix(),
-	}
+	claims.Sid = generateRandomHex(16)
+	claims.Iat = time.Now().UnixMilli()
+	claims.Exp = time.Now().Add(lifetime).Unix()
 	claimsJSON, _ := json.Marshal(claims)
 	claimsB64 := base64.RawURLEncoding.EncodeToString(claimsJSON)
 
@@ -1548,7 +1590,17 @@ func GenerateToken(userID, email, name string, emailVerified bool) (string, erro
 	return unsignedToken + "." + signature, nil
 }
 
+// VerifyToken takes a full sign-in token. A scoped one, such as the CLI's, is
+// refused here and so everywhere but the routes that ask for its scope.
 func VerifyToken(tokenStr string) (*TokenClaims, error) {
+	claims, err := verifyScopedToken(tokenStr)
+	if err == nil && claims.Scope != "" {
+		return nil, fmt.Errorf("this token is not for this")
+	}
+	return claims, err
+}
+
+func verifyScopedToken(tokenStr string) (*TokenClaims, error) {
 	parts := strings.Split(tokenStr, ".")
 	if len(parts) != 3 {
 		return nil, fmt.Errorf("invalid token format")
@@ -1577,6 +1629,9 @@ func VerifyToken(tokenStr string) (*TokenClaims, error) {
 
 	if time.Now().Unix() > claims.Exp {
 		return nil, fmt.Errorf("token has expired")
+	}
+	if !sessionAllowed(&claims) {
+		return nil, fmt.Errorf("this device was signed out")
 	}
 
 	return &claims, nil

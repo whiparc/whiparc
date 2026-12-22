@@ -168,7 +168,7 @@ export const HOSTED = {
 export const LOCAL_PLAY = {
   /** `whiparc arena play` is plan step 7 and is not built. The name is a proposal. */
   command: (num: string) => `whiparc arena play ${num}`,
-  login: 'whiparc login',
+  login: 'whiparc arena login',
   machine: 'dev-laptop',
   /** The prototype connects about four seconds after the screen opens. */
   connectAfterMs: 4000,
@@ -282,7 +282,7 @@ export type Billing = 'monthly' | 'yearly';
  *   - `os[*].command`, `alt` and `altPlaceholder`: the real install commands and download links.
  *   - `version` and `minVersion`: the released version and the first one that knows `arena play`.
  *   - `pairing`: GET /api/cli/pair for the waiting code, POST /api/cli/device-code/approve and /deny.
- *   - `handle` is the player's handle as `whiparc login` reports it.
+ *   - `handle` is the player's handle as `whiparc arena login` reports it.
  * The page opens in a state with ?pair=wait|code|paired|denied|expired and ?os=mac|win|linux.
  */
 export type CliOs = 'mac' | 'win' | 'linux';
@@ -795,7 +795,7 @@ export interface DeviceSession {
   id: string;
   name: string;
   kind: 'computer' | 'phone' | 'cli';
-  place: string;
+  place?: string;
   seen: string;
   current?: boolean;
 }

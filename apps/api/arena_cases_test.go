@@ -178,7 +178,7 @@ func TestArenaCaseFolderValidation(t *testing.T) {
 		{name: "bad slug", slug: "Not_A_Slug", want: "slug"},
 		{name: "unknown key", yaml: valid + "answers: [x]\n", want: "answers"},
 		{name: "second document", yaml: valid + "---\nnum: 2\n", want: "one YAML document"},
-		{name: "checks file", extra: "checks.yaml", want: "not imported yet"},
+		{name: "bad checks file", extra: "checks.yaml", want: "checks.yaml"},
 		{name: "no num", yaml: strings.Replace(valid, "num: 1", "num: 0", 1), want: "num"},
 		{name: "category", yaml: strings.Replace(valid, "category: Networking", "category: Knitting", 1), want: "category"},
 		{name: "difficulty", yaml: strings.Replace(valid, "difficulty: Medium", "difficulty: Brutal", 1), want: "difficulty"},
@@ -291,7 +291,7 @@ func seedCatalog(t *testing.T) {
 	importFolder(t, root)
 }
 
-func TestArenaCaseListIsPublicAndAddsProgressWithASession(t *testing.T) {
+func TestArenaCaseListIsPublicAndTheSameForEveryone(t *testing.T) {
 	withTestDB(t)
 	if got := arenaList(t, ""); len(got) != 0 {
 		t.Fatalf("empty catalog returned %v", got)
@@ -302,25 +302,23 @@ func TestArenaCaseListIsPublicAndAddsProgressWithASession(t *testing.T) {
 	if len(anonymous) != 2 || anonymous[0].Slug != "first-live" || anonymous[1].Slug != "second-live" {
 		t.Fatalf("want the two live cases in order, got %+v", anonymous)
 	}
-	if anonymous[0].Status != "" || anonymous[1].Status != "" {
-		t.Fatalf("anonymous callers get no progress: %+v", anonymous)
+	public := arenaRequest(t, "/api/arena/cases", "")
+	signedIn := arenaRequest(t, "/api/arena/cases", signedInPlayer(t, "usr_arena"))
+	if public.Body.String() != signedIn.Body.String() || strings.Contains(public.Body.String(), `"status"`) {
+		t.Fatalf("the list depends on the caller: %s / %s", public.Body.String(), signedIn.Body.String())
+	}
+	if !strings.HasPrefix(public.Header().Get("Cache-Control"), "public") || !strings.Contains(public.Body.String(), `"daily"`) {
+		t.Fatalf("headers %v body %s", public.Header(), public.Body.String())
 	}
 
-	token := signedInPlayer(t, "usr_arena")
-	signedIn := arenaList(t, token)
-	if signedIn[0].Status != "current" || signedIn[1].Status != "locked" {
-		t.Fatalf("progress = %q, %q", signedIn[0].Status, signedIn[1].Status)
-	}
-
-	// A stale token shows the public list rather than failing it.
-	if got := arenaList(t, "not-a-token"); len(got) != 2 || got[0].Status != "" {
-		t.Fatalf("bad token: %+v", got)
-	}
-	if _, err := db.Exec("DELETE FROM users WHERE id = ?", "usr_arena"); err != nil {
-		t.Fatal(err)
-	}
-	if got := arenaList(t, token); got[0].Status != "" {
-		t.Fatalf("a deleted account still has progress: %+v", got)
+	mux := http.NewServeMux()
+	registerArenaRoutes(mux)
+	r := httptest.NewRequest(http.MethodGet, "/api/arena/cases", nil)
+	r.Header.Set("If-None-Match", public.Header().Get("ETag"))
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	if w.Code != http.StatusNotModified || w.Body.Len() != 0 {
+		t.Fatalf("revalidation: %d %s", w.Code, w.Body.String())
 	}
 }
 
@@ -491,7 +489,7 @@ func TestArenaCasesOnPostgres(t *testing.T) {
 	expectResult(t, importFolder(t, root)["first-live"], "updated", 2)
 	expectResult(t, importFolder(t, root)["first-live"], "unchanged", 2)
 
-	if got := arenaList(t, signedInPlayer(t, fmt.Sprintf("usr_%s", schema))); len(got) != 2 || got[0].Status != "current" {
+	if got := arenaList(t, signedInPlayer(t, fmt.Sprintf("usr_%s", schema))); len(got) != 2 || got[0].Slug != "first-live" {
 		t.Fatalf("list on Postgres: %+v", got)
 	}
 	if c, err := loadLiveArenaCase("first-live"); err != nil || c.Title != "Renamed" {

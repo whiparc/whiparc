@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useArenaMe } from './arenaApi';
+import { arena } from './arenaClient';
 import { ArenaFrame } from './ArenaFrame';
 import { ArenaNav } from './ArenaNav';
 import { CLI_INSTALL, type CliOs } from './arenaSample';
@@ -13,7 +15,6 @@ import {
   detectOs,
   nextPair,
   readOs,
-  readPair,
   stepStates,
   type PairState,
 } from './cliLogic';
@@ -44,7 +45,7 @@ const TROUBLE: Array<{ title: string; body: ReactNode; say?: string }> = [
   },
   {
     title: 'Behind a company proxy',
-    body: `Set HTTPS_PROXY before whiparc login. More in ${CLI_INSTALL.docs}.`,
+    body: `Set HTTPS_PROXY before whiparc arena login. More in ${CLI_INSTALL.docs}.`,
   },
   {
     title: 'Old version',
@@ -52,13 +53,18 @@ const TROUBLE: Array<{ title: string; body: ReactNode; say?: string }> = [
   },
 ];
 
-/** The first `os` and `pair` of the page: the URL's sample switches, else the browser's own computer. */
-function readStart(): { os: CliOs; pair: PairState } {
-  if (typeof window === 'undefined') return { os: 'mac', pair: 'wait' };
+interface Machine {
+  machine: string;
+  os: string;
+}
+
+/** The first computer shown (?os= or the browser's own) and the code the terminal's link carries. */
+function readStart(): { os: CliOs; code: string } {
+  if (typeof window === 'undefined') return { os: 'mac', code: '' };
   const q = new URLSearchParams(window.location.search);
   return {
     os: readOs(q.get('os')) ?? detectOs(window.navigator.userAgent),
-    pair: readPair(q.get('pair')) ?? 'wait',
+    code: q.get('code') ?? '',
   };
 }
 
@@ -118,17 +124,25 @@ function Step({ n, state, title, children }: { n: number; state: 'todo' | 'done'
 function PairBox({
   pair,
   signedIn,
-  onLogin,
+  code,
+  machine,
+  handle,
+  onCode,
+  onRetry,
   onConfirm,
   onDeny,
 }: {
   pair: PairState;
   signedIn: boolean;
-  onLogin: () => void;
+  code: string;
+  machine: Machine | null;
+  handle: string;
+  onCode: (code: string) => void;
+  onRetry: () => void;
   onConfirm: () => void;
   onDeny: () => void;
 }) {
-  const { pairing } = CLI_INSTALL;
+  const [typed, setTyped] = useState('');
   if (!signedIn) {
     return (
       <div
@@ -142,7 +156,7 @@ function PairBox({
           </div>
           <div className="ar-note">Your machine pairs with your Whiparc account, so this page needs to know who you are.</div>
         </div>
-        <Link href="/login?redirect=/arena/cli" className="ar-ba" style={{ minHeight: 34 }}>
+        <Link href={`/login?redirect=${encodeURIComponent(code ? `/arena/cli?code=${code}` : '/arena/cli')}`} className="ar-ba" style={{ minHeight: 34 }}>
           Sign in
         </Link>
       </div>
@@ -159,17 +173,26 @@ function PairBox({
           <div className="ar-mono ar-pulse" style={{ fontSize: 11, fontWeight: 700, color: '#F59E0B' }}>
             WAITING FOR YOUR TERMINAL
           </div>
-          <div className="ar-note">When you run whiparc login, a code shows up here and in your terminal.</div>
+          <div className="ar-note">When you run whiparc arena login, a code shows up here and in your terminal.</div>
         </div>
-        {/* No pairing endpoint exists yet: this stands in for the terminal asking. */}
-        <button type="button" className="ar-bs" style={{ minHeight: 34 }} onClick={onLogin}>
-          Prototype: run whiparc login
-        </button>
+        <form
+          className="ar-row"
+          style={{ gap: 8, flexWrap: 'wrap' }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (typed.trim()) onCode(typed.trim().toUpperCase());
+          }}
+        >
+          <input className="ar-field" aria-label="Pairing code" placeholder="XXXX-XXXX" value={typed} onChange={(e) => setTyped(e.target.value)} style={{ width: 130 }} />
+          <button type="submit" className="ar-bs" style={{ minHeight: 34 }}>
+            Check code
+          </button>
+        </form>
       </div>
     );
   }
   if (pair === 'code') {
-    const { left, right } = codeParts(pairing.code);
+    const { left, right } = codeParts(code);
     const box = (c: string, i: number) => (
       <span
         key={`${c}${i}`}
@@ -206,7 +229,7 @@ function PairBox({
       >
         <div className="ar-kick">* A MACHINE WANTS TO PAIR *</div>
         <div style={{ fontSize: 14, fontWeight: 700, color: '#FFD4B0', margin: '6px 0 10px' }}>Does your terminal show this code?</div>
-        <div className="ar-row" style={{ gap: 6, flexWrap: 'wrap' }} role="img" aria-label={`Pairing code ${pairing.code}`}>
+        <div className="ar-row" style={{ gap: 6, flexWrap: 'wrap' }} role="img" aria-label={`Pairing code ${code}`}>
           {left.map(box)}
           <span className="ar-mono" aria-hidden="true" style={{ color: '#8A6450', fontSize: 20 }}>
             –
@@ -214,7 +237,7 @@ function PairBox({
           {right.map(box)}
         </div>
         <p className="ar-note" style={{ margin: '10px 0 12px' }}>
-          Asked from {pairing.machine} · {pairing.machineOs} · a few seconds ago. The code stops working in {Math.round(pairing.expiresInS / 60)} minutes.
+          Asked from {machine?.machine} · {machine?.os}. The code stops working {Math.round(CLI_INSTALL.pairing.expiresInS / 60)} minutes after it was made.
         </p>
         <div className="ar-row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <button type="button" className="ar-ba" onClick={onConfirm}>
@@ -237,9 +260,9 @@ function PairBox({
         <CheckIcon size={16} color="#22C55E" />
         <div style={{ flex: 1 }}>
           <div className="ar-mono" style={{ fontSize: 11, fontWeight: 700, color: '#22C55E' }}>
-            PAIRED · {pairing.machine}
+            PAIRED · {machine?.machine}
           </div>
-          <div className="ar-note">Your terminal says &quot;Signed in as {pairing.handle}&quot;. You can close the code in the terminal.</div>
+          <div className="ar-note">Your terminal says &quot;Signed in as {handle}&quot;. You can close the code in the terminal.</div>
         </div>
       </div>
     );
@@ -258,12 +281,12 @@ function PairBox({
         </div>
         <div className="ar-note">
           {expired
-            ? `Codes last ${Math.round(CLI_INSTALL.pairing.expiresInS / 60)} minutes. Run whiparc login again for a new one.`
-            : "Nothing was connected. If you didn't run whiparc login yourself, change your password."}
+            ? `Codes last ${Math.round(CLI_INSTALL.pairing.expiresInS / 60)} minutes. Run whiparc arena login again for a new one.`
+            : "Nothing was connected. If you didn't run whiparc arena login yourself, change your password."}
         </div>
       </div>
       {!expired && (
-        <button type="button" className="ar-bs" style={{ minHeight: 34 }} onClick={onLogin}>
+        <button type="button" className="ar-bs" style={{ minHeight: 34 }} onClick={onRetry}>
           Try again
         </button>
       )}
@@ -274,16 +297,30 @@ function PairBox({
 /**
  * The CLI install page the hosted-time card's "Download the CLI" opens: the
  * four steps for the visitor's computer, the pairing and the troubleshooting
- * card. All on sample data (see CLI_INSTALL in arenaSample.ts): no download
- * links, and no endpoint is called.
+ * card. The pairing is real; the download links are still placeholders.
  */
 export function ArenaCli() {
   const token = useAuthStore((s) => s.token);
   const signedIn = !!token;
   const [start] = useState(readStart);
   const [os, setOs] = useState<CliOs>(start.os);
-  const [pair, setPair] = useState<PairState>(start.pair);
+  const [pair, setPair] = useState<PairState>('wait');
   const [last, setLast] = useState<'os' | 'copied' | null>(null);
+  const [code, setCode] = useState(start.code);
+  const [machine, setMachine] = useState<Machine | null>(null);
+  const handle = useArenaMe((s) => s.me?.handle) ?? 'your handle';
+  const loadMe = useArenaMe((s) => s.load);
+  useEffect(() => {
+    if (token) void loadMe(token);
+  }, [token, loadMe]);
+  useEffect(() => {
+    if (!token || !code) return;
+    void arena<Machine>(`/api/arena/cli/device?code=${encodeURIComponent(code)}`, { token }).then((res) => {
+      if (res.ok) setMachine(res.data);
+      setPair(res.ok ? 'code' : 'expired');
+      setLast(null);
+    });
+  }, [token, code]);
   const [copied, setCopied] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -311,9 +348,21 @@ export function ArenaCli() {
     );
   }
 
-  function pairing(event: 'login' | 'confirm' | 'deny') {
+  function pairing(event: 'confirm' | 'deny') {
     setPair((p) => nextPair(p, event));
     setLast(null);
+  }
+
+  async function approve() {
+    const res = await arena('/api/arena/cli/approve', { token, method: 'POST', body: { code } });
+    if (res.ok) pairing('confirm');
+    else setPair('expired');
+  }
+
+  function retry() {
+    setCode('');
+    setMachine(null);
+    setPair('wait');
   }
 
   const copy1 = CLI_INSTALL.os[os];
@@ -409,8 +458,12 @@ export function ArenaCli() {
               <PairBox
                 pair={pair}
                 signedIn={signedIn}
-                onLogin={() => pairing('login')}
-                onConfirm={() => pairing('confirm')}
+                code={code}
+                machine={machine}
+                handle={handle}
+                onCode={setCode}
+                onRetry={retry}
+                onConfirm={() => void approve()}
                 onDeny={() => pairing('deny')}
               />
             </Step>

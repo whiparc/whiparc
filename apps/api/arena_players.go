@@ -70,14 +70,26 @@ func arenaAwardSolve(userID, caseID, attemptID string, points int, at time.Time)
 	if points < 0 {
 		return false, fmt.Errorf("arena award of %d points", points)
 	}
-	at = arenaStamp(at)
-
 	tx, err := db.Begin()
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	ok, err := arenaAwardSolveTx(tx, userID, caseID, attemptID, points, at)
+	if err != nil || !ok {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// arenaAwardSolveTx is arenaAwardSolve inside the caller's transaction, which
+// also writes what else a passing Run changes.
+func arenaAwardSolveTx(tx *dbTx, userID, caseID, attemptID string, points int, at time.Time) (bool, error) {
+	at = arenaStamp(at)
 	var attempt any
 	if attemptID != "" {
 		attempt = attemptID
@@ -114,9 +126,6 @@ func arenaAwardSolve(userID, caseID, attemptID string, points int, at time.Time)
 		return false, err
 	}
 	if err := arenaBumpDay(tx, userID, arenaDay(at), 0, 1); err != nil {
-		return false, err
-	}
-	if err := tx.Commit(); err != nil {
 		return false, err
 	}
 	return true, nil

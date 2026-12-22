@@ -56,7 +56,7 @@ export function cliCommands(os: CliOs) {
   return {
     install: CLI_INSTALL.os[os].command,
     version: CLI_INSTALL.versionCommand,
-    login: 'whiparc login',
+    login: 'whiparc arena login',
     play: `whiparc arena play ${CLI_INSTALL.exampleCase}`,
   };
 }

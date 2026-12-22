@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useAuthStore } from '../../store/useAuthStore';
 import { BackIcon } from './accountIcons';
 import { ACCOUNT_EMAIL_NAMES, EMAIL_KINDS } from './arenaSample';
 import { useEmailPrefs } from './emailPrefs';
@@ -9,11 +10,15 @@ import { useEmailPrefs } from './emailPrefs';
 export function AccountNotify({ email, onBack }: { email: string; onBack: () => void }) {
   const off = useEmailPrefs((s) => s.off);
   const [saved, setSaved] = useState(false);
+  const token = useAuthStore((s) => s.token) ?? '';
+  useEffect(() => {
+    if (token) void useEmailPrefs.getState().load(token);
+  }, [token]);
   const allOff = EMAIL_KINDS.every((k) => off[k.id]);
 
-  function flip(change: () => void) {
-    change();
-    setSaved(true);
+  function flip(change: Promise<boolean>) {
+    setSaved(false);
+    void change.then(setSaved);
   }
 
   return (
@@ -45,7 +50,7 @@ export function AccountNotify({ email, onBack }: { email: string; onBack: () => 
               aria-checked={!off[k.id]}
               aria-label={`${k.plural}`}
               className={off[k.id] ? 'tg' : 'tg on'}
-              onClick={() => flip(() => useEmailPrefs.getState().set(k.id, !!off[k.id]))}
+              onClick={() => flip(useEmailPrefs.getState().set(token, k.id, !!off[k.id]))}
             >
               <i />
             </button>
@@ -56,7 +61,7 @@ export function AccountNotify({ email, onBack }: { email: string; onBack: () => 
             <div className="nm">PAUSE ALL GAME EMAILS</div>
             <div className="ds">Turns off the four above. Account emails still arrive.</div>
           </div>
-          <button type="button" className="p-gh" onClick={() => flip(() => useEmailPrefs.getState().setAll(allOff))}>
+          <button type="button" className="p-gh" onClick={() => flip(useEmailPrefs.getState().setAll(token, allOff))}>
             {allOff ? 'TURN BACK ON' : 'PAUSE ALL'}
           </button>
         </div>

@@ -107,9 +107,17 @@ type exportArenaDay struct {
 // exportArena is the caller's Arena profile, the points ledger behind it and
 // their daily activity counts.
 type exportArena struct {
-	Player *exportArenaPlayer  `json:"player"`
-	Points []exportArenaPoints `json:"points"`
-	Daily  []exportArenaDay    `json:"daily"`
+	Player   *exportArenaPlayer   `json:"player"`
+	Points   []exportArenaPoints  `json:"points"`
+	Daily    []exportArenaDay     `json:"daily"`
+	Attempts []exportArenaAttempt `json:"attempts"`
+}
+
+type exportArenaAttempt struct {
+	CaseSlug  *string         `json:"case_slug"`
+	Status    string          `json:"status"`
+	Canvas    json.RawMessage `json:"canvas"`
+	CreatedAt string          `json:"created_at"`
 }
 
 type accountExport struct {
@@ -253,7 +261,7 @@ func handleExportAccount(w http.ResponseWriter, r *http.Request) {
 // exportArenaData reads the caller's Arena rows. Each query's rows are closed
 // before the next one runs (SQLite has one connection).
 func exportArenaData(userID string) (exportArena, error) {
-	out := exportArena{Points: []exportArenaPoints{}, Daily: []exportArenaDay{}}
+	out := exportArena{Points: []exportArenaPoints{}, Daily: []exportArenaDay{}, Attempts: []exportArenaAttempt{}}
 
 	var p exportArenaPlayer
 	var handle, lastDay, created sql.NullString
@@ -310,6 +318,29 @@ func exportArenaData(userID string) (exportArena, error) {
 		out.Daily = append(out.Daily, d)
 	}
 	drows.Close()
+
+	arows, err := db.Query(`SELECT c.slug, a.status, a.canvas_json, a.created_at
+		FROM arena_attempts a LEFT JOIN arena_cases c ON c.id = a.case_id
+		WHERE a.user_id = ? ORDER BY a.created_at, a.id`, userID)
+	if err != nil {
+		return out, err
+	}
+	defer arows.Close()
+	for arows.Next() {
+		var a exportArenaAttempt
+		var slug, canvas, ts sql.NullString
+		if err := arows.Scan(&slug, &a.Status, &canvas, &ts); err != nil {
+			return out, err
+		}
+		if slug.Valid {
+			a.CaseSlug = &slug.String
+		}
+		a.Canvas, a.CreatedAt = rawJSON(canvas.String), ts.String
+		out.Attempts = append(out.Attempts, a)
+	}
+	if err := arows.Err(); err != nil {
+		return out, err
+	}
 	return out, nil
 }
 
