@@ -12,7 +12,7 @@ const LINKS: Array<{ id: ArenaSection; label: string; href: string }> = [
   { id: 'home', label: 'Home', href: '/' },
   { id: 'archive', label: 'The Archive', href: '/arena/archive' },
   { id: 'challenges', label: 'Challenges', href: '/arena/challenges' },
-  { id: 'leaderboard', label: 'Leaderboard', href: '/arena/profile' },
+  { id: 'leaderboard', label: 'Leaderboard', href: '/arena/leaderboard' },
 ];
 
 /**

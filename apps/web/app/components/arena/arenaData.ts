@@ -207,7 +207,7 @@ export const PLAYER = {
   name: 'Bishal Prasad',
   initials: 'BP',
   title: 'Infra Journeyman',
-  rank: 184,
+  rank: 161,
   percentile: 'Top 8%',
   streakDays: 12,
   headerPoints: 1240,

@@ -44,7 +44,7 @@ function me(handle: string | null) {
     leaderboard_blockers: handle === null ? ["no_handle"] : [],
     season: "S1",
     points: { season: 2340, total: 2340 },
-    rank: 184,
+    rank: 161,
     percentile: 92,
     solved: 9,
     streak: { current: 12, best: 21 },
@@ -79,7 +79,7 @@ const gatedLinks = [
   ["SEE ALL 15", "/arena/challenges"],
   ["The Archive", "/arena/archive"],
   ["Challenges", "/arena/challenges"],
-  ["Leaderboard", "/arena/profile"],
+  ["Leaderboard", "/arena/leaderboard"],
 ];
 
 for (const [name, destination] of gatedLinks) {

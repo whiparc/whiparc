@@ -63,7 +63,7 @@ describe('lines built from the screen data', () => {
       streakDays: PLAYER.streakDays,
       badges: BADGES.length,
     });
-    expect(profile.moments.arrive.line).toBe("Rank 184. Top 8 percent. I'd clap, but the gloves muffle it.");
+    expect(profile.moments.arrive.line).toBe("Rank 161. Top 8 percent. I'd clap, but the gloves muffle it.");
     expect(profile.moments.streak.line).toBe("Twelve days in a row. Don't break it. I've grown attached.");
   });
 

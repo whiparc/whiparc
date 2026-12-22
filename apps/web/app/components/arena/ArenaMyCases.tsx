@@ -8,12 +8,10 @@ import { ArenaFrame } from './ArenaFrame';
 import { ArenaNav } from './ArenaNav';
 import { useArenaMe } from './arenaApi';
 import { CommunityTabs, CreditChip } from './CommunityParts';
-import { readMyCasesQuery } from './communityLogic';
+import { SAMPLE_DESK, deleteDraft, readMyCasesQuery, review, withdraw, type CommunityDesk } from './communityLogic';
 import {
   COMMUNITY_HANDLE,
-  MY_CASES,
   PUBLISHED_STATS,
-  REVIEW_QUEUE,
   SUBMISSION_LABEL,
   type Submission,
   type SubmissionStatus,
@@ -31,7 +29,17 @@ function StatusTag({ status }: { status: SubmissionStatus }) {
   return <span className={`ar-tag ${TAG_CLASS[status]}`}>{SUBMISSION_LABEL[status]}</span>;
 }
 
-function Detail({ item, handle }: { item: Submission; handle: string }) {
+function Detail({
+  item,
+  handle,
+  onDelete,
+  onWithdraw,
+}: {
+  item: Submission;
+  handle: string;
+  onDelete: () => void;
+  onWithdraw: () => void;
+}) {
   return (
     <>
       <div className="ar-com-row">
@@ -65,14 +73,14 @@ function Detail({ item, handle }: { item: Submission; handle: string }) {
           <Link href="/arena/community/submit" className="ar-bp">
             Continue editing
           </Link>
-          <button type="button" className="ar-bs">
+          <button type="button" className="ar-bs" onClick={onDelete}>
             Delete draft
           </button>
         </div>
       )}
       {item.status === 'review' && (
         <div className="ar-com-actions">
-          <button type="button" className="ar-bs">
+          <button type="button" className="ar-bs" onClick={onWithdraw}>
             Withdraw
           </button>
         </div>
@@ -115,14 +123,26 @@ function Detail({ item, handle }: { item: Submission; handle: string }) {
   );
 }
 
-function Queue() {
+function Queue({
+  queue,
+  onReview,
+}: {
+  queue: CommunityDesk['queue'];
+  onReview: (id: string, accept: boolean, note: string) => void;
+}) {
+  // The note belongs to the case that is open, the first in the queue.
+  const [note, setNote] = useState('');
+  const decide = (id: string, accept: boolean) => {
+    onReview(id, accept, note);
+    setNote('');
+  };
   return (
     <div className="ar-card ar-com-queue">
       <div className="ar-com-list-head">
-        <span className="ar-lab">REVIEW QUEUE · {REVIEW_QUEUE.length}</span>
+        <span className="ar-lab">REVIEW QUEUE · {queue.length}</span>
         <span className="ar-tag ar-t-kind">ARENA STAFF ONLY · PROPOSAL</span>
       </div>
-      {REVIEW_QUEUE.map((item, i) => (
+      {queue.map((item, i) => (
         <div key={item.id} className="ar-com-q" data-open={i === 0 ? '' : undefined}>
           <div className="ar-com-q-head">
             <div className="ar-com-item-text">
@@ -146,13 +166,18 @@ function Queue() {
               </div>
               <label style={{ display: 'block', marginTop: 12 }}>
                 <span className="ar-mono ar-com-label">NOTE TO THE AUTHOR</span>
-                <textarea className="ar-com-input" placeholder="What to change, or why it’s accepted" />
+                <textarea
+                  className="ar-com-input"
+                  placeholder="What to change, or why it’s accepted"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
               </label>
               <div className="ar-com-row" style={{ gap: 8, marginTop: 10 }}>
-                <button type="button" className="ar-ba">
+                <button type="button" className="ar-ba" onClick={() => decide(item.id, true)}>
                   Accept
                 </button>
-                <button type="button" className="ar-bs ar-com-no">
+                <button type="button" className="ar-bs ar-com-no" onClick={() => decide(item.id, false)}>
                   Ask for changes
                 </button>
               </div>
@@ -177,7 +202,9 @@ export function ArenaMyCases() {
   const [picked, setPicked] = useState(query.picked);
   // Phones show the list or one case, never both.
   const [open, setOpen] = useState(query.open);
-  const item = MY_CASES.find((c) => c.id === picked)!;
+  const [desk, setDesk] = useState(SAMPLE_DESK);
+  // A deleted draft leaves the first case in its place.
+  const item = desk.cases.find((c) => c.id === picked) ?? desk.cases[0];
   const handle = me?.handle ?? COMMUNITY_HANDLE;
 
   return (
@@ -201,20 +228,20 @@ export function ArenaMyCases() {
           </button>
         </div>
         {view === 'queue' ? (
-          <Queue />
+          <Queue queue={desk.queue} onReview={(id, accept, note) => setDesk((d) => review(d, id, accept, note))} />
         ) : (
           <div className="ar-com-mine" data-open={open ? '' : undefined}>
             <div className="ar-com-list">
               <div className="ar-card" style={{ overflow: 'hidden' }}>
                 <div className="ar-lab" style={{ padding: '12px 16px' }}>
-                  MY CASES · {MY_CASES.length}
+                  MY CASES · {desk.cases.length}
                 </div>
-                {MY_CASES.map((c) => (
+                {desk.cases.map((c) => (
                   <button
                     key={c.id}
                     type="button"
                     className="ar-com-item"
-                    aria-pressed={c.id === picked}
+                    aria-pressed={c.id === item.id}
                     onClick={() => {
                       setPicked(c.id);
                       setOpen(true);
@@ -233,7 +260,15 @@ export function ArenaMyCases() {
               <button type="button" className="ar-bs ar-com-back" onClick={() => setOpen(false)}>
                 My cases
               </button>
-              <Detail item={item} handle={handle} />
+              <Detail
+                item={item}
+                handle={handle}
+                onDelete={() => {
+                  setDesk((d) => deleteDraft(d, item.id));
+                  setOpen(false);
+                }}
+                onWithdraw={() => setDesk((d) => withdraw(d, item.id))}
+              />
             </div>
           </div>
         )}

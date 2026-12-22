@@ -445,6 +445,14 @@
   .am.am-layer .dz-body {
     padding-bottom: 16px;
   }
+  /* The devices list ends above him and his mute button, like the delete
+     sheet, so Sign out everywhere else is never under them. */
+  .am.am-layer:has(.d-list) .pad-in {
+    margin-bottom: 126px;
+  }
+  .am.am-layer:has(.d-list) .pad-foot {
+    padding-bottom: calc(8px + var(--ar-dial-lift, 0px));
+  }
 }
 
 /* Sign in and sign up: peeking over the card's top edge, both hands on it. */

@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { readAccountLink } from '../accountLogic';
 import { closedOnCli, readCliOption } from '../cliSolveLogic';
-import { canSend, readMyCasesQuery, readSubmitQuery } from '../communityLogic';
+import {
+  SAMPLE_DESK,
+  canSend,
+  deleteDraft,
+  readMyCasesQuery,
+  readSubmitQuery,
+  review,
+  withdraw,
+  type CommunityDesk,
+} from '../communityLogic';
 import { deviceRows } from '../deviceSessions';
 import { asksForTheAnswer, casePays, paidLabel, paidNote, readHintQuery, replyTo } from '../hintLogic';
 import { readUnsubscribeQuery, unsubscribeCopy } from '../unsubscribeLogic';
@@ -82,5 +91,32 @@ describe('signed-in devices', () => {
     expect(deviceRows(['d2'], [])).toMatchObject({ live: 3 });
     expect(deviceRows(['d2'], []).rows).toHaveLength(4);
     expect(deviceRows([], ['d2']).rows).toHaveLength(3);
+  });
+});
+
+describe('my cases and the review queue', () => {
+  const find = (desk: CommunityDesk, id: string) => desk.cases.find((c) => c.id === id);
+
+  it('deletes only a draft', () => {
+    expect(find(deleteDraft(SAMPLE_DESK, 's1'), 's1')).toBeUndefined();
+    expect(deleteDraft(SAMPLE_DESK, 's2').cases).toHaveLength(SAMPLE_DESK.cases.length);
+  });
+
+  it('sends a withdrawn case back to draft and out of the queue', () => {
+    const desk = withdraw(SAMPLE_DESK, 's2');
+    expect(find(desk, 's2')?.status).toBe('draft');
+    expect(desk.queue.map((q) => q.id)).toEqual(['q2', 'q3']);
+  });
+
+  it('moves your case on when it is reviewed', () => {
+    const accepted = review(SAMPLE_DESK, 'q1', true, '');
+    expect(find(accepted, 's2')).toMatchObject({ status: 'accepted', when: 'ACCEPTED DEC 22' });
+    expect(accepted.queue).toHaveLength(2);
+    const sent = review(SAMPLE_DESK, 'q1', false, ' Break the seed. ');
+    expect(find(sent, 's2')).toMatchObject({ status: 'changes', reviewerNote: 'Break the seed.' });
+  });
+
+  it('leaves your cases alone when the case is someone else’s', () => {
+    expect(review(SAMPLE_DESK, 'q2', true, '').cases).toEqual(SAMPLE_DESK.cases);
   });
 });
