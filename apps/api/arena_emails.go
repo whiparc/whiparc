@@ -265,6 +265,7 @@ func runArenaJobs(now time.Time) {
 	today := arenaDay(now)
 	if claimArenaJob("prune", today) {
 		pruneArena(now)
+		pruneArcie(now)
 	}
 	if !strings.EqualFold(os.Getenv("ARENA_EMAILS"), "on") {
 		return

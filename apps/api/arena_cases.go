@@ -131,6 +131,7 @@ func registerArenaRoutes(mux *http.ServeMux) {
 	registerArenaCommunityRoutes(mux)
 	registerArenaEmailRoutes(mux)
 	registerArenaPlanRoutes(mux)
+	registerArcieRoutes(mux)
 }
 
 // optionalUser reads the session on a public route. A missing, invalid or

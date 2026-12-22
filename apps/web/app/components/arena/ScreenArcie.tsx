@@ -5,6 +5,8 @@ import { animate, motion, useMotionValue, useSpring } from 'framer-motion';
 import { Arcie } from './Arcie';
 import { ArcieSound } from './ArcieSound';
 import { useArcieStore } from './arcieStore';
+import { arcieKind, loadArcie, tellArcie, useArcieLive, type ArcieScreen } from './arcieLive';
+import { useAuthStore } from '../../store/useAuthStore';
 import { NUDGE_SHOWN_MS, SCREEN_IDLE_STEP_MS, WALK_FRAME_MS, WALK_MS, gazeToward, idleTurn, nudgeAt } from './arcieLogic';
 import { WALK_REST, composePose } from './arciePoses';
 import type { Script } from './screenScripts';
@@ -22,6 +24,15 @@ export type Spot =
   | 'account'
   | 'account-delete'
   | 'hold';
+
+/** The screens AI Arcie has lines for. */
+const AI_SCREENS: Partial<Record<Spot, ArcieScreen>> = {
+  challenges: 'challenges',
+  archive: 'archive',
+  case: 'case',
+  console: 'console',
+  profile: 'profile',
+};
 
 /** Which way each spot's drawing faces: toward the content beside it. */
 const MIRRORED: Record<Spot, boolean> = {
@@ -84,6 +95,8 @@ interface Props {
   script: Script;
   /** The moment the screen's state calls for. A change shows it. */
   moment: string;
+  /** The case this screen is about, for AI Arcie. */
+  caseSlug?: string;
   /** Walk in from this side on arrival. */
   walkFrom?: 'left' | 'right';
 }
@@ -93,7 +106,7 @@ interface Props {
  * `data-arcie-say`. The last thing to happen wins: a change of `moment`, such
  * a hover, or a click on him.
  */
-function Guide({ spot, script, moment, walkFrom }: Props) {
+function Guide({ spot, script, moment, caseSlug, walkFrom }: Props) {
   const still = useMediaQuery('(prefers-reduced-motion: reduce)');
   const docked = useMediaQuery(DOCKED_AT[spot]);
   const holding = spot === 'hold';
@@ -136,12 +149,35 @@ function Guide({ spot, script, moment, walkFrom }: Props) {
     };
   }, [walkSide, walkX]);
 
-  const active =
+  // AI Arcie hears about arrivals, results and long quiet spells. His written
+  // line stays up until, and unless, one comes back for this moment.
+  const aiScreen = AI_SCREENS[spot];
+  const token = useAuthStore((s) => s.token);
+  const aiReady = useArcieLive((s) => !!s.settings?.ai_on && s.settings.ai_available);
+  const live = useArcieLive((s) => s.line);
+  useEffect(() => {
+    if (aiScreen) void loadArcie(token);
+  }, [aiScreen, token]);
+  useEffect(() => {
+    const kind = arcieKind(shown.from, shown.turn === 0);
+    if (aiScreen && aiReady && kind) tellArcie(aiScreen, kind, shown.turn, caseSlug);
+  }, [aiScreen, aiReady, shown.from, shown.turn, caseSlug]);
+  const quiet = idle !== null;
+  useEffect(() => {
+    if (aiScreen && aiReady && quiet) tellArcie(aiScreen, 'idle', shown.turn, caseSlug);
+  }, [aiScreen, aiReady, quiet, shown.turn, caseSlug]);
+
+  const written =
     nudge !== null && script.nudges
       ? script.nudges[nudge].moment
       : idle !== null
         ? heardOnce(script.idle[idle], heard.includes(idle))
         : (script.moments[shown.key] ?? script.moments[script.tour[0]]);
+  const answered =
+    live && live.screen === aiScreen && live.turn === shown.turn && nudge === null && (live.kind === 'idle') === quiet &&
+    // A click or a hover has moved him on from what the line was about.
+    (quiet || shown.key === shown.from);
+  const active = answered ? { ...written, label: 'LIVE', line: live.line, arms: live.arms, face: live.face } : written;
   const mirrored = docked || MIRRORED[spot];
   const pose = composePose(active.arms, active.face, mirrored);
 

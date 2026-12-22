@@ -46,6 +46,9 @@ services:
       - IS_DOCKER=true
       - VERBOSE=true
       - CHECKD_ADDR=checkd:50051
+      - ARCIE_MODEL_URL=${ARCIE_MODEL_URL:-}
+      - ARCIE_VOICE_URL=${ARCIE_VOICE_URL:-}
+      - ARCIE_AUDIO_DIR=/app/data/arcie-audio
       - DB_DRIVER=postgres
       - DATABASE_URL=postgres://postgres:${DEV_POSTGRES_PASSWORD:?set DEV_POSTGRES_PASSWORD in .env.dev}@postgres:5432/whiparc_dev?sslmode=disable
     volumes:

@@ -119,7 +119,7 @@ export function CaseArcie({ arenaCase, preview = false }: { arenaCase: ArenaCase
       }),
     [arenaCase, preview],
   );
-  return <ScreenArcie spot="case" script={script} moment={preview ? 'preview' : 'arrive'} />;
+  return <ScreenArcie spot="case" script={script} moment={preview ? 'preview' : 'arrive'} caseSlug={arenaCase.slug} />;
 }
 
 /**
@@ -133,7 +133,9 @@ export function ConsoleArcie({
   failing,
   moment,
   closed,
+  caseSlug,
 }: {
+  caseSlug?: string;
   passed: number;
   total: number;
   failing?: string;
@@ -150,7 +152,7 @@ export function ConsoleArcie({
     return () => clearTimeout(timer);
   }, [closed]);
 
-  return <ScreenArcie spot="console" script={script} moment={moment ?? (stuck ? 'stuck' : 'ready')} />;
+  return <ScreenArcie spot="console" script={script} moment={moment ?? (stuck ? 'stuck' : 'ready')} caseSlug={caseSlug} />;
 }
 
 /** `handle` is a handle-form moment (pick, bad, taken, saved) while that card is open. */

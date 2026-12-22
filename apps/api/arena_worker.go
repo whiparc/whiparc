@@ -540,6 +540,7 @@ func arenaProbes(state []byte) (map[string]any, error) {
 // startArenaBackground starts what the API does for the Arena besides answering
 // requests.
 func startArenaBackground(ctx context.Context) {
+	initArcie()
 	go arenaListen(ctx)
 	go runArenaScheduler(ctx)
 	if !strings.EqualFold(os.Getenv("ARENA_WORKER"), "off") {

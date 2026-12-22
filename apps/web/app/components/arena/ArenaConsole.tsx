@@ -425,7 +425,7 @@ function Console({ token, slug }: { token: string; slug: string }) {
     <ArenaFrame
       unit="HANDLER UNIT · WD-03"
       meta={`CASE FILE NO. ${caseNumber(c.num)}`}
-      guide={<ConsoleArcie passed={passed} total={data.checks.length} moment={moment} closed={data.closed} />}
+      guide={<ConsoleArcie passed={passed} total={data.checks.length} moment={moment} closed={data.closed} caseSlug={c.slug} />}
     >
       <div
         className="ar-row"

@@ -515,3 +515,23 @@ test("the error page only exists for the sign-in timeout", async ({ page }) => {
   const res = await page.goto("/error?code=SOMETHING_ELSE");
   expect(res?.status()).toBe(404);
 });
+
+test("AI Arcie: a line from the server replaces the written one", async ({ page }) => {
+  await seedSession(page);
+  await page.route("**/api/arcie/settings", (route) =>
+    route.fulfill({ json: { ai_on: true, voice_on: false, ai_available: true, voice_available: false } }),
+  );
+  let say: (line: string) => void = () => {};
+  await page.routeWebSocket(/\/api\/ws\/me/, (socket) => {
+    say = (line) => socket.send(line);
+  });
+  const sent: unknown[] = [];
+  await page.route("**/api/arcie/events", async (route) => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({ status: 202 });
+    say(JSON.stringify({ type: "line", kind: "open", line: "A line made just for you.", arms: "wave", face: "smile" }));
+  });
+  await page.goto("/arena/challenges");
+  await expect(page.getByRole("status").filter({ hasText: "A line made just for you." })).toBeVisible({ timeout: 15_000 });
+  expect(sent[0]).toEqual({ screen: "challenges", events: [{ kind: "open" }] });
+});

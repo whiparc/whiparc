@@ -882,6 +882,43 @@ var migrations = []migration{
 			})
 		},
 	},
+	{
+		version:     25,
+		description: "add_arcie_tables",
+		up: func(tx sqlExecer) error {
+			return execArenaDDL(tx, []arenaDDL{
+				{"arcie_profiles", `CREATE TABLE arcie_profiles (
+					user_id TEXT PRIMARY KEY,
+					ai_on BOOLEAN NOT NULL DEFAULT TRUE,
+					voice_on BOOLEAN NOT NULL DEFAULT FALSE,
+					last_line_at BIGINT NOT NULL DEFAULT 0,
+					recent_json TEXT NOT NULL DEFAULT '[]',
+					struggles_json TEXT NOT NULL DEFAULT '{}',
+					pending_json TEXT NOT NULL DEFAULT '',
+					pending_at BIGINT NOT NULL DEFAULT 0,
+					updated_at DATETIME NOT NULL
+				)`},
+				{"arcie_events", `CREATE TABLE arcie_events (
+					user_id TEXT NOT NULL,
+					screen TEXT NOT NULL,
+					kind TEXT NOT NULL,
+					case_slug TEXT NOT NULL DEFAULT '',
+					created_at BIGINT NOT NULL
+				)`},
+				{"arcie_events index", `CREATE INDEX idx_arcie_events_created ON arcie_events (created_at)`},
+				{"arcie_events user index", `CREATE INDEX idx_arcie_events_user ON arcie_events (user_id)`},
+				{"arcie_lines", `CREATE TABLE arcie_lines (
+					id TEXT PRIMARY KEY,
+					cache_key TEXT NOT NULL,
+					line TEXT NOT NULL,
+					arms TEXT NOT NULL,
+					face TEXT NOT NULL,
+					created_at BIGINT NOT NULL
+				)`},
+				{"arcie_lines index", `CREATE INDEX idx_arcie_lines_key ON arcie_lines (cache_key)`},
+			})
+		},
+	},
 }
 
 // arenaDDL is one statement of an Arena migration.

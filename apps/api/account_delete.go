@@ -252,6 +252,8 @@ func handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 		"DELETE FROM arena_runs WHERE user_id = ?",
 		"DELETE FROM arena_hints WHERE user_id = ?",
 		"DELETE FROM arena_email_prefs WHERE user_id = ?",
+		"DELETE FROM arcie_profiles WHERE user_id = ?",
+		"DELETE FROM arcie_events WHERE user_id = ?",
 		"DELETE FROM arena_device_codes WHERE user_id = ?",
 		"DELETE FROM arena_submissions WHERE user_id = ?",
 		"DELETE FROM auth_sessions WHERE user_id = ?",

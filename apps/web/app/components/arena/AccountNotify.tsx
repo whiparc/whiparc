@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { BackIcon } from './accountIcons';
+import { loadArcie, saveArcie, useArcieLive } from './arcieLive';
 import { ACCOUNT_EMAIL_NAMES, EMAIL_KINDS } from './arenaSample';
 import { useEmailPrefs } from './emailPrefs';
 
@@ -13,8 +14,10 @@ export function AccountNotify({ email, onBack }: { email: string; onBack: () => 
   const token = useAuthStore((s) => s.token) ?? '';
   useEffect(() => {
     if (token) void useEmailPrefs.getState().load(token);
+    void loadArcie(token || null);
   }, [token]);
   const allOff = EMAIL_KINDS.every((k) => off[k.id]);
+  const arcie = useArcieLive((s) => s.settings);
 
   function flip(change: Promise<boolean>) {
     setSaved(false);
@@ -84,6 +87,28 @@ export function AccountNotify({ email, onBack }: { email: string; onBack: () => 
         ))}
       </div>
       <p className="p-hint n-note">These only arrive when something happens to your account, so they can’t be turned off.</p>
+
+      {arcie?.ai_available && (
+        <>
+          <div className="n-lab">ARCIE</div>
+          <div className="n-row">
+            <div className="n-txt">
+              <div className="nm">AI LINES</div>
+              <div className="ds">Arcie writes some of his own lines about what you are doing. Off keeps only the written ones.</div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={arcie.ai_on}
+              aria-label="AI lines from Arcie"
+              className={arcie.ai_on ? 'tg on' : 'tg'}
+              onClick={() => flip(saveArcie({ ai_on: !arcie.ai_on }))}
+            >
+              <i />
+            </button>
+          </div>
+        </>
+      )}
     </>
   );
 }

@@ -127,6 +127,7 @@ type accountExport struct {
 	Teams         []exportTeam     `json:"teams"`
 	Templates     []exportTemplate `json:"templates"`
 	Arena         exportArena      `json:"arena"`
+	Arcie         *exportArcie     `json:"arcie,omitempty"`
 	NotIncluded   []string         `json:"not_included"`
 }
 
@@ -243,6 +244,12 @@ func handleExportAccount(w http.ResponseWriter, r *http.Request) {
 	out.Arena, err = exportArenaData(user.ID)
 	if err != nil {
 		fail("arena", err)
+		return
+	}
+
+	out.Arcie, err = exportArcieData(user.ID)
+	if err != nil {
+		fail("arcie", err)
 		return
 	}
 
