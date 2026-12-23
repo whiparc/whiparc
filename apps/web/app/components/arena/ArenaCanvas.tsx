@@ -1,41 +1,108 @@
 'use client';
 
+import { Icon } from '@iconify/react';
 import {
   Background,
+  BackgroundVariant,
+  ConnectionLineType,
   Controls,
   Handle,
   Position,
   ReactFlow,
   type Connection,
+  type Edge,
   type EdgeChangeset,
   type Node,
   type NodeChangeset,
   type NodeProps,
+  type ReactFlowInstance,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
+import BlueprintEdge from '../canvas/BlueprintEdge';
+import BlueprintNodeCard from '../canvas/BlueprintNodeCard';
 import type { Canvas, CanvasNode } from './arenaClient';
-import { KINDS, canConnect, ingressOf, kindOf, newNode, nodeName, type Field } from './arenaCanvasLogic';
-import { Line } from './icons';
+import { KINDS, canConnect, freeSpot, ingressOf, kindOf, newNode, nodeSummary, resourceName, type Field, type Kind } from './arenaCanvasLogic';
+import { ARENA_PALETTE } from './arenaTheme';
 import './arenaConsole.css';
 
-type FlowNode = Node<{ node: CanvasNode; locked: boolean }, 'arena'>;
+type FlowNode = Node<
+  {
+    node: CanvasNode;
+    locked: boolean;
+    active: boolean;
+    readOnly: boolean;
+    // The connectors read this to pick their colour.
+    tech: 'Terraform';
+    incoming: string[];
+    outgoing: string[];
+    onRemove: (nodeIds: string[], edgeIds: string[]) => void;
+  },
+  'arena'
+>;
 
-function ArenaNodeView({ data, selected }: NodeProps<FlowNode>) {
-  const kind = kindOf(data.node.id);
+/** The workspace canvas's node, with the player's resource on it. */
+function ArenaNodeView({ data }: NodeProps<FlowNode>) {
+  const { node, locked, active, readOnly, incoming, outgoing, onRemove } = data;
+  const kind = kindOf(node.id);
+  const clear = (edgeIds: string[], side: 'incoming' | 'outgoing') => (
+    <button
+      type="button"
+      className="wp-node-action warn"
+      style={{ [side === 'incoming' ? 'left' : 'right']: 5, top: '50%', transform: 'translateY(-50%)' }}
+      title={`Clear ${side} connection`}
+      aria-label={`Clear ${side} connection`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onRemove([], edgeIds);
+      }}
+    >
+      <Icon icon="lucide:x" width={10} />
+    </button>
+  );
   return (
-    <div className="ar-node" data-selected={selected || undefined}>
-      <Handle type="target" position={Position.Left} />
-      {kind && <Line d={kind.icon} size={20} color="#F59E0B" />}
-      <span className="ar-mono ar-node-kind">{kind?.name}</span>
-      <span className="ar-mono ar-node-name">{nodeName(data.node)}</span>
-      {data.locked && <span className="ar-mono ar-node-lock">LOCKED</span>}
-      <Handle type="source" position={Position.Right} />
+    <div className="select-none" style={{ cursor: 'pointer' }}>
+      <BlueprintNodeCard
+        width={CARD_WIDTH}
+        tech="Terraform"
+        icon={kind?.icon ?? 'lucide:box'}
+        categoryLabel="Provisioning & Cloud"
+        label={kind?.title ?? node.data.label}
+        // The resource's own name first, so two of a kind can be told apart.
+        summary={[resourceName(node), nodeSummary(node)].filter(Boolean).join(' · ') || undefined}
+        isActive={active}
+        tag={locked ? { text: 'Locked', color: 'var(--amber)', title: 'Part of the case' } : undefined}
+      >
+        <Handle type="target" position={Position.Left} className="wp-handle" style={{ zIndex: 30 }} />
+        <Handle type="source" position={Position.Right} className="wp-handle" style={{ zIndex: 30 }} />
+        {!readOnly && incoming.length > 0 && clear(incoming, 'incoming')}
+        {!readOnly && outgoing.length > 0 && clear(outgoing, 'outgoing')}
+        {!readOnly && !locked && (
+          <button
+            type="button"
+            className="wp-node-action danger"
+            style={{ top: -9, right: 10 }}
+            title="Delete node"
+            aria-label="Delete node"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemove([node.id], []);
+            }}
+          >
+            <Icon icon="lucide:trash-2" width={10} />
+          </button>
+        )}
+      </BlueprintNodeCard>
     </div>
   );
 }
 
 const NODE_TYPES = { arena: ArenaNodeView };
+const EDGE_TYPES = { default: BlueprintEdge };
+const DRAG_TYPE = 'application/whiparc-arena-kind';
+// Wider than the workspace card, so the long type names fit.
+const CARD_WIDTH = 204;
+const FIT = { maxZoom: 1, padding: '24px' } as const;
 
 function IngressField({ value, disabled, onChange }: { value: unknown; disabled: boolean; onChange: (v: unknown) => void }) {
   const rules = ingressOf(value);
@@ -145,15 +212,41 @@ export function ArenaCanvas({
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
 
+  // React Flow measures each node and reports the size through onNodesChange.
+  // It has to be handed back, or a node counts as not ready and cannot be
+  // dragged or connected reliably.
+  const [sizes, setSizes] = useState<Record<string, { width: number; height: number }>>({});
+  const flow = useRef<ReactFlowInstance<FlowNode> | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+
   const nodes: FlowNode[] = canvas.nodes.map((node) => ({
     id: node.id,
     type: 'arena',
     position: node.position,
-    data: { node, locked: locked.includes(node.id) },
+    measured: sizes[node.id],
+    data: {
+      node,
+      locked: locked.includes(node.id),
+      active: node.id === selected,
+      readOnly: disabled,
+      tech: 'Terraform',
+      incoming: canvas.edges.filter((e) => e.target === node.id).map((e) => e.id),
+      outgoing: canvas.edges.filter((e) => e.source === node.id).map((e) => e.id),
+      onRemove: remove,
+    },
     selected: node.id === selected,
     deletable: !locked.includes(node.id),
   }));
-  const edges = canvas.edges.map((e) => ({ ...e, selected: e.id === selectedEdge }));
+  const edges: Edge[] = canvas.edges.map((e) => ({ ...e, selected: e.id === selectedEdge }));
+
+  // Fit the whole design in view once, when every node has been measured: the
+  // size of the view is only known then.
+  const fitted = useRef(canvas.nodes.length === 0);
+  useEffect(() => {
+    if (fitted.current || !flow.current || !canvas.nodes.every((n) => sizes[n.id])) return;
+    fitted.current = true;
+    void flow.current.fitView(FIT);
+  });
   const current = canvas.nodes.find((n) => n.id === selected);
   const currentKind = current ? kindOf(current.id) : undefined;
   const currentLocked = current ? locked.includes(current.id) : false;
@@ -172,6 +265,10 @@ export function ArenaCanvas({
   function onNodesChange(changeset: NodeChangeset<FlowNode>) {
     const moves = new Map<string, { x: number; y: number }>();
     for (const c of changeset.toArray()) {
+      if (c.type === 'dimensions' && c.dimensions) {
+        const { width, height } = c.dimensions;
+        setSizes((all) => (all[c.id]?.width === width && all[c.id]?.height === height ? all : { ...all, [c.id]: { width, height } }));
+      }
       if (c.type === 'select' && c.selected) setSelected(c.id);
       if (c.type === 'position' && c.position) moves.set(c.id, c.position);
     }
@@ -193,6 +290,25 @@ export function ArenaCanvas({
     onChange({ ...canvas, edges: [...canvas.edges, { id: `e-${n}`, source: c.source, target: c.target }] });
   }
 
+  function add(kind: Kind, point?: { x: number; y: number }) {
+    // Without a drop point, the middle of what is on screen.
+    const box = pane.current?.getBoundingClientRect();
+    const target = point ?? (box && { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    const centre = target && flow.current?.screenToFlowPosition(target);
+    const at = centre && { x: Math.round(centre.x - CARD_WIDTH / 2), y: Math.round(centre.y - 34) };
+    const node = newNode(canvas, kind, at && (point ? at : freeSpot(canvas, at)));
+    onChange({ ...canvas, nodes: [...canvas.nodes, node] });
+    setSelected(node.id);
+    setSelectedEdge(null);
+  }
+
+  function drop(e: DragEvent) {
+    const kind = KINDS.find((k) => k.id === e.dataTransfer.getData(DRAG_TYPE));
+    if (!kind || disabled) return;
+    e.preventDefault();
+    add(kind, { x: e.clientX, y: e.clientY });
+  }
+
   function setParameter(key: string, value: unknown) {
     onChange({
       ...canvas,
@@ -205,21 +321,22 @@ export function ArenaCanvas({
   const palette = KINDS.filter((k) => allowed.includes(k.id) || canvas.nodes.some((n) => kindOf(n.id) === k));
 
   return (
-    <div className="ar-canvas">
+    // The workspace canvas paints from theme variables; these are the Arena's.
+    <div className="ar-canvas" style={ARENA_PALETTE as CSSProperties}>
       <div className="ar-row ar-palette" role="toolbar" aria-label="Add a resource">
         {palette.map((k) => (
           <button
             key={k.id}
             type="button"
-            className="ar-mini"
+            className="ar-mini ar-add"
             disabled={disabled}
-            onClick={() => {
-              const node = newNode(canvas, k);
-              onChange({ ...canvas, nodes: [...canvas.nodes, node] });
-              setSelected(node.id);
-            }}
+            draggable={!disabled}
+            title="Click to add, or drag onto the canvas"
+            aria-label={`+ ${k.name}`}
+            onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, k.id)}
+            onClick={() => add(k)}
           >
-            + {k.name}
+            <Icon icon={k.icon} width={12} aria-hidden />+ {k.name}
           </button>
         ))}
         <button
@@ -232,11 +349,24 @@ export function ArenaCanvas({
         </button>
       </div>
       <div className="ar-canvas-body">
-        <div className="ar-flow">
+        <div
+          className="ar-flow"
+          ref={pane}
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes(DRAG_TYPE)) e.preventDefault();
+          }}
+          onDrop={drop}
+        >
           <ReactFlow
             nodes={nodes}
             edges={edges}
             nodeTypes={NODE_TYPES}
+            edgeTypes={EDGE_TYPES}
+            onInit={(instance) => {
+              flow.current = instance;
+            }}
+            connectionLineType={ConnectionLineType.Step}
+            connectionLineStyle={{ stroke: 'var(--accent-ink)', strokeWidth: 1.5, strokeDasharray: '5 4' }}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={connect}
@@ -261,10 +391,11 @@ export function ArenaCanvas({
             }
             nodesDraggable={!disabled}
             nodesConnectable={!disabled}
+            deleteKeyCode={disabled ? null : ['Backspace', 'Delete']}
             fitView
-            fitViewOptions={{ maxZoom: 1, padding: 0.2 }}
+            fitViewOptions={FIT}
           >
-            <Background gap={22} />
+            <Background variant={BackgroundVariant.Lines} gap={28} lineWidth={1} color="var(--grid)" />
             <Controls showInteractive={false} />
           </ReactFlow>
         </div>
@@ -284,7 +415,10 @@ export function ArenaCanvas({
               ))}
             </>
           ) : (
-            <p className="ar-note">Pick a resource to set it up. Drag from its right dot to connect it.</p>
+            <p className="ar-note">
+              Pick a resource to set it up. To connect two, drag from the square on the right of one to the square on the left of
+              the other: VPC to subnet or security group, then subnet or security group to server.
+            </p>
           )}
         </aside>
       </div>

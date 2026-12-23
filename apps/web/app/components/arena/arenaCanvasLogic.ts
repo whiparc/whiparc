@@ -13,7 +13,9 @@ export interface Field {
 export interface Kind {
   id: NodeKind;
   name: string;
-  /** An SVG path for the node's icon. */
+  /** The workspace catalog's name for it, shown as the node's title. */
+  title: string;
+  /** The icon the workspace catalog uses for this resource. */
   icon: string;
   fields: Field[];
 }
@@ -25,13 +27,15 @@ export const KINDS: Kind[] = [
   {
     id: 'aws_vpc',
     name: 'VPC',
-    icon: 'M4 8a4 4 0 014-4h8a4 4 0 014 4v8a4 4 0 01-4 4H8a4 4 0 01-4-4z',
+    title: 'Virtual Network (VPC)',
+    icon: 'lucide:network',
     fields: [text('vpcName', 'Name'), text('cidrBlock', 'Address range'), bool('enableDnsHostnames', 'DNS hostnames')],
   },
   {
     id: 'aws_subnet',
     name: 'Subnet',
-    icon: 'M4 5h16v6H4zM4 13h16v6H4z',
+    title: 'Network Subnet',
+    icon: 'lucide:split',
     fields: [
       text('subnetName', 'Name'),
       text('cidrBlock', 'Address range'),
@@ -42,13 +46,15 @@ export const KINDS: Kind[] = [
   {
     id: 'aws_security_group',
     name: 'Security group',
-    icon: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+    title: 'Firewall (Security Group)',
+    icon: 'lucide:shield',
     fields: [text('sgName', 'Name'), text('description', 'Description'), { key: 'ingress', label: 'Inbound rules', type: 'ingress' }],
   },
   {
     id: 'aws_instance.web_server',
     name: 'Server',
-    icon: 'M5 4h14v7H5zM5 13h14v7H5zM8 7.5h.01M8 16.5h.01',
+    title: 'Virtual Machine (EC2)',
+    icon: 'lucide:server',
     fields: [
       text('instanceName', 'Name'),
       text('amiId', 'Image'),
@@ -59,7 +65,8 @@ export const KINDS: Kind[] = [
   {
     id: 'aws_s3_bucket',
     name: 'Bucket',
-    icon: 'M4 7h16l-2 13H6zM4 7l2-3h12l2 3',
+    title: 'Object Storage (S3)',
+    icon: 'lucide:hard-drive',
     fields: [
       text('bucketName', 'Name'),
       bool('versioningEnabled', 'Keep old versions'),
@@ -88,23 +95,23 @@ export function canConnect(source: string, target: string): boolean {
 }
 
 /** A node of this kind with an id no other node has. The server fills the rest. */
-export function newNode(canvas: Canvas, kind: Kind): CanvasNode {
+export function newNode(canvas: Canvas, kind: Kind, at?: { x: number; y: number }): CanvasNode {
   let n = 1;
   while (canvas.nodes.some((node) => node.id === `${kind.id}-${n}`)) n += 1;
   const column = KINDS.indexOf(kind);
   const same = canvas.nodes.filter((node) => kindOf(node.id) === kind).length;
   return {
     id: `${kind.id}-${n}`,
-    position: { x: column * 170, y: 40 + same * 120 },
+    position: at ?? { x: column * 260, y: 40 + same * 120 },
     data: { label: kind.name, parameters: {} },
   };
 }
 
-/** The name a node shows: its Terraform name, or its label. */
-export function nodeName(node: CanvasNode): string {
-  const name = kindOf(node.id)?.fields[0]?.key;
-  const value = name ? node.data.parameters[name] : undefined;
-  return typeof value === 'string' && value ? value : node.data.label;
+/** The Terraform name the player gave a resource, or ''. */
+export function resourceName(node: CanvasNode): string {
+  const key = kindOf(node.id)?.fields[0]?.key;
+  const value = key ? node.data.parameters[key] : undefined;
+  return typeof value === 'string' ? value : '';
 }
 
 export interface Ingress {
@@ -114,4 +121,40 @@ export interface Ingress {
 
 export function ingressOf(value: unknown): Ingress[] {
   return Array.isArray(value) ? (value as Ingress[]) : [];
+}
+
+/** A position near `at` where a new node does not cover another one. */
+export function freeSpot(canvas: Canvas, at: { x: number; y: number }): { x: number; y: number } {
+  const spot = { ...at };
+  while (canvas.nodes.some((n) => Math.abs(n.position.x - spot.x) < 224 && Math.abs(n.position.y - spot.y) < 90)) spot.y += 100;
+  return spot;
+}
+
+/** The one line of settings under a node's name, as on the workspace canvas. */
+export function nodeSummary(node: CanvasNode): string {
+  const p = node.data.parameters;
+  const text = (key: string) => (typeof p[key] === 'string' ? (p[key] as string) : '');
+  const parts: string[] = [];
+  switch (kindOf(node.id)?.id) {
+    case 'aws_vpc':
+      parts.push(text('cidrBlock'));
+      break;
+    case 'aws_subnet':
+      parts.push(text('cidrBlock'), text('availabilityZone'));
+      break;
+    case 'aws_security_group': {
+      const ports = ingressOf(p.ingress).map((r) => r.port);
+      parts.push(ports.length ? `in ${ports.join(', ')}` : 'no inbound');
+      break;
+    }
+    case 'aws_instance.web_server':
+      parts.push(text('instanceType'), p.rootVolumeSize ? `${p.rootVolumeSize} GB` : '');
+      break;
+    case 'aws_s3_bucket':
+      if (p.versioningEnabled === true) parts.push('versioning');
+      if (p.blockPublicAccess === true) parts.push('private');
+      if (p.encryptionEnabled === true) parts.push('encrypted');
+      break;
+  }
+  return parts.filter(Boolean).join(' · ');
 }
