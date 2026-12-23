@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useArenaMe } from './arenaApi';
-import { arena } from './arenaClient';
+import { arena, API_URL } from './arenaClient';
 import { ArenaFrame } from './ArenaFrame';
 import { ArenaNav } from './ArenaNav';
 import { CLI_INSTALL, type CliOs } from './arenaSample';
@@ -45,11 +45,15 @@ const TROUBLE: Array<{ title: string; body: ReactNode; say?: string }> = [
   },
   {
     title: 'Behind a company proxy',
-    body: `Set HTTPS_PROXY before whiparc arena login. More in ${CLI_INSTALL.docs}.`,
+    body: (
+      <>
+        Set HTTPS_PROXY before whiparc arena login. More in the <Link href={CLI_INSTALL.docs} style={{ color: '#FFB08A' }}>CLI docs</Link>.
+      </>
+    ),
   },
   {
     title: 'Old version',
-    body: `whiparc arena play needs ${CLI_INSTALL.minVersion} or later. Update with the install command above.`,
+    body: `"unknown command" for arena means your CLI is too old: whiparc arena needs a release newer than ${CLI_INSTALL.lastWithoutArena}. Run the install command again to update.`,
   },
 ];
 
@@ -297,7 +301,7 @@ function PairBox({
 /**
  * The CLI install page the hosted-time card's "Download the CLI" opens: the
  * four steps for the visitor's computer, the pairing and the troubleshooting
- * card. The pairing is real; the download links are still placeholders.
+ * card.
  */
 export function ArenaCli() {
   const token = useAuthStore((s) => s.token);
@@ -321,6 +325,20 @@ export function ArenaCli() {
       setLast(null);
     });
   }, [token, code]);
+  // The newest stable CLI release, for the version shown and the package link.
+  const [release, setRelease] = useState<{ version: string; htmlUrl: string } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${API_URL}/api/cli/releases`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((all: Array<{ version: string; htmlUrl: string; prerelease: boolean }>) => {
+        if (!cancelled) setRelease(all.find((r) => !r.prerelease) ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [copied, setCopied] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -431,20 +449,16 @@ export function ArenaCli() {
               </p>
               <Command command={copy1.command} label="install" onCopy={copy} />
               <div className="ar-row" style={{ gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
-                {/* No installer exists yet, so this link goes nowhere. */}
-                <a href="#" className="ar-bs" style={{ minHeight: 36 }} onClick={(e) => e.preventDefault()}>
+                <a href={os === 'linux' && release ? release.htmlUrl : copy1.altHref} className="ar-bs" style={{ minHeight: 36 }}>
                   <Line d={DOWNLOAD_PATH} size={14} color="#FFD4B0" />
                   {copy1.alt}
                 </a>
-                <span className="ar-mono" style={{ fontSize: 10, color: '#8A6450' }}>
-                  {copy1.altPlaceholder}
-                </span>
               </div>
             </Step>
             <Step n={2} state={states[1]} title="Check it works">
               <Command command={commands.version} label="version" onCopy={copy} />
               <div className="ar-term" style={{ marginTop: 8 }}>
-                <div>{CLI_INSTALL.versionLine}</div>
+                <div>whiparc version {release?.version ?? '(number)'}</div>
               </div>
               <p className="ar-note" style={{ margin: '8px 0 0' }}>
                 Says &quot;command not found&quot;? Close the terminal and open a new one, so it picks up the install.
@@ -501,8 +515,8 @@ export function ArenaCli() {
                 still lives in the browser.
               </p>
               <div className="ar-row" style={{ gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-                <span className="ar-tag ar-t-mute">VERSION {CLI_INSTALL.version}</span>
-                <span className="ar-tag ar-t-mute">OPEN SOURCE · {CLI_INSTALL.repo}</span>
+                {release && <span className="ar-tag ar-t-mute">LATEST {release.version}</span>}
+                <a href={CLI_INSTALL.repo} className="ar-tag ar-t-mute">OPEN SOURCE · MIT</a>
               </div>
             </section>
           </div>

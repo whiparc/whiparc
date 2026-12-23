@@ -191,8 +191,9 @@ func handleNewsletterSubscribe(w http.ResponseWriter, r *http.Request) {
 	if outcome.send {
 		confirmLink := frontendLink("/newsletter/confirm", outcome.confirmToken)
 		unsubLink := frontendLink("/newsletter/unsubscribe", outcome.unsubToken)
+		sender := emailSender
 		go func() {
-			if err := emailSender.SendNewsletterConfirmation(email, confirmLink, unsubLink); err != nil {
+			if err := sender.SendNewsletterConfirmation(email, confirmLink, unsubLink); err != nil {
 				log.Printf("[EMAIL] Failed to send newsletter confirmation to %s: %v\n", email, err)
 			}
 		}()
@@ -328,16 +329,16 @@ func contactNotifyEmail() string {
 
 // notifyOwner emails the site owner, or logs why it could not. Callers run
 // it in a goroutine so a slow mail provider never blocks a request.
-func notifyOwner(n InboxNotification) {
+func notifyOwner(sender EmailSender, n InboxNotification) {
 	to := contactNotifyEmail()
 	if to == "" {
-		if _, isConsole := emailSender.(*ConsoleMailer); !isConsole {
+		if _, isConsole := sender.(*ConsoleMailer); !isConsole {
 			log.Printf("[EMAIL] CONTACT_NOTIFY_EMAIL is not set; %s message from %s was stored but not forwarded\n", n.Kind, sanitizeHeaderField(n.FromEmail))
 			return
 		}
 		to = "owner@console.invalid"
 	}
-	if err := emailSender.SendInboxNotification(to, n); err != nil {
+	if err := sender.SendInboxNotification(to, n); err != nil {
 		log.Printf("[EMAIL] Failed to send %s notification: %v\n", n.Kind, err)
 	}
 }
@@ -407,9 +408,12 @@ func handleContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	go notifyOwner(InboxNotification{Kind: "contact", FromName: name, FromEmail: email, Body: message})
+	// Picked now: a goroutine reading the global later races with anything
+	// that swaps it, as tests do.
+	sender := emailSender
+	go notifyOwner(sender, InboxNotification{Kind: "contact", FromName: name, FromEmail: email, Body: message})
 	go func() {
-		if err := emailSender.SendContactAcknowledgement(email, name); err != nil {
+		if err := sender.SendContactAcknowledgement(email, name); err != nil {
 			log.Printf("[EMAIL] Failed to send contact acknowledgement to %s: %v\n", email, err)
 		}
 	}()
