@@ -1,18 +1,23 @@
 package main
 
 import (
+	"compress/gzip"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 // The Arena case catalog's read side. Cases are written only by the
 // arena-import subcommand (arena_import.go). Only live cases are served, and
-// the acceptance checks (checks_json) are never selected here.
+// the acceptance checks (checks_json) are never selected here; attempts
+// (arena_attempts.go) read them and serve only their ids and labels.
 
 const (
 	arenaStatusDraft   = "draft"
@@ -70,7 +75,9 @@ type arenaCaseSummary struct {
 	Points     int    `json:"points"`
 	Version    int    `json:"version"`
 	HostedFree bool   `json:"hosted_free"`
-	// Status is the signed-in player's progress; absent for anonymous callers.
+	// PassRate is the share of players who tried the case and closed it.
+	PassRate *int `json:"pass_rate,omitempty"`
+	// Status is the player's progress, on the case routes that know them.
 	Status string `json:"status,omitempty"`
 
 	id string
@@ -117,6 +124,14 @@ func registerArenaRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/arena/cases/{slug}", enableCORS(handleGetArenaCase))
 	mux.Handle("GET /api/arena/me", AuthMiddleware(http.HandlerFunc(handleGetArenaMe)))
 	mux.Handle("PATCH /api/arena/me", AuthMiddleware(http.HandlerFunc(handlePatchArenaMe)))
+	registerArenaAttemptRoutes(mux)
+	registerArenaRunRoutes(mux)
+	registerArenaBoardRoutes(mux)
+	registerArenaCLIRoutes(mux)
+	registerArenaCommunityRoutes(mux)
+	registerArenaEmailRoutes(mux)
+	registerArenaPlanRoutes(mux)
+	registerArcieRoutes(mux)
 }
 
 // optionalUser reads the session on a public route. A missing, invalid or
@@ -186,6 +201,8 @@ func listLiveArenaCases() ([]arenaCaseSummary, error) {
 	return cases, rows.Err()
 }
 
+// handleListArenaCases is the same for everyone, so it can be cached: a
+// player's progress is in GET /api/arena/me.
 func handleListArenaCases(w http.ResponseWriter, r *http.Request) {
 	cases, err := listLiveArenaCases()
 	if err != nil {
@@ -193,18 +210,93 @@ func handleListArenaCases(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, codeInternal, "Failed to load cases", nil)
 		return
 	}
-	// listLiveArenaCases has closed its rows: SQLite runs on one connection, so
-	// the lookup below would otherwise block.
-	if claims, ok := optionalUser(r); ok {
-		solved, err := solvedArenaCases(claims.ID)
-		if err != nil {
-			log.Printf("[ARENA] solved cases: %v", err)
-			writeError(w, http.StatusInternalServerError, codeInternal, "Failed to load cases", nil)
-			return
-		}
-		markArenaProgress(cases, solved)
+	body := map[string]any{"cases": cases}
+	if err := addArenaPassRates(cases); err != nil {
+		log.Printf("[ARENA] pass rates: %v", err)
 	}
-	writeJSONStatus(w, http.StatusOK, map[string]any{"cases": cases})
+	now := arenaNow()
+	if c, ok := arenaDailyCase(cases, now); ok {
+		body["daily"] = map[string]any{"slug": c.Slug, "bonus": arenaDailyBonus(), "resets_at": arenaDayStart(now).AddDate(0, 0, 1)}
+	}
+	writeArenaCached(w, r, body, 5*time.Minute)
+}
+
+// arenaPassRateFrom is how many players must have tried a case before its pass
+// rate is shown: below it the number says more about them than the case.
+const arenaPassRateFrom = 20
+
+func addArenaPassRates(cases []arenaCaseSummary) error {
+	rows, err := db.Query(`SELECT a.case_id, COUNT(DISTINCT a.user_id),
+		COUNT(DISTINCT CASE WHEN s.user_id IS NOT NULL THEN a.user_id END)
+		FROM arena_attempts a LEFT JOIN arena_points s
+		ON s.user_id = a.user_id AND s.case_id = a.case_id AND s.kind = 'solve'
+		GROUP BY a.case_id`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var tried, solved int
+		if err := rows.Scan(&id, &tried, &solved); err != nil {
+			return err
+		}
+		i := slices.IndexFunc(cases, func(c arenaCaseSummary) bool { return c.id == id })
+		if i >= 0 && tried >= arenaPassRateFrom {
+			rate := (solved*100 + tried/2) / tried
+			cases[i].PassRate = &rate
+		}
+	}
+	return rows.Err()
+}
+
+// writeArenaCached answers a public read with an ETag, so a client that already
+// has this body is told so instead of sent it again.
+func writeArenaCached(w http.ResponseWriter, r *http.Request, body any, maxAge time.Duration) {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, codeInternal, "Failed to load", nil)
+		return
+	}
+	etag := fmt.Sprintf(`W/"%x"`, sha256.Sum256(raw))
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", int(maxAge.Seconds())))
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	writeArenaBody(w, r, http.StatusOK, raw)
+}
+
+// arenaGzipFrom is the size a JSON answer is compressed from.
+const arenaGzipFrom = 1 << 10
+
+func writeArenaBody(w http.ResponseWriter, r *http.Request, status int, raw []byte) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Add("Vary", "Accept-Encoding")
+	if len(raw) < arenaGzipFrom || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		w.WriteHeader(status)
+		_, _ = w.Write(raw)
+		return
+	}
+	w.Header().Set("Content-Encoding", "gzip")
+	w.WriteHeader(status)
+	z := gzip.NewWriter(w)
+	_, _ = z.Write(raw)
+	_ = z.Close()
+}
+
+// writeArenaJSON answers with a player's own data: never cached, compressed
+// when it is worth it.
+func writeArenaJSON(w http.ResponseWriter, r *http.Request, status int, body any) {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		log.Printf("[ARENA] encode %s: %v", r.URL.Path, err)
+		writeError(w, http.StatusInternalServerError, codeInternal, "Something went wrong. Please try again.", nil)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeArenaBody(w, r, status, raw)
 }
 
 func loadLiveArenaCase(slug string) (arenaCaseDetail, error) {

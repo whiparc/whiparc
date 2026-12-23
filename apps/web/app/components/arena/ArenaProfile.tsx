@@ -6,108 +6,66 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { ArenaFrame } from './ArenaFrame';
 import { ArenaNav } from './ArenaNav';
 import { HandleForm, type HandleMoment } from './HandleForm';
-import { BonusToast, DailyCaseCard, PointsLog, StreakCard } from './ProfileBonuses';
+import { DailyCaseCard, PointsLog, StreakCard, type PointsEntry } from './ProfileBonuses';
 import { ProgressRing } from './ProgressRing';
+import { Leaderboard } from './ArenaBoard';
 import { useArenaMe } from './arenaApi';
-import {
-  ACTIVITY_COLORS,
-  ACTIVITY_LEVELS,
-  BADGES,
-  CASES,
-  PLAYER,
-  PLAYER_STATS,
-} from './arenaData';
-import {
-  BONUS_LEADERS,
-  DAILY_CASE,
-  DAILY_DONE_STREAK,
-  DAILY_TODAY_ENTRIES,
-  POINTS_LOG,
-  STREAK,
-  TODAY_GAIN,
-  type BonusLeader,
-  CLI_BOARD_A,
-  CLI_BOARD_B,
-} from './arenaSample';
-import { useCliOption } from './CliMark';
-import { formatPoints } from './bonusLogic';
-import { FlameIcon } from './icons';
+import { arena } from './arenaClient';
+import { ACTIVITY_COLORS, BADGES } from './arenaData';
 import { ProfileArcie } from './screenGuides';
 import './arenaScreens.css';
 
+/** The API's badge ids, in the order BADGES draws them. */
+const BADGE_IDS = ['first_blood', 'terraform_novice', 'streak_7', 'top_10_week'];
+
 function initialsOf(name: string | undefined): string {
   const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return PLAYER.initials;
+  if (parts.length === 0) return '?';
   return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
 }
 
-function Flame({ alive }: { alive: boolean }) {
-  return <FlameIcon size={12} color={alive ? '#F59E0B' : '#6B4A38'} />;
-}
-
-function LeaderLine({ row, name, gain }: { row: BonusLeader; name: string; gain?: number }) {
-  const you = gain !== undefined;
-  return (
-    <div className="ar-row ar-table-row" style={{ padding: '11px 18px', background: you ? 'rgba(255,106,61,0.08)' : undefined }}>
-      <span className="ar-mono" style={{ width: 50, fontSize: 11.5, color: '#A3826E' }}>
-        {row.rank}
-      </span>
-      <span style={{ flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: 600, color: '#FFD4B0', overflowWrap: 'anywhere' }}>{name}</span>
-      <span className="ar-mono ar-row" style={{ width: 90, gap: 5, fontSize: 11.5, color: '#C98A64' }}>
-        <Flame alive={row.alive} />
-        {row.streak}
-      </span>
-      <span className="ar-mono ar-hide-narrow" style={{ width: 70, fontSize: 11.5, color: '#C98A64' }}>
-        {row.solved}
-      </span>
-      <span
-        className="ar-mono ar-row"
-        style={{ width: 170, justifyContent: 'flex-end', fontSize: 11.5, fontWeight: 700, color: '#F59E0B' }}
-      >
-        {formatPoints(row.points)}
-        {gain ? (
-          <span className="ar-tag ar-t-wait" style={{ marginLeft: 8 }}>
-            +{gain} TODAY
-          </span>
-        ) : null}
-      </span>
-    </div>
-  );
-}
-
-/** ?daily=done on the URL shows the daily bonus earned state (sample, see arenaSample.ts). */
-function readDailyDone(): boolean {
-  if (typeof window === 'undefined') return false;
-  return new URLSearchParams(window.location.search).get('daily') === 'done';
-}
-
 export function ArenaProfile() {
-  const cli = useCliOption();
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
   const { me, loaded, load } = useArenaMe();
   const [editing, setEditing] = useState(false);
   const [handleMoment, setHandleMoment] = useState<HandleMoment | undefined>(undefined);
-  const [dailyDone] = useState(readDailyDone);
-  const [toast, setToast] = useState(dailyDone);
   const [scope, setScope] = useState<'season' | 'all'>('season');
+  const [entries, setEntries] = useState<PointsEntry[]>([]);
 
   useEffect(() => {
-    if (token && !loaded) void load(token);
-  }, [token, loaded, load]);
+    if (!token) return;
+    void load(token);
+    void arena<{ entries: PointsEntry[] }>('/api/arena/me/points', { token }).then((res) => {
+      if (res.ok) setEntries(res.data.entries);
+    });
+  }, [token, load]);
 
-  const daily = CASES[DAILY_CASE.caseNum - 1];
   const handle = me?.handle ?? null;
-  const streakDays = dailyDone ? DAILY_DONE_STREAK : STREAK.current;
-  const entries = [
-    ...(dailyDone ? [...DAILY_TODAY_ENTRIES].reverse() : []),
-    ...[...POINTS_LOG].reverse(),
+  const streakDays = me?.streak.current ?? 0;
+  const badges = BADGES.filter((_, i) => me?.badges.includes(BADGE_IDS[i]));
+  const stats = [
+    { value: String(me?.solved ?? 0), label: 'Challenges solved' },
+    { value: String(streakDays), label: 'Current streak' },
+    { value: (me?.points.total ?? 0).toLocaleString('en-US'), label: 'Total points' },
+    { value: me?.percentile != null ? `Top ${Math.max(1, 100 - me.percentile)}%` : '—', label: 'Global percentile' },
   ];
+  const busiest = Math.max(1, ...(me?.activity ?? []));
 
   return (
     <ArenaFrame
       unit="HANDLER UNIT · WD-06"
-      guide={<ProfileArcie handle={editing ? handleMoment : undefined} dailyDone={dailyDone} />}
+      guide={
+        <ProfileArcie
+          handle={editing ? handleMoment : undefined}
+          rank={me?.rank ?? 0}
+          percentile={stats[3].value}
+          streakDays={streakDays}
+          badges={badges.length}
+          dailyBonus={me?.daily?.bonus}
+          dailyDone={me?.daily?.done}
+        />
+      }
     >
       <ArenaNav active="leaderboard" variant="compact" />
 
@@ -137,20 +95,6 @@ export function ArenaProfile() {
             <h1 style={{ fontSize: 19, color: handle ? '#FFD4B0' : '#A3826E', overflowWrap: 'anywhere' }}>
               {handle ?? (loaded ? 'No handle yet' : '…')}
             </h1>
-            <span
-              className="ar-mono"
-              style={{
-                fontSize: 9,
-                fontWeight: 700,
-                color: '#F59E0B',
-                background: 'rgba(245,158,11,0.12)',
-                padding: '3px 9px',
-                borderRadius: 4,
-                textTransform: 'uppercase',
-              }}
-            >
-              {PLAYER.title}
-            </span>
             {loaded && me && !editing && (
               <button
                 type="button"
@@ -170,9 +114,8 @@ export function ArenaProfile() {
               </Link>
             )}
           </div>
-          {/* How CLI solves count is not decided: ?cli=a (default) or ?cli=b. */}
           <span className="ar-mono" style={{ fontSize: 10.5, color: '#A3826E' }}>
-            {cli === 'b' ? CLI_BOARD_B.profileLines.join('  |  ') : CLI_BOARD_A.profileLine}
+            {me ? `${me.solved} CLOSED  |  SEASON ${me.season.toUpperCase()}${me.plan === 'pro' ? '  |  PRO' : ''}` : ''}
           </span>
         </div>
         <div data-arcie-say="streak">
@@ -186,8 +129,8 @@ export function ArenaProfile() {
           <HandleForm
             mode="change"
             me={me}
-            rankLabel={`#${PLAYER.rank}`}
-            pointsLabel={`${formatPoints(PLAYER.totalPoints)} PTS`}
+            rankLabel={me.rank ? `#${me.rank}` : 'unranked'}
+            pointsLabel={`${me.points.total.toLocaleString('en-US')} PTS`}
             onMoment={setHandleMoment}
             onCancel={() => setEditing(false)}
           />
@@ -195,17 +138,17 @@ export function ArenaProfile() {
       )}
 
       <div className="ar-pad ar-row" style={{ gap: 16, alignItems: 'stretch', flexWrap: 'wrap', paddingBottom: 24 }}>
-        <DailyCaseCard daily={daily} done={dailyDone} />
-        <StreakCard days={streakDays} />
+        {me?.daily && <DailyCaseCard daily={me.daily} />}
+        {me && <StreakCard streak={me.streak} />}
       </div>
 
       <section className="ar-pad" style={{ paddingBottom: 28 }}>
         <h2 className="ar-section-title">* RECENT POINTS *</h2>
-        <PointsLog entries={entries} />
+        <PointsLog entries={entries} season={me?.season ?? ''} />
       </section>
 
       <div className="ar-pad ar-stat-grid" style={{ paddingBottom: 28 }}>
-        {PLAYER_STATS.map((s) => (
+        {stats.map((s) => (
           <div
             key={s.label}
             className="ar-card"
@@ -213,7 +156,7 @@ export function ArenaProfile() {
             style={{ padding: '14px 16px' }}
           >
             <span className="ar-mono" style={{ fontSize: 19, fontWeight: 700, color: '#FFD4B0' }}>
-              {s.label === 'Current streak' ? streakDays : s.value}
+              {s.value}
             </span>
             <div className="ar-mono" style={{ fontSize: 9, color: '#A3826E', marginTop: 5, textTransform: 'uppercase' }}>
               {s.label}
@@ -229,8 +172,8 @@ export function ArenaProfile() {
           role="img"
           aria-label="Activity over the last 12 weeks"
         >
-          {ACTIVITY_LEVELS.map((level, i) => (
-            <div key={i} style={{ width: '100%', aspectRatio: '1', borderRadius: 2, background: ACTIVITY_COLORS[level] }} />
+          {(me?.activity ?? []).map((n, i) => (
+            <div key={i} style={{ width: '100%', aspectRatio: '1', borderRadius: 2, background: ACTIVITY_COLORS[n === 0 ? 0 : Math.min(3, Math.ceil((n / busiest) * 3))] }} />
           ))}
         </div>
       </section>
@@ -238,7 +181,8 @@ export function ArenaProfile() {
       <section className="ar-pad" style={{ paddingBottom: 28 }}>
         <h2 className="ar-section-title">* BADGES *</h2>
         <div className="ar-row" style={{ gap: 12, flexWrap: 'wrap' }}>
-          {BADGES.map((b) => (
+          {badges.length === 0 && <p className="ar-note">No badges yet.</p>}
+          {badges.map((b) => (
             <div key={b.label} className="ar-row ar-card" style={{ gap: 8, padding: '9px 14px' }}>
               <svg
                 width="16"
@@ -273,33 +217,9 @@ export function ArenaProfile() {
             </button>
           </div>
         </div>
-        <div className="ar-card" style={{ overflowX: 'auto' }}>
-          <div style={{ minWidth: 560 }}>
-            <div className="ar-row ar-mono ar-table-head">
-              <span style={{ width: 50 }}>RANK</span>
-              <span style={{ flex: 1 }}>PLAYER</span>
-              <span style={{ width: 90 }}>STREAK</span>
-              <span className="ar-hide-narrow" style={{ width: 70 }}>
-                SOLVED
-              </span>
-              <span style={{ width: 170, textAlign: 'right' }}>POINTS</span>
-            </div>
-            {BONUS_LEADERS.map((row) => (
-              <LeaderLine key={row.rank} row={row} name={row.name} />
-            ))}
-            <div className="ar-table-row ar-mono" style={{ padding: '11px 18px', fontSize: 11.5, color: '#A3826E' }} aria-hidden="true">
-              ···
-            </div>
-            <LeaderLine
-              row={{ rank: PLAYER.rank, name: '', streak: streakDays, solved: PLAYER.solved, points: PLAYER.totalPoints, alive: true }}
-              name={`${handle ?? 'No handle yet'} (you)`}
-              gain={TODAY_GAIN}
-            />
-          </div>
-        </div>
+        <Leaderboard scope={scope} />
       </section>
 
-      {toast && <BonusToast title={daily.title} onClose={() => setToast(false)} />}
     </ArenaFrame>
   );
 }

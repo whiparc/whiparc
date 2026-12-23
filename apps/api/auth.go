@@ -70,9 +70,13 @@ func AuthMiddleware(next http.Handler) http.Handler {
 			}
 		}
 
-		ctx := context.WithValue(r.Context(), userContextKey, claims)
-		next.ServeHTTP(w, r.WithContext(ctx))
+		noteSession(claims, r.UserAgent())
+		next.ServeHTTP(w, r.WithContext(withUser(r.Context(), claims)))
 	})
+}
+
+func withUser(ctx context.Context, claims *TokenClaims) context.Context {
+	return context.WithValue(ctx, userContextKey, claims)
 }
 
 // requestToken returns the session token a request carries: the Authorization

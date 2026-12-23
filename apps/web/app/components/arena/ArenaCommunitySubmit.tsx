@@ -8,48 +8,31 @@ import { ArenaFrame } from './ArenaFrame';
 import { ArenaNav } from './ArenaNav';
 import { useArenaMe } from './arenaApi';
 import { CommunityTabs, CreditChip } from './CommunityParts';
-import {
-  SUBMIT_STEPS,
-  canSend,
-  difficultyLabel,
-  difficultyPoints,
-  readSubmitQuery,
-  type SubmitQuery,
-} from './communityLogic';
+import { SUBMIT_STEPS, canSend, difficultyLabel, difficultyPoints } from './communityLogic';
 import {
   COMMUNITY_CATEGORIES,
   COMMUNITY_DIFFICULTIES,
-  COMMUNITY_DRAFT,
   COMMUNITY_FILES,
-  COMMUNITY_HANDLE,
-  COMMUNITY_SEEDS,
-  COMMUNITY_SEED_PREVIEW,
-  COMMUNITY_TEST,
-  COMMUNITY_TEST_SUMMARY,
-  type CommunityDifficulty,
-  type SeedId,
 } from './arenaSample';
+import {
+  createSubmission,
+  getSubmission,
+  saveSubmission,
+  sendSubmission,
+  testSubmission,
+  type CommunityDraft,
+  type TestResult,
+} from './arenaCommunityApi';
 
 const SIGN_IN_TO_WRITE = '/login?redirect=/arena/community/submit';
 const SENT = 5;
 
-interface Draft {
-  title: string;
-  hook: string;
-  story: string;
-  category: string;
-  difficulty: CommunityDifficulty;
-  seed: SeedId;
-}
+type Draft = CommunityDraft;
 
-const START: Draft = {
-  title: COMMUNITY_DRAFT.title,
-  hook: COMMUNITY_DRAFT.hook,
-  story: COMMUNITY_DRAFT.story,
-  category: COMMUNITY_DRAFT.category,
-  difficulty: COMMUNITY_DRAFT.difficulty,
-  seed: 'project',
-};
+const START: Draft = { title: '', hook: '', story: '', category: 'NETWORK', difficulty: 'MEDIUM', files: {} };
+
+/** The API takes each file up to this size. */
+const MAX_FILE = 64 * 1024;
 
 function Tick({ size = 13, color = '#22C55E' }: { size?: number; color?: string }) {
   return (
@@ -138,53 +121,68 @@ function StoryStep({ draft, set }: { draft: Draft; set: (patch: Partial<Draft>) 
   );
 }
 
+/** A file the author picks; its text goes into the draft. */
+function Upload({ label, note, accept, present, onText }: { label: string; note: string; accept: string; present: boolean; onText: (text: string) => void }) {
+  const [problem, setProblem] = useState('');
+  return (
+    <div className="ar-com-up">
+      <Lock size={16} color={present ? '#22C55E' : '#A3826E'} />
+      <div style={{ flex: '1 1 160px', minWidth: 0 }}>
+        <div className="ar-mono" style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', color: '#FFD4B0' }}>
+          {label}
+        </div>
+        <div className="ar-note">{problem || note}</div>
+      </div>
+      {present && <span className="ar-tag ar-t-pass">UPLOADED</span>}
+      <label className="ar-bs" style={{ minHeight: 32 }}>
+        {present ? 'Replace' : 'Choose file'}
+        <input
+          type="file"
+          accept={accept}
+          aria-label={label}
+          className="ar-sr-only"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            if (file.size > MAX_FILE) {
+              setProblem('That file is over 64 KB.');
+              return;
+            }
+            setProblem('');
+            void file.text().then(onText);
+          }}
+        />
+      </label>
+    </div>
+  );
+}
+
 function SeedStep({ draft, set }: { draft: Draft; set: (patch: Partial<Draft>) => void }) {
+  const [problem, setProblem] = useState('');
   return (
     <div className="ar-com-body">
       <p className="ar-note" style={{ margin: 0, fontSize: 13 }}>
         Players start from this canvas. It has to be broken on purpose: at least one of your checks must fail on it.
       </p>
-      <div role="radiogroup" aria-label="Canvas seed" style={{ display: 'grid', gap: 16 }}>
-        {COMMUNITY_SEEDS.map((seed) => (
-          <button
-            key={seed.id}
-            type="button"
-            role="radio"
-            aria-checked={draft.seed === seed.id}
-            className="ar-com-seed"
-            onClick={() => set({ seed: seed.id })}
-          >
-            <span className="ar-com-radio" aria-hidden="true" />
-            <span>
-              <span className="ar-com-strong">{seed.title}</span>
-              <span className="ar-note">{seed.note}</span>
-            </span>
-          </button>
-        ))}
-      </div>
-      {draft.seed === 'project' && (
-        <div>
-          <span className="ar-mono ar-com-label">PREVIEW · WHAT THE PLAYER GETS</span>
-          <div className="ar-com-preview">
-            <div className="ar-com-nodes">
-              {COMMUNITY_SEED_PREVIEW.nodes.map((node) => (
-                <div key={node.label} className="ar-com-node">
-                  <i>
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A3826E" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d={node.icon} />
-                    </svg>
-                  </i>
-                  <span className="ar-mono" style={{ fontSize: 9.5, fontWeight: 600, color: '#FFD4B0' }}>
-                    {node.label}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <div className="ar-mono" style={{ marginTop: 14, fontSize: 10, color: '#A3826E' }}>
-              {COMMUNITY_SEED_PREVIEW.note}
-            </div>
-          </div>
-        </div>
+      <Upload
+        label="CANVAS SEED"
+        note="seed.canvas.json · VPC, subnet, security group, server and bucket"
+        accept=".json"
+        present={!!draft.seed_canvas}
+        onText={(text) => {
+          try {
+            set({ seed_canvas: JSON.parse(text) });
+            setProblem('');
+          } catch {
+            setProblem('That file is not JSON.');
+          }
+        }}
+      />
+      {problem && (
+        <p className="ar-note" role="alert">
+          {problem}
+        </p>
       )}
       <div className="ar-com-row" style={{ gap: 8, flexWrap: 'nowrap' }}>
         <span className="ar-tag ar-t-mute">PUBLIC</span>
@@ -194,7 +192,9 @@ function SeedStep({ draft, set }: { draft: Draft; set: (patch: Partial<Draft>) =
   );
 }
 
-function ChecksStep({ tested, testFails, onTest }: { tested: boolean; testFails: boolean; onTest: () => void }) {
+const FILE_KEYS = ['checks', 'solution', 'hints'] as const;
+
+function ChecksStep({ draft, set, result, testing, onTest }: { draft: Draft; set: (patch: Partial<Draft>) => void; result: TestResult | null; testing: boolean; onTest: () => void }) {
   return (
     <div className="ar-com-body">
       <div className="ar-com-priv">
@@ -202,45 +202,30 @@ function ChecksStep({ tested, testFails, onTest }: { tested: boolean; testFails:
         <div>
           <div className="ar-kick">THESE NEVER GO PUBLIC</div>
           <p className="ar-note">
-            Files here upload straight to the private case store, not to the public cases repo. Only you and Arena
-            reviewers can open them. They are not on the case page, in the CLI download or in the community repo.
+            Only you and Arena reviewers can open these files. They are not on the case page or in the CLI download.
           </p>
         </div>
       </div>
-      {COMMUNITY_FILES.map((file) => (
-        <div key={file.label} className="ar-com-up">
-          <Lock size={16} color="#22C55E" />
-          <div style={{ flex: '1 1 160px', minWidth: 0 }}>
-            <div className="ar-mono" style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', color: '#FFD4B0' }}>
-              {file.label}
-            </div>
-            <div className="ar-note">{file.note}</div>
-          </div>
-          <span className="ar-tag ar-t-pass">UPLOADED</span>
-          <button type="button" className="ar-bs" style={{ minHeight: 32 }} aria-label={`Replace ${file.name}`}>
-            Replace
-          </button>
-        </div>
+      {COMMUNITY_FILES.map((file, i) => (
+        <Upload
+          key={file.label}
+          label={file.label}
+          note={file.note}
+          accept={file.accept}
+          present={!!draft.files[FILE_KEYS[i]]}
+          onText={(text) => set({ files: { ...draft.files, [FILE_KEYS[i]]: text } })}
+        />
       ))}
       <div className="ar-com-row" style={{ gap: 12 }}>
-        <button type="button" className="ar-bp" onClick={onTest}>
-          Test my checks
+        <button type="button" className="ar-bp" onClick={onTest} disabled={testing}>
+          {testing ? 'Testing…' : 'Test my checks'}
         </button>
         <span className="ar-note">Runs your checks against the seed (should fail) and the solution (should pass).</span>
       </div>
-      {tested && (
+      {result && (
         <div className="ar-card" style={{ overflow: 'hidden' }} role="status">
-          {COMMUNITY_TEST[testFails ? 'fail' : 'pass'].map((row) => (
+          {result.rows.map((row) => (
             <div key={row.title} className="ar-chk">
-              <div className="ar-chk-ic" style={{ background: row.ok ? 'rgba(34,197,94,.14)' : 'rgba(239,68,68,.16)' }}>
-                {row.ok ? (
-                  <Tick />
-                ) : (
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#F87171" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
-                    <path d="M18 6L6 18M6 6l12 12" />
-                  </svg>
-                )}
-              </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="ar-chk-tt">{row.title}</div>
                 <div className="ar-chk-dd">{row.detail}</div>
@@ -258,27 +243,27 @@ function SendStep({
   draft,
   handle,
   agreed,
-  testFails,
+  testOk,
   onAgree,
   onSend,
 }: {
   draft: Draft;
   handle: string;
   agreed: boolean;
-  testFails: boolean;
+  testOk: boolean;
   onAgree: () => void;
   onSend: () => void;
 }) {
-  const ready = canSend(agreed, testFails);
+  const ready = canSend(agreed, !testOk);
   const rows = [
     ['TITLE', draft.title],
     [
       'CATEGORY · DIFFICULTY',
       `${COMMUNITY_CATEGORIES.find((c) => c.id === draft.category)!.label} · ${difficultyLabel(draft.difficulty)} · ${difficultyPoints(draft.difficulty)} points`,
     ],
-    ['CANVAS SEED', COMMUNITY_SEEDS.find((s) => s.id === draft.seed)!.review],
-    ['PRIVATE FILES', COMMUNITY_FILES.map((f) => f.name).join(', ')],
-    ['CHECK TEST', testFails ? COMMUNITY_TEST.fail[0].title : COMMUNITY_TEST_SUMMARY],
+    ['CANVAS SEED', draft.seed_canvas ? 'Uploaded' : 'Missing'],
+    ['PRIVATE FILES', COMMUNITY_FILES.filter((_, i) => draft.files[FILE_KEYS[i]]).map((f) => f.name).join(', ') || 'None'],
+    ['CHECK TEST', testOk ? 'Passed' : 'Run the test and get it to pass first'],
     ['CREDIT', `${handle}, your public handle`],
   ];
   return (
@@ -300,8 +285,8 @@ function SendStep({
           <Tick size={12} color="#0A0906" />
         </span>
         <span>
-          I wrote this case. The story and the canvas seed can be published under {COMMUNITY_DRAFT.license}. The checks,
-          solution and hint guide stay private.
+          I wrote this case. The story and the canvas seed can be published by Whiparc. The checks, solution and hint guide
+          stay private.
         </span>
       </button>
       <div className="ar-com-row">
@@ -313,9 +298,6 @@ function SendStep({
           onClick={onSend}
         >
           Send for review
-        </button>
-        <button type="button" className="ar-bs">
-          Save draft
         </button>
       </div>
     </div>
@@ -372,7 +354,7 @@ function Side({ draft, handle }: { draft: Draft; handle: string }) {
             {draft.category} · COMMUNITY
           </span>
         </div>
-        <div style={{ fontSize: 15, fontWeight: 700, color: '#FFD4B0', marginTop: 8 }}>{draft.title}</div>
+        <div style={{ fontSize: 15, fontWeight: 700, color: '#FFD4B0', marginTop: 8 }}>{draft.title || 'Untitled case'}</div>
         <div className="ar-note" style={{ margin: '4px 0 10px' }}>
           {draft.hook}
         </div>
@@ -403,14 +385,10 @@ function Sent({ title }: { title: string }) {
     <div className="ar-com-body" style={{ paddingTop: 30, paddingBottom: 30 }} role="status">
       <div className="ar-com-row" style={{ gap: 12 }}>
         <span className="ar-tag ar-t-wait">IN REVIEW</span>
-        <span className="ar-mono" style={{ fontSize: 10.5, color: '#A3826E' }}>
-          {COMMUNITY_DRAFT.sentAt}
-        </span>
       </div>
       <h2 style={{ fontSize: 22, fontWeight: 700, color: '#FFD4B0', margin: 0 }}>{title} is with a reviewer</h2>
       <p className="ar-note" style={{ margin: 0, fontSize: 13 }}>
-        A reviewer plays it, reads your checks and runs them again. Reviews take about {COMMUNITY_DRAFT.reviewDays} days.
-        You’ll get an email when there’s news.
+        A reviewer plays it, reads your checks and runs them again. My cases shows what they say.
       </p>
       <div className="ar-com-row">
         <Link href="/arena/community/mine" className="ar-bp">
@@ -424,20 +402,80 @@ function Sent({ title }: { title: string }) {
 /** Submit a case: story, canvas seed, private checks, then send for review. */
 export function ArenaCommunitySubmit() {
   const token = useAuthStore((s) => s.token);
-  const { me, loaded, load } = useArenaMe();
+  const { me, load } = useArenaMe();
   useEffect(() => {
-    if (token && !loaded) void load(token);
-  }, [token, loaded, load]);
+    if (token) void load(token);
+  }, [token, load]);
 
-  const [query] = useState<SubmitQuery>(() => readSubmitQuery(typeof window === 'undefined' ? '' : window.location.search));
   const [draft, setDraft] = useState<Draft>(START);
+  const [id, setId] = useState(() => (typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('id') ?? '')));
   const [step, setStep] = useState(1);
-  const [tested, setTested] = useState(false);
+  const [result, setResult] = useState<TestResult | null>(null);
   const [agreed, setAgreed] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState('');
 
-  const handle = me?.handle ?? COMMUNITY_HANDLE;
-  const noHandle = query.noHandle || (!!me && me.handle === null);
-  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  // Opened from My cases: carry on with that draft.
+  const [resume] = useState(id);
+  useEffect(() => {
+    if (!token || !resume) return;
+    void getSubmission(token, resume).then((res) => {
+      if (!res.ok || !res.data.draft) {
+        setProblem(res.ok ? '' : (res.error.serverMessage ?? res.error.message));
+        return;
+      }
+      setDraft({ ...res.data.draft, files: res.data.draft.files ?? {} });
+      setResult(res.data.test ?? null);
+    });
+  }, [token, resume]);
+
+  const handle = me?.handle ?? 'your handle';
+  const noHandle = !!me && me.handle === null;
+  const set = (patch: Partial<Draft>) => {
+    setDraft((d) => ({ ...d, ...patch }));
+    setSaved('');
+    setResult(null);
+  };
+
+  /** Saves the draft, creating it the first time. Returns its id, or '' if refused. */
+  async function save(): Promise<string> {
+    if (!token) return '';
+    if (saved && id) return id;
+    setBusy(true);
+    let now = id;
+    const res = now ? await saveSubmission(token, now, draft) : await createSubmission(token, draft);
+    setBusy(false);
+    if (!res.ok) {
+      setProblem(res.error.serverMessage ?? res.error.message);
+      return '';
+    }
+    if (!now) {
+      now = (res.data as { id: string }).id;
+      setId(now);
+    }
+    setProblem('');
+    setSaved(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    return now;
+  }
+
+  async function test() {
+    const now = await save();
+    if (!now || !token) return;
+    setBusy(true);
+    const res = await testSubmission(token, now);
+    setBusy(false);
+    if (res.ok) setResult(res.data);
+    else setProblem(res.error.serverMessage ?? res.error.message);
+  }
+
+  async function send() {
+    const now = await save();
+    if (!now || !token) return;
+    const res = await sendSubmission(token, now);
+    if (res.ok) setStep(SENT);
+    else setProblem(res.error.serverMessage ?? res.error.message);
+  }
 
   return (
     <ArenaFrame unit="DISPLAY UNIT · WD-05" shortUnit="WD-05 · COMMUNITY" meta="COMMUNITY · SUBMIT A CASE">
@@ -473,20 +511,18 @@ export function ArenaCommunitySubmit() {
                 <Steps step={step} />
                 {step === 1 && <StoryStep draft={draft} set={set} />}
                 {step === 2 && <SeedStep draft={draft} set={set} />}
-                {step === 3 && <ChecksStep tested={tested} testFails={query.testFails} onTest={() => setTested(true)} />}
+                {step === 3 && <ChecksStep draft={draft} set={set} result={result} testing={busy} onTest={() => void test()} />}
                 {step === 4 && (
-                  <SendStep
-                    draft={draft}
-                    handle={handle}
-                    agreed={agreed}
-                    testFails={query.testFails}
-                    onAgree={() => setAgreed((a) => !a)}
-                    onSend={() => setStep(SENT)}
-                  />
+                  <SendStep draft={draft} handle={handle} agreed={agreed} testOk={!!result?.ok} onAgree={() => setAgreed((a) => !a)} onSend={() => void send()} />
+                )}
+                {problem && (
+                  <p className="ar-note" role="alert" style={{ padding: '0 18px' }}>
+                    {problem}
+                  </p>
                 )}
                 <div className="ar-com-footer">
-                  <span className="ar-mono" style={{ fontSize: 10, color: '#22C55E' }}>
-                    ● DRAFT SAVED {COMMUNITY_DRAFT.savedAt}
+                  <span className="ar-mono" style={{ fontSize: 10, color: saved ? '#22C55E' : '#A3826E' }}>
+                    {saved ? `● DRAFT SAVED ${saved}` : 'Saved when you press Next'}
                   </span>
                   <div className="ar-com-row" style={{ gap: 8 }}>
                     {step > 1 && (
@@ -495,7 +531,7 @@ export function ArenaCommunitySubmit() {
                       </button>
                     )}
                     {step < 4 && (
-                      <button type="button" className="ar-bp" onClick={() => setStep(step + 1)}>
+                      <button type="button" className="ar-bp" disabled={busy} onClick={() => void save().then((ok) => ok && setStep(step + 1))}>
                         Next
                       </button>
                     )}

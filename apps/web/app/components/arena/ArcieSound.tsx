@@ -1,15 +1,20 @@
 'use client';
 
+import { saveArcie, useArcieLive } from './arcieLive';
 import { useArcieStore } from './arcieStore';
 
-/** The mute button. Bubbles always show; the voice itself does not exist yet. */
+/** The mute button. Bubbles always show; the voice is off until turned on. */
 export function ArcieSound({ className }: { className: string }) {
   const soundOn = useArcieStore((s) => s.soundOn);
   return (
     <button
       type="button"
       className={className}
-      onClick={() => useArcieStore.setState({ soundOn: !soundOn })}
+      onClick={() => {
+        useArcieStore.setState({ soundOn: !soundOn });
+        // Signed in, the choice is kept with the account.
+        if (useArcieLive.getState().token) void saveArcie({ voice_on: !soundOn });
+      }}
       aria-pressed={soundOn}
       aria-label="Turn Arcie's voice on or off"
     >

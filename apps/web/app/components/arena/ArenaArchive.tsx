@@ -9,9 +9,9 @@ import { ProgressRing } from './ProgressRing';
 import { ArchiveArcie } from './screenGuides';
 import { ARCHIVE_TRANSMISSION, caseNumber, caseStatus, type ArenaCase, type CaseStatus } from './arenaData';
 import { CheckIcon, LockIcon } from './icons';
-import { useSampleCases } from './sampleProgress';
-import { CliSolvedMark, useCliOption } from './CliMark';
-import { closedOnCli } from './cliSolveLogic';
+import { useArenaCases } from './arenaCases';
+import { AccessStatusScreen } from './ArenaAccess';
+import { CliSolvedMark } from './CliMark';
 import {
   UNLOCK_TIMING,
   findUnlock,
@@ -83,8 +83,14 @@ function unlockLine(phase: UnlockPhase, closed: ArenaCase, opened: ArenaCase): s
 }
 
 export function ArenaArchive() {
-  const cases = useSampleCases();
-  const cli = useCliOption();
+  const { cases, loaded, me } = useArenaCases();
+  // The unlock moment compares what was shown last time, so the list waits for
+  // the server before it is drawn.
+  if (!loaded) return <AccessStatusScreen state="loading" />;
+  return <Archive cases={cases} onCli={me?.progress.cli ?? []} />;
+}
+
+function Archive({ cases, onCli }: { cases: ArenaCase[]; onCli: string[] }) {
   const order = cases.map((c) => c.slug);
   const statusOf = (c: ArenaCase) => caseStatus(c, cases);
   const solved = cases.filter((c) => c.solved).length;
@@ -159,7 +165,7 @@ export function ArenaArchive() {
   return (
     <ArenaFrame
       unit="DISPLAY UNIT · WD-02"
-      guide={<ArchiveArcie unlock={playing && openedCase ? { phase, opened: openedCase } : undefined} settled={!playing ? openedCase : undefined} />}
+      guide={<ArchiveArcie cases={cases} unlock={playing && openedCase ? { phase, opened: openedCase } : undefined} settled={!playing ? openedCase : undefined} />}
     >
       <ArenaNav active="archive" variant="compact" />
 
@@ -292,7 +298,7 @@ export function ArenaArchive() {
                   </span>
                   <div style={{ fontSize: 13.5, fontWeight: 600, color: s.title, marginTop: 2 }}>{c.title}</div>
                 </div>
-                {isClosed && !(cli === 'b' && closedOnCli(c.num)) && (
+                {isClosed && !onCli.includes(c.slug) && (
                   <span
                     className="ar-stamp ar-mono"
                     style={{
@@ -309,10 +315,10 @@ export function ArenaArchive() {
                     CLOSED · +{c.points}
                   </span>
                 )}
-                {(isClosed || status === 'solved') && closedOnCli(c.num) && (
+                {(isClosed || status === 'solved') && onCli.includes(c.slug) && (
                   <span className="ar-row" style={{ marginLeft: 'auto', gap: 8, flexShrink: 0 }}>
-                    {cli === 'a' && !isClosed && <span className="ar-tag ar-t-pass">CLOSED · +{c.points}</span>}
-                    <CliSolvedMark option={cli} />
+                    {!isClosed && <span className="ar-tag ar-t-pass">CLOSED · +{c.points}</span>}
+                    <CliSolvedMark option="a" />
                   </span>
                 )}
                 {unsealing && <span className="ar-tag ar-t-wait">UNSEALING</span>}

@@ -36,13 +36,59 @@ services:
       - PORT=8080
       - IS_DOCKER=true
       - VERBOSE=true
+      - CHECKD_ADDR=checkd:50051
+      - ARCIE_MODEL_URL=${ARCIE_MODEL_URL:-}
+      - ARCIE_VOICE_URL=${ARCIE_VOICE_URL:-}
+      - ARCIE_AUDIO_DIR=/app/data/arcie-audio
     volumes:
       - ./sandbox:/app/sandbox
       - api-db-data:/app/data
     depends_on:
       - localstack
+      - checkd
       - ubuntu_ssh_1
       - ubuntu_ssh_2
+
+  # AI Arcie, off unless asked for: docker compose --profile arcie up -d, with
+  # ARCIE_MODEL_URL=http://arcie-model:8080 and ARCIE_VOICE_URL=http://arcie-voice:5000
+  # in .env. The first start downloads the model (about 0.5 GB, Qwen2.5 0.5B
+  # Instruct, Apache 2.0). Neither has a published port. Sized for a 2 vCPU,
+  # 4 GB server: both share one core (ARCIE_CPUSET, the second by default), so
+  # the API keeps the other.
+  arcie-model:
+    profiles: [arcie]
+    image: ghcr.io/ggml-org/llama.cpp:server
+    environment:
+      # Where the download is kept, under either name llama.cpp has used.
+      LLAMA_CACHE: /models
+      HF_HOME: /models
+    command: ["-hf", "Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M", "--host", "0.0.0.0", "--port", "8080", "-c", "2048", "-np", "1", "-t", "1", "--cache-ram", "0", "--no-webui"]
+    cpuset: "${ARCIE_CPUSET:-1}"
+    mem_limit: 900m
+    volumes:
+      - arcie-models:/models
+
+  arcie-voice:
+    profiles: [arcie]
+    build:
+      context: ./apps/arcie-voice
+    image: whiparc/arcie-voice:dev
+    cpuset: "${ARCIE_CPUSET:-1}"
+    mem_limit: 400m
+
+  # The Arena's check engine (apps/checkd): it grades a case's canvas over gRPC
+  # inside this network only. No published port, no database, no secrets.
+  checkd:
+    build:
+      context: .
+      dockerfile: apps/checkd/Dockerfile
+    image: whiparc/checkd:dev
+    pull_policy: never
+    container_name: whiparc-checkd
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
 
   localstack:
     container_name: whiparc-localstack
@@ -87,4 +133,5 @@ services:
       - "2223:22"
 
 volumes:
+  arcie-models:
   api-db-data:

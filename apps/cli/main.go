@@ -147,7 +147,7 @@ func main() {
 	deployCmd.Flags().String("project", "", "Target project workspace ID")
 	deployCmd.Flags().Bool("auto-destroy", false, "Auto-destroy pipeline resources after deploy finishes")
 
-	rootCmd.AddCommand(loginCmd, logoutCmd, projectsCmd, importCmd, deployCmd, configCmd(), sandboxCmd())
+	rootCmd.AddCommand(loginCmd, logoutCmd, projectsCmd, importCmd, deployCmd, configCmd(), sandboxCmd(), arenaCmd())
 
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)

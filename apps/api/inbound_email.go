@@ -237,7 +237,7 @@ func handleInboundEmail(w http.ResponseWriter, r *http.Request) {
 		if text == "" {
 			text = "(This message had no plain-text part. It was archived; the HTML part is in the inbound_emails table.)"
 		}
-		go notifyOwner(InboxNotification{
+		go notifyOwner(emailSender, InboxNotification{
 			Kind:      "inbound",
 			FromName:  msg.FromName,
 			FromEmail: msg.FromEmail,

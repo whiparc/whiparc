@@ -9,18 +9,17 @@ import { ArenaCaseIntro } from './ArenaCaseIntro';
 import { ArenaHandle, handleWasSkipped } from './ArenaHandle';
 import { useArenaMe } from './arenaApi';
 import { caseStatus, type ArenaCase } from './arenaData';
-import { useSampleCases } from './sampleProgress';
+import { useArenaCases } from './arenaCases';
 
 /**
  * Which face of a case file this visitor gets: the signed-out preview, the
- * sealed screen, or the file. It works from the sample data until the case
- * endpoints are wired up; they will answer with the same CASE_LOCKED error.
+ * sealed screen, or the file. The API holds the same lock on the console.
  */
 export function ArenaCaseFile({ arenaCase }: { arenaCase: ArenaCase }) {
   // ArenaGate renders this only once the session is known.
   const token = useAuthStore((s) => s.token);
   const { me, loaded, load } = useArenaMe();
-  const cases = useSampleCases();
+  const { cases, loaded: casesLoaded } = useArenaCases();
   // Rendered only after the session loads, so the browser's storage is there to read.
   const [skipped] = useState(() => typeof window !== 'undefined' && handleWasSkipped());
 
@@ -33,7 +32,7 @@ export function ArenaCaseFile({ arenaCase }: { arenaCase: ArenaCase }) {
   // First visit: a public handle comes before the first case. "Not now" lets
   // the player browse unranked. If the profile cannot be loaded the case opens
   // as usual; the handle can be picked from the profile later.
-  if (!loaded) return <AccessStatusScreen state="loading" />;
+  if (!loaded || !casesLoaded) return <AccessStatusScreen state="loading" />;
   if (me && me.handle === null && !skipped) return <ArenaHandle />;
 
   const known = cases.find((c) => c.slug === arenaCase.slug) ?? arenaCase;

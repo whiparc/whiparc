@@ -5,16 +5,11 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { useVerificationStore } from '../../store/useVerificationStore';
 import type { AccountView } from './accountLogic';
 import {
-  BADGES,
   CASES,
-  CASE_WORKSPACES,
-  PLAYER,
-  PROBLEM_OF_THE_DAY,
   caseNumber,
   solvedCount,
   type ArenaCase,
 } from './arenaData';
-import { BONUS } from './arenaSample';
 import { ScreenArcie } from './ScreenArcie';
 import {
   ACCOUNT_SCRIPT,
@@ -57,11 +52,10 @@ function useImproved(name: string, value: number, better: (now: number, before: 
   return improved;
 }
 
-export function ChallengesArcie({ empty }: { empty: boolean }) {
-  const solved = solvedCount();
+export function ChallengesArcie({ empty, solved, resetsIn }: { empty: boolean; solved: number; resetsIn: string }) {
   const script = useMemo(
-    () => challengesScript({ total: CASES.length, solved, resetsIn: PROBLEM_OF_THE_DAY.resetsIn }),
-    [solved],
+    () => challengesScript({ total: CASES.length, solved, resetsIn }),
+    [solved, resetsIn],
   );
   const justClosed = useImproved('closed', solved, (now, before) => now > before);
   const strip = useStripMoment();
@@ -86,15 +80,17 @@ function useStripMoment(): string | null {
 
 /** `unlock` is set while the case-unlocked moment plays: the case that opened, and the phase. */
 export function ArchiveArcie({
+  cases,
   unlock,
   settled,
 }: {
+  cases: ArenaCase[];
   unlock?: { phase: 'closing' | 'unsealing' | 'ready'; opened: ArenaCase };
   /** The case a finished unlock opened, so his idle lines are about it. */
   settled?: ArenaCase;
 }) {
-  const solved = solvedCount();
-  const open = CASES.find((c) => !c.solved);
+  const solved = solvedCount(cases);
+  const open = cases.find((c) => c.status === 'current');
   const opened = unlock?.opened;
   const stillOpen = (opened ?? settled) && !(opened ?? settled)?.solved ? (opened ?? settled) : undefined;
   const script = useMemo(
@@ -118,12 +114,12 @@ export function CaseArcie({ arenaCase, preview = false }: { arenaCase: ArenaCase
         num: caseNumber(arenaCase.num),
         title: arenaCase.title,
         onFire: arenaCase.slug === ON_FIRE,
-        hasConsole: !!CASE_WORKSPACES[arenaCase.num],
+        hasConsole: true,
         preview,
       }),
     [arenaCase, preview],
   );
-  return <ScreenArcie spot="case" script={script} moment={preview ? 'preview' : 'arrive'} />;
+  return <ScreenArcie spot="case" script={script} moment={preview ? 'preview' : 'arrive'} caseSlug={arenaCase.slug} />;
 }
 
 /**
@@ -137,7 +133,9 @@ export function ConsoleArcie({
   failing,
   moment,
   closed,
+  caseSlug,
 }: {
+  caseSlug?: string;
   passed: number;
   total: number;
   failing?: string;
@@ -154,26 +152,36 @@ export function ConsoleArcie({
     return () => clearTimeout(timer);
   }, [closed]);
 
-  return <ScreenArcie spot="console" script={script} moment={moment ?? (stuck ? 'stuck' : 'ready')} />;
+  return <ScreenArcie spot="console" script={script} moment={moment ?? (stuck ? 'stuck' : 'ready')} caseSlug={caseSlug} />;
 }
 
 /** `handle` is a handle-form moment (pick, bad, taken, saved) while that card is open. */
-export function ProfileArcie({ handle, dailyDone }: { handle?: string; dailyDone?: boolean }) {
+export function ProfileArcie({
+  handle,
+  rank,
+  percentile,
+  streakDays,
+  badges,
+  dailyBonus,
+  dailyDone,
+}: {
+  handle?: string;
+  /** 0 while the player is unranked. */
+  rank: number;
+  percentile: string;
+  streakDays: number;
+  badges: number;
+  dailyBonus?: number;
+  dailyDone?: boolean;
+}) {
   const script = useMemo(
     () => {
-      const base = profileScript({
-        rank: PLAYER.rank,
-        percentile: PLAYER.percentile,
-        streakDays: PLAYER.streakDays,
-        badges: BADGES.length,
-        dailyBonus: BONUS.daily,
-        dailyDone,
-      });
+      const base = profileScript({ rank, percentile, streakDays, badges, dailyBonus, dailyDone });
       return { ...base, moments: { ...base.moments, ...HANDLE_SCRIPT.moments, ...HANDLE_CHANGE_MOMENTS } };
     },
-    [dailyDone],
+    [rank, percentile, streakDays, badges, dailyBonus, dailyDone],
   );
-  const rankedUp = useImproved('rank', PLAYER.rank, (now, before) => now < before);
+  const rankedUp = useImproved('rank', rank, (now, before) => now < before);
   // Changing a handle from the profile has its own two lines.
   const handleKey = handle === 'pick' ? 'change' : handle === 'saved' ? 'updated' : handle;
   return <ScreenArcie spot="profile" script={script} moment={handleKey ?? (rankedUp ? 'rankup' : 'arrive')} />;

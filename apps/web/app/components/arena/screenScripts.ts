@@ -276,8 +276,8 @@ export function profileScript({
   dailyDone?: boolean;
 }): Script {
   const moments: Script['moments'] = {
-    arrive: moment('ARRIVE', 'wave', 'happy', `Rank ${rank}. ${percentile.replaceAll('%', ' percent')}. I'd clap, but the gloves muffle it.`),
-    leaderboard: moment('LEADERBOARD', 'rest', 'curious', `That's you at ${rank}. The view's better from the top, I hear.`),
+    arrive: moment('ARRIVE', 'wave', 'happy', rank === 0 ? 'No rank yet. Close a case and I\u2019ll start counting.' : `Rank ${rank}. ${percentile.replaceAll('%', ' percent')}. I'd clap, but the gloves muffle it.`),
+    leaderboard: moment('LEADERBOARD', 'rest', 'curious', rank === 0 ? 'You are not on the board yet.' : `That's you at ${rank}. The view's better from the top, I hear.`),
     rankup: moment('RANK UP', 'stretch', 'happy', "Look at you climbing. Someone's showing off.", 'jump'),
   };
   if (streakDays > 0) {
@@ -536,7 +536,7 @@ export const CLI_SCRIPT: Script = {
     code: moment('CONFIRM THE CODE', 'talk', 'talk', 'Check the code in your terminal matches this one. Trust, but verify.'),
     paired: moment('PAIRED', 'stretch', 'happy', 'Paired. Your machine and I are now on speaking terms.', 'hop'),
     denied: moment('NOT PAIRED', 'rest', 'curious', "Not you? Then nobody gets in. I'm a very strict TV."),
-    expired: moment('CODE EXPIRED', 'rest', 'half', 'That code went stale. Codes do. Run whiparc login again.'),
+    expired: moment('CODE EXPIRED', 'rest', 'half', 'That code went stale. Codes do. Run whiparc arena login again.'),
   },
   tour: ['arrive'],
   idle: [

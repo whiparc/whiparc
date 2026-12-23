@@ -1,0 +1,4 @@
+# Only the contract and this service are part of the build.
+*
+!proto
+!apps/checkd

@@ -16,6 +16,7 @@
 //
 // Nothing here imports values from arenaData.ts, so arenaData can import it.
 
+import { API_URL } from './arenaClient';
 import type { CaseWorkspace } from './arenaData';
 
 /* ------------------------------------------------------------------ points */
@@ -168,7 +169,7 @@ export const HOSTED = {
 export const LOCAL_PLAY = {
   /** `whiparc arena play` is plan step 7 and is not built. The name is a proposal. */
   command: (num: string) => `whiparc arena play ${num}`,
-  login: 'whiparc login',
+  login: 'whiparc arena login',
   machine: 'dev-laptop',
   /** The prototype connects about four seconds after the screen opens. */
   connectAfterMs: 4000,
@@ -282,7 +283,7 @@ export type Billing = 'monthly' | 'yearly';
  *   - `os[*].command`, `alt` and `altPlaceholder`: the real install commands and download links.
  *   - `version` and `minVersion`: the released version and the first one that knows `arena play`.
  *   - `pairing`: GET /api/cli/pair for the waiting code, POST /api/cli/device-code/approve and /deny.
- *   - `handle` is the player's handle as `whiparc login` reports it.
+ *   - `handle` is the player's handle as `whiparc arena login` reports it.
  * The page opens in a state with ?pair=wait|code|paired|denied|expired and ?os=mac|win|linux.
  */
 export type CliOs = 'mac' | 'win' | 'linux';
@@ -292,41 +293,46 @@ export interface CliOsCopy {
   /** What has to be running first. */
   requires: string;
   command: string;
-  /** The link under the command, and the placeholder that stands in for its address. */
+  /** The link under the command, and where it goes. */
   alt: string;
-  altPlaceholder: string;
+  altHref: string;
 }
 
+/** The CLI's installers, served by the API, which redirects to the newest CLI release. */
+const DOWNLOADS = `${API_URL}/downloads`;
+
+/** What the install page says about the CLI. The pairing values are sample ones. */
 export const CLI_INSTALL = {
   os: {
     mac: {
       name: 'macOS',
       requires: 'Docker Desktop running · Apple silicon or Intel.',
-      command: 'brew install [WHIPARC-TAP]/whiparc',
+      command: `curl -fsSL ${DOWNLOADS}/install.sh | sh`,
       alt: 'Or download the macOS installer',
-      altPlaceholder: '[MACOS INSTALLER]',
+      altHref: `${DOWNLOADS}/whiparc-macos.pkg`,
     },
     win: {
       name: 'Windows',
       requires: 'Docker Desktop running, with WSL 2 · Windows 10 or 11, 64-bit.',
-      command: 'winget install [WHIPARC-PACKAGE-ID]',
+      command: 'winget install Whiparc.CLI',
       alt: 'Or download the Windows installer',
-      altPlaceholder: '[WINDOWS INSTALLER]',
+      altHref: `${DOWNLOADS}/whiparc-setup-windows-amd64.exe`,
     },
     linux: {
       name: 'Linux',
-      requires: 'Docker Engine running · x86_64 or arm64.',
-      command: 'curl -fsSL [INSTALL-SCRIPT-URL] | sh',
-      alt: 'Or download the .deb, .rpm or tarball',
-      altPlaceholder: '[LINUX PACKAGES]',
+      requires: 'Docker Engine running · x86_64.',
+      command: `curl -fsSL ${DOWNLOADS}/install.sh | sh`,
+      alt: 'Or get the .deb or .rpm package',
+      // Package file names carry the version, so this is the release page. The
+      // install page swaps in the newest release once it knows it.
+      altHref: 'https://github.com/whiparc/whiparc/releases/tag/cli-latest',
     },
   } satisfies Record<CliOs, CliOsCopy>,
   versionCommand: 'whiparc --version',
-  versionLine: 'whiparc [VERSION] · docker found · ready',
-  version: '[VERSION]',
-  minVersion: '[MIN VERSION]',
-  repo: '[REPO]',
-  docs: '[CLI DOCS]',
+  repo: 'https://github.com/whiparc/whiparc',
+  docs: '/docs',
+  /** The newest release without `whiparc arena`: play needs a later one. */
+  lastWithoutArena: '0.1.12',
   /** The case the "Play a case" step uses as its example. */
   exampleCase: '02',
   pairing: {
@@ -795,7 +801,7 @@ export interface DeviceSession {
   id: string;
   name: string;
   kind: 'computer' | 'phone' | 'cli';
-  place: string;
+  place?: string;
   seen: string;
   current?: boolean;
 }

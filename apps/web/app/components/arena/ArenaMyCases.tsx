@@ -1,21 +1,22 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuthStore } from '../../store/useAuthStore';
-import { ArcieSays } from './ArcieSays';
 import { ArenaFrame } from './ArenaFrame';
 import { ArenaNav } from './ArenaNav';
 import { useArenaMe } from './arenaApi';
 import { CommunityTabs, CreditChip } from './CommunityParts';
-import { SAMPLE_DESK, deleteDraft, readMyCasesQuery, review, withdraw, type CommunityDesk } from './communityLogic';
 import {
-  COMMUNITY_HANDLE,
-  PUBLISHED_STATS,
-  SUBMISSION_LABEL,
-  type Submission,
-  type SubmissionStatus,
-} from './arenaSample';
+  decideSubmission,
+  mySubmissions,
+  reviewQueue,
+  withdrawSubmission,
+  type ApiSubmission,
+} from './arenaCommunityApi';
+import { SUBMISSION_LABEL, type SubmissionStatus } from './arenaSample';
+
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
 
 const TAG_CLASS: Record<SubmissionStatus, string> = {
   draft: 'ar-com-draft',
@@ -29,53 +30,35 @@ function StatusTag({ status }: { status: SubmissionStatus }) {
   return <span className={`ar-tag ${TAG_CLASS[status]}`}>{SUBMISSION_LABEL[status]}</span>;
 }
 
-function Detail({
-  item,
-  handle,
-  onDelete,
-  onWithdraw,
-}: {
-  item: Submission;
-  handle: string;
-  onDelete: () => void;
-  onWithdraw: () => void;
-}) {
+function Detail({ item, handle, onWithdraw }: { item: ApiSubmission; handle: string; onWithdraw: () => void }) {
   return (
     <>
       <div className="ar-com-row">
         <StatusTag status={item.status} />
         <span className="ar-mono" style={{ fontSize: 10, color: '#A3826E' }}>
-          {item.kind}
+          {item.difficulty} · {item.category}
         </span>
       </div>
       <h2>{item.title}</h2>
-      <ol className="ar-com-tl">
-        {item.timeline.map((t) => (
-          <li key={t.label} data-todo={t.todo ? '' : undefined}>
-            <span className="ar-mono ar-com-tl-a">{t.label}</span>
-            <span className="ar-com-tl-b">{t.detail}</span>
-          </li>
-        ))}
-      </ol>
-      {item.note && <p className="ar-note">{item.note}</p>}
-      {item.reviewerNote && (
+      <p className="ar-note">
+        Last changed {day(item.updated_at)}
+        {item.sent_at ? ` · sent for review ${day(item.sent_at)}` : ''}
+      </p>
+      {item.reviewer_note && (
         <div className="ar-com-priv ar-com-red">
           <div>
             <div className="ar-kick" style={{ color: '#F87171' }}>
               FROM THE REVIEWER
             </div>
-            <p className="ar-note">{item.reviewerNote}</p>
+            <p className="ar-note">{item.reviewer_note}</p>
           </div>
         </div>
       )}
-      {item.status === 'draft' && (
+      {(item.status === 'draft' || item.status === 'changes') && (
         <div className="ar-com-actions">
-          <Link href="/arena/community/submit" className="ar-bp">
-            Continue editing
+          <Link href={`/arena/community/submit?id=${item.id}`} className="ar-bp">
+            {item.status === 'draft' ? 'Continue editing' : 'Edit and resend'}
           </Link>
-          <button type="button" className="ar-bs" onClick={onDelete}>
-            Delete draft
-          </button>
         </div>
       )}
       {item.status === 'review' && (
@@ -85,85 +68,49 @@ function Detail({
           </button>
         </div>
       )}
-      {item.status === 'changes' && (
-        <div className="ar-com-actions">
-          <Link href="/arena/community/submit" className="ar-bp">
-            Edit and resend
+      {item.status === 'published' && item.slug && (
+        <div className="ar-com-row">
+          <CreditChip author={handle} />
+          <Link href={`/arena/community/${item.slug}`} className="ar-bs">
+            View the case
           </Link>
         </div>
-      )}
-      {item.status === 'published' && (
-        <>
-          <div className="ar-com-stats">
-            {PUBLISHED_STATS.map((s) => (
-              <div key={s.label} className="ar-card">
-                <b className="ar-mono">{s.value}</b>
-                <span className="ar-lab">{s.label}</span>
-              </div>
-            ))}
-          </div>
-          <div className="ar-com-row">
-            <CreditChip author={handle} />
-            <Link href={`/arena/community/${item.slug}`} className="ar-bs">
-              View the case
-            </Link>
-          </div>
-          <div className="ar-com-published-says">
-            <ArcieSays
-              label="PUBLISHED"
-              line="Look at you, a published author. I’ll be insufferable about it on your behalf."
-              face="happy"
-              arms="wave"
-              width={56}
-            />
-          </div>
-        </>
       )}
     </>
   );
 }
 
-function Queue({
-  queue,
-  onReview,
-}: {
-  queue: CommunityDesk['queue'];
-  onReview: (id: string, accept: boolean, note: string) => void;
-}) {
+type Decision = 'accept' | 'changes' | 'publish';
+
+function Queue({ queue, onDecide }: { queue: ApiSubmission[]; onDecide: (id: string, action: Decision, note: string) => void }) {
   // The note belongs to the case that is open, the first in the queue.
   const [note, setNote] = useState('');
-  const decide = (id: string, accept: boolean) => {
-    onReview(id, accept, note);
-    setNote('');
-  };
   return (
     <div className="ar-card ar-com-queue">
       <div className="ar-com-list-head">
         <span className="ar-lab">REVIEW QUEUE · {queue.length}</span>
-        <span className="ar-tag ar-t-kind">ARENA STAFF ONLY · PROPOSAL</span>
+        <span className="ar-tag ar-t-kind">ARENA STAFF ONLY</span>
       </div>
       {queue.map((item, i) => (
         <div key={item.id} className="ar-com-q" data-open={i === 0 ? '' : undefined}>
           <div className="ar-com-q-head">
             <div className="ar-com-item-text">
               <span className="ar-com-strong">{item.title}</span>
-              <span className="ar-mono ar-com-when">{item.meta}</span>
+              <span className="ar-mono ar-com-when">
+                {item.author} · {item.difficulty} · {SUBMISSION_LABEL[item.status]}
+              </span>
             </div>
-            <span className="ar-tag ar-t-pass">CHECKS TEST OK</span>
+            {item.test?.ok && <span className="ar-tag ar-t-pass">CHECKS TEST OK</span>}
           </div>
-          {i === 0 && (
+          {i === 0 && item.status === 'accepted' && (
+            <div className="ar-com-row" style={{ gap: 8, marginTop: 12 }}>
+              <button type="button" className="ar-ba" onClick={() => onDecide(item.id, 'publish', '')}>
+                Publish
+              </button>
+            </div>
+          )}
+          {i === 0 && item.status === 'review' && (
             <>
-              <div className="ar-com-row" style={{ gap: 8, marginTop: 12 }}>
-                <button type="button" className="ar-bs">
-                  Play it
-                </button>
-                <button type="button" className="ar-bs">
-                  Open checks
-                </button>
-                <button type="button" className="ar-bs">
-                  Run checks again
-                </button>
-              </div>
               <label style={{ display: 'block', marginTop: 12 }}>
                 <span className="ar-mono ar-com-label">NOTE TO THE AUTHOR</span>
                 <textarea
@@ -174,10 +121,10 @@ function Queue({
                 />
               </label>
               <div className="ar-com-row" style={{ gap: 8, marginTop: 10 }}>
-                <button type="button" className="ar-ba" onClick={() => decide(item.id, true)}>
+                <button type="button" className="ar-ba" onClick={() => onDecide(item.id, 'accept', note)}>
                   Accept
                 </button>
-                <button type="button" className="ar-bs ar-com-no" onClick={() => decide(item.id, false)}>
+                <button type="button" className="ar-bs ar-com-no" disabled={!note.trim()} onClick={() => onDecide(item.id, 'changes', note)}>
                   Ask for changes
                 </button>
               </div>
@@ -191,21 +138,46 @@ function Queue({
 
 /** My cases and, for Arena staff, the review queue. */
 export function ArenaMyCases() {
-  const token = useAuthStore((s) => s.token);
-  const { me, loaded, load } = useArenaMe();
-  useEffect(() => {
-    if (token && !loaded) void load(token);
-  }, [token, loaded, load]);
-
-  const [query] = useState(() => readMyCasesQuery(typeof window === 'undefined' ? '' : window.location.search));
-  const [view, setView] = useState(query.view);
-  const [picked, setPicked] = useState(query.picked);
+  const token = useAuthStore((s) => s.token) ?? '';
+  const { me, load } = useArenaMe();
+  const [mine, setMine] = useState<ApiSubmission[] | null>(null);
+  const [queue, setQueue] = useState<ApiSubmission[]>([]);
+  const [reviewer, setReviewer] = useState(false);
+  const [view, setView] = useState<'mine' | 'queue'>('mine');
+  const [picked, setPicked] = useState('');
   // Phones show the list or one case, never both.
-  const [open, setOpen] = useState(query.open);
-  const [desk, setDesk] = useState(SAMPLE_DESK);
-  // A deleted draft leaves the first case in its place.
-  const item = desk.cases.find((c) => c.id === picked) ?? desk.cases[0];
-  const handle = me?.handle ?? COMMUNITY_HANDLE;
+  const [open, setOpen] = useState(false);
+  const [problem, setProblem] = useState('');
+
+  const refresh = useCallback(async () => {
+    const res = await mySubmissions(token);
+    if (!res.ok) {
+      setProblem(res.error.serverMessage || res.error.message);
+      setMine([]);
+      return;
+    }
+    setMine(res.data.submissions);
+    setReviewer(res.data.reviewer);
+    if (res.data.reviewer) {
+      const q = await reviewQueue(token);
+      if (q.ok) setQueue(q.data.submissions);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    void load(token);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loading from the server
+    void refresh();
+  }, [token, load, refresh]);
+
+  async function act(done: Promise<{ ok: boolean; error?: { message: string } }>) {
+    const res = await done;
+    setProblem(res.ok ? '' : (res.error?.message ?? ''));
+    await refresh();
+  }
+
+  const item = mine?.find((c) => c.id === picked) ?? mine?.[0];
 
   return (
     <ArenaFrame unit="DISPLAY UNIT · WD-05" shortUnit="WD-05 · COMMUNITY" meta="COMMUNITY · MY CASES">
@@ -219,24 +191,42 @@ export function ArenaMyCases() {
         <h1>Your cases and where they stand</h1>
       </div>
       <div className="ar-pad ar-com-mine-wrap" style={{ paddingTop: 22, paddingBottom: 34 }}>
-        <div className="ar-subtabs ar-com-switch">
-          <button type="button" aria-pressed={view === 'mine'} onClick={() => setView('mine')}>
-            My cases
-          </button>
-          <button type="button" aria-pressed={view === 'queue'} onClick={() => setView('queue')}>
-            Review queue · staff
-          </button>
-        </div>
+        {problem && (
+          <p className="ar-note" role="alert">
+            {problem}
+          </p>
+        )}
+        {reviewer && (
+          <div className="ar-subtabs ar-com-switch">
+            <button type="button" aria-pressed={view === 'mine'} onClick={() => setView('mine')}>
+              My cases
+            </button>
+            <button type="button" aria-pressed={view === 'queue'} onClick={() => setView('queue')}>
+              Review queue · staff
+            </button>
+          </div>
+        )}
         {view === 'queue' ? (
-          <Queue queue={desk.queue} onReview={(id, accept, note) => setDesk((d) => review(d, id, accept, note))} />
+          <Queue queue={queue} onDecide={(id, action, note) => void act(decideSubmission(token, id, action, note))} />
+        ) : !mine ? (
+          <p className="ar-note" role="status">
+            Loading your cases…
+          </p>
+        ) : !item ? (
+          <div className="ar-card ar-com-ask">
+            <p className="ar-note">You have not written a case yet.</p>
+            <Link href="/arena/community/submit" className="ar-bp">
+              Write one
+            </Link>
+          </div>
         ) : (
           <div className="ar-com-mine" data-open={open ? '' : undefined}>
             <div className="ar-com-list">
               <div className="ar-card" style={{ overflow: 'hidden' }}>
                 <div className="ar-lab" style={{ padding: '12px 16px' }}>
-                  MY CASES · {desk.cases.length}
+                  MY CASES · {mine.length}
                 </div>
-                {desk.cases.map((c) => (
+                {mine.map((c) => (
                   <button
                     key={c.id}
                     type="button"
@@ -249,7 +239,7 @@ export function ArenaMyCases() {
                   >
                     <span className="ar-com-item-text">
                       <span className="ar-com-strong">{c.title}</span>
-                      <span className="ar-mono ar-com-when">{c.when}</span>
+                      <span className="ar-mono ar-com-when">{day(c.updated_at)}</span>
                     </span>
                     <StatusTag status={c.status} />
                   </button>
@@ -260,15 +250,7 @@ export function ArenaMyCases() {
               <button type="button" className="ar-bs ar-com-back" onClick={() => setOpen(false)}>
                 My cases
               </button>
-              <Detail
-                item={item}
-                handle={handle}
-                onDelete={() => {
-                  setDesk((d) => deleteDraft(d, item.id));
-                  setOpen(false);
-                }}
-                onWithdraw={() => setDesk((d) => withdraw(d, item.id))}
-              />
+              <Detail item={item} handle={me?.handle ?? 'you'} onWithdraw={() => void act(withdrawSubmission(token, item.id))} />
             </div>
           </div>
         )}

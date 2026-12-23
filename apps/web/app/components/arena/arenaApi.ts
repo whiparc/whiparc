@@ -1,8 +1,8 @@
 'use client';
 
-// Typed calls to GET and PATCH /api/arena/me (apps/api/arena_profile.go). The
-// response never carries the account name or email. The other Arena endpoints
-// are not wired up yet; see arenaSample.ts for what runs on sample data.
+// GET and PATCH /api/arena/me (apps/api/arena_profile.go), shared by every
+// screen that shows the player. The response never carries the account name or
+// email.
 
 import { create } from 'zustand';
 import { apiFetch, type ApiError } from '../../lib/apiFetch';
@@ -18,9 +18,33 @@ export interface ArenaMe {
   rank: number | null;
   percentile: number | null;
   solved: number;
-  streak: { current: number; best: number };
-  activity: Array<{ day: string; runs: number; solves: number }>;
-  badges: unknown[];
+  streak: {
+    current: number;
+    best: number;
+    /** This week, Monday first: true where a Run passed. */
+    week: boolean[];
+    today: boolean;
+    next_milestone: number;
+    bonus: number;
+    ends_at: string;
+  };
+  /** The last 84 days, oldest first, one number a day. */
+  activity: number[];
+  badges: string[];
+  plan: string;
+  hosted: { minutes_left: number; minutes_cap: number; resets_at: string } | null;
+  daily: {
+    slug: string;
+    num: number;
+    title: string;
+    category: string;
+    difficulty: string;
+    points: number;
+    bonus: number;
+    done: boolean;
+    resets_at: string;
+  } | null;
+  progress: { solved: string[]; current?: string; cli: string[] };
 }
 
 export type ArenaMeResult = { ok: true; me: ArenaMe } | { ok: false; error: ApiError };
@@ -54,14 +78,23 @@ interface MeState {
 }
 
 /** The signed-in player's Arena profile, shared by every screen that needs it. */
+// Screens and their top bar ask at the same moment; one request serves both.
+let inFlight: Promise<void> | null = null;
+
 export const useArenaMe = create<MeState>((set, get) => ({
   me: null,
   loaded: false,
   error: null,
-  async load(token) {
-    const res = await getArenaMe(token);
-    if (res.ok) set({ me: res.me, loaded: true, error: null });
-    else set({ loaded: true, error: res.error, me: get().me });
+  load(token) {
+    inFlight ??= getArenaMe(token)
+      .then((res) => {
+        if (res.ok) set({ me: res.me, loaded: true, error: null });
+        else set({ loaded: true, error: res.error, me: get().me });
+      })
+      .finally(() => {
+        inFlight = null;
+      });
+    return inFlight;
   },
   set: (me) => set({ me, loaded: true, error: null }),
 }));

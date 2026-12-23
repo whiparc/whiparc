@@ -1,9 +1,13 @@
+'use client';
+
 import Link from 'next/link';
+import { useEffect } from 'react';
+import { useAuthStore } from '../../store/useAuthStore';
+import { useArenaMe } from './arenaApi';
 import EmailVerificationBanner from '../EmailVerificationBanner';
 import { ArenaAccount } from './ArenaAccount';
 import { ArenaLink } from './ArenaAccountLinks';
 import { SIGN_IN_HREF } from './accountLogic';
-import { PLAYER } from './arenaData';
 import { FlameIcon } from './icons';
 
 export type ArenaSection = 'home' | 'archive' | 'challenges' | 'leaderboard';
@@ -28,11 +32,18 @@ export function ArenaNav({
 }: {
   active: ArenaSection;
   variant: 'landing' | 'player' | 'compact';
-  /** The streak and points in the `player` bar, when they are not the sample's. */
+  /** The streak and points in the `player` bar, when the screen already has them. */
   stats?: { streak: number; points: number };
 }) {
-  const streak = stats?.streak ?? PLAYER.streakDays;
-  const points = stats?.points ?? PLAYER.headerPoints;
+  const token = useAuthStore((s) => s.token);
+  const me = useArenaMe((s) => s.me);
+  const load = useArenaMe((s) => s.load);
+  const needsMe = variant === 'player' && !stats && !!token;
+  useEffect(() => {
+    if (needsMe && token) void load(token);
+  }, [needsMe, token, load]);
+  const streak = stats?.streak ?? me?.streak.current ?? 0;
+  const points = stats?.points ?? me?.points.season ?? 0;
   const compact = variant === 'compact';
   const links = variant === 'landing' ? LINKS.filter((l) => l.id !== 'home') : LINKS;
 

@@ -64,7 +64,7 @@ func deleteProjectsTx(tx *dbTx, projectIDs []string) error {
 //
 // What is deleted: the user, their personal/solo teams with all projects,
 // credentials and agents under them, their marketplace templates, memberships,
-// identities, reset tokens, avatar and Arena profile, points and activity. What is kept but detached: rows they
+// identities, reset tokens, avatar and Arena profile, attempts, points and activity. What is kept but detached: rows they
 // created inside teams owned by someone else (projects, canvases, snapshots,
 // custom nodes, credentials, agents) are reassigned to that team's owner so
 // teammates lose nothing, and audit events keep their row with the actor
@@ -248,6 +248,19 @@ func handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 		"DELETE FROM oauth_identities WHERE user_id = ?",
 		"DELETE FROM password_resets WHERE user_id = ?",
 		"DELETE FROM user_avatars WHERE user_id = ?",
+		"DELETE FROM arena_run_events WHERE run_id IN (SELECT id FROM arena_runs WHERE user_id = ?)",
+		"DELETE FROM arena_runs WHERE user_id = ?",
+		"DELETE FROM arena_hints WHERE user_id = ?",
+		"DELETE FROM arena_email_prefs WHERE user_id = ?",
+		"DELETE FROM arcie_profiles WHERE user_id = ?",
+		"DELETE FROM arcie_events WHERE user_id = ?",
+		"DELETE FROM arena_device_codes WHERE user_id = ?",
+		"DELETE FROM arena_submissions WHERE user_id = ?",
+		"DELETE FROM auth_sessions WHERE user_id = ?",
+		"DELETE FROM auth_cutoffs WHERE user_id = ?",
+		"DELETE FROM arena_waitlist WHERE email = (SELECT LOWER(email) FROM users WHERE id = ?)",
+		"DELETE FROM arena_check_results WHERE user_id = ?",
+		"DELETE FROM arena_attempts WHERE user_id = ?",
 		"DELETE FROM arena_points WHERE user_id = ?",
 		"DELETE FROM arena_daily WHERE user_id = ?",
 		"DELETE FROM arena_players WHERE user_id = ?",

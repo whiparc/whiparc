@@ -1,8 +1,11 @@
+'use client';
+
 import { ArenaLink, WorkspaceLink } from './ArenaAccountLinks';
 import { ArenaFrame } from './ArenaFrame';
 import { ArenaNav } from './ArenaNav';
 import { ArcieDock, ArcieHero, ArcieSpot, ArcieStage, HeroBubble, SectionBubble, SoundToggle } from './ArcieStage';
 import { ProgressRing } from './ProgressRing';
+import { useArenaCases } from './arenaCases';
 import { CASES, DIFFICULTY_COLOR, LANDING_PREVIEW, solvedCount } from './arenaData';
 import { FlameIcon, TerminalIcon, UsersIcon } from './icons';
 import './landing.css';
@@ -42,7 +45,8 @@ function Trail({ side }: { side: 'left' | 'right' }) {
 }
 
 export function ArenaLanding() {
-  const solved = solvedCount();
+  const { cases } = useArenaCases();
+  const solved = solvedCount(cases);
 
   return (
     <ArenaFrame unit="DISPLAY UNIT · WD-01" shortUnit="WD-01" shortMeta="SESSION 0417">

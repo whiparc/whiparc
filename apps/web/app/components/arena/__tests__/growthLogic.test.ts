@@ -12,6 +12,7 @@ import {
   type CommunityDesk,
 } from '../communityLogic';
 import { deviceRows } from '../deviceSessions';
+import { SESSIONS } from '../arenaSample';
 import { asksForTheAnswer, casePays, paidLabel, paidNote, readHintQuery, replyTo } from '../hintLogic';
 import { readUnsubscribeQuery, unsubscribeCopy } from '../unsubscribeLogic';
 
@@ -87,10 +88,10 @@ describe('emailed account links', () => {
 
 describe('signed-in devices', () => {
   it('keeps a device just signed out on the list, and drops one signed out earlier', () => {
-    expect(deviceRows([], []).live).toBe(4);
-    expect(deviceRows(['d2'], [])).toMatchObject({ live: 3 });
-    expect(deviceRows(['d2'], []).rows).toHaveLength(4);
-    expect(deviceRows([], ['d2']).rows).toHaveLength(3);
+    expect(deviceRows(SESSIONS, [], []).live).toBe(4);
+    expect(deviceRows(SESSIONS, ['d2'], [])).toMatchObject({ live: 3 });
+    expect(deviceRows(SESSIONS, ['d2'], []).rows).toHaveLength(4);
+    expect(deviceRows(SESSIONS, [], ['d2']).rows).toHaveLength(3);
   });
 });
 

@@ -36,6 +36,54 @@ async function seedSession(page: Page, profileStatus = 200, handle: string | nul
   }, user);
 }
 
+// The Arena API as these tests see it. A test that needs another answer routes
+// that address again, and the later route wins.
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "*",
+  "access-control-allow-methods": "*",
+};
+
+const LIVE = [
+  { slug: "the-vpc-that-cried-wolf", num: 1, title: "The VPC That Cried Wolf", points: 100 },
+  { slug: "who-deleted-the-bucket", num: 2, title: "Who Deleted the Bucket?", points: 100 },
+  { slug: "the-pipeline-is-on-fire", num: 7, title: "The Pipeline Is On Fire", points: 500 },
+].map((c) => ({ ...c, category: "IAC", difficulty: "EASY", hosted_free: true }));
+
+const CHECKS = [
+  { id: "sg", label: "SSH is not open to the world", kind: "policy" },
+  { id: "up", label: "The server comes up", kind: "live" },
+];
+
+function consoleData() {
+  return {
+    attempt: {
+      id: "att_smoke",
+      status: "active",
+      canvas: { nodes: [{ id: "aws_vpc-1", position: { x: 0, y: 40 }, data: { label: "VPC", parameters: { vpcName: "app_vpc" } } }], edges: [] },
+      canvas_version: 1,
+      validates: 0,
+      runs: 0,
+    },
+    case: { ...LIVE[2], scenario: "Deploys started failing overnight.", criteria: [], incident_log: [] },
+    closed: false,
+    rules: { locked_nodes: [], allowed_node_types: ["aws_vpc", "aws_subnet"] },
+    checks: CHECKS,
+    last_result: null,
+    hints: { costs: [0, 0, 0], taken: [] },
+    terraform: 'resource "aws_vpc" "app_vpc" {}',
+  };
+}
+
+test.beforeEach(async ({ page }) => {
+  const answer = (pattern: string, json: unknown) => page.route(pattern, (route) => route.fulfill({ json, headers: CORS }));
+  await answer("**/api/arena/cases", { cases: LIVE, daily: { slug: LIVE[0].slug, bonus: 50, resets_at: new Date(Date.now() + 3_600_000).toISOString() } });
+  await answer("**/api/arena/me/points", {
+    entries: [{ at: "2026-12-20T10:00:00Z", kind: "solve", points: 100, case: { slug: LIVE[0].slug, num: 1, title: LIVE[0].title } }],
+  });
+  await answer("**/api/arena/leaderboard?*", { scope: "season", season: "s1", rows: [{ rank: 1, handle: "elenaops", streak: 4, solved: 3, points: 700 }], players: 1 });
+});
+
 function me(handle: string | null) {
   return {
     handle,
@@ -47,9 +95,13 @@ function me(handle: string | null) {
     rank: 161,
     percentile: 92,
     solved: 9,
-    streak: { current: 12, best: 21 },
+    streak: { current: 12, best: 21, week: [true, true, false, false, false, false, false], today: false, next_milestone: 14, bonus: 100, ends_at: "2026-12-23T00:00:00Z" },
     activity: [],
     badges: [],
+    plan: "free",
+    hosted: { minutes_left: 120, minutes_cap: 120, resets_at: "2026-12-28T00:00:00Z" },
+    daily: { slug: LIVE[0].slug, num: 1, title: LIVE[0].title, category: "IAC", difficulty: "EASY", points: 100, bonus: 50, done: false, resets_at: "2026-12-23T00:00:00Z" },
+    progress: { solved: LIVE.slice(0, 2).map((c) => c.slug), current: LIVE[2].slug, cli: [] },
   };
 }
 
@@ -144,7 +196,7 @@ test("arena challenges filter by category", async ({ page }) => {
   await page.goto("/arena/challenges");
   await page.getByRole("button", { name: "Security" }).click();
   await expect(page.getByText("Zero Trust, Zero Downtime")).toBeVisible();
-  await expect(page.getByText("The VPC That Cried Wolf")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /The VPC That Cried Wolf/ })).not.toBeVisible();
 });
 
 test("arena case intro opens from the archive", async ({ page }) => {
@@ -157,41 +209,54 @@ test("arena case intro opens from the archive", async ({ page }) => {
 
 test("arena console opens from the case file", async ({ page }) => {
   await seedSession(page);
+  await page.route("**/api/arena/cases/*/attempts", (route) => route.fulfill({ json: consoleData(), headers: CORS }));
   await page.goto("/arena/archive/the-pipeline-is-on-fire");
   await page.getByRole("link", { name: /Enter the console/i }).click();
   await expect(page).toHaveURL(/\/arena\/archive\/the-pipeline-is-on-fire\/console/);
+  await expect(page.getByRole("button", { name: "+ Subnet" })).toBeVisible();
   await page.getByRole("tab", { name: "Validation output" }).click();
-  await expect(page.getByText("NOTHING CHECKED YET")).toBeVisible();
+  await expect(page.getByText("Only a passing Run closes the case")).toBeVisible();
 });
 
-test("console Validate shows each check, then a Run closes the case", async ({ page }) => {
+test("console saves a change, Validate shows each check, then a Run closes the case", async ({ page }) => {
   await seedSession(page);
+  await page.route("**/api/arena/cases/*/attempts", (route) => route.fulfill({ json: consoleData(), headers: CORS }));
+  let saved = 0;
+  await page.route("**/api/arena/attempts/att_smoke/canvas", (route) => {
+    saved += 1;
+    return route.fulfill({ json: { canvas_version: 2, terraform: "" }, headers: CORS });
+  });
+  const results = [{ ...CHECKS[0], status: "pass" }, { ...CHECKS[1], status: "pending" }];
+  await page.route("**/api/arena/attempts/att_smoke/validate", (route) =>
+    route.fulfill({ json: { result: { mode: "validate", canvas_version: 2, passed: 1, total: 2, results }, validates: 1 }, headers: CORS }),
+  );
+  await page.route("**/api/arena/attempts/att_smoke/run", (route) => route.fulfill({ json: { run_id: "run_smoke" }, headers: CORS }));
+  await page.routeWebSocket("**/api/ws/runs/**", (ws) => {
+    ws.send(JSON.stringify({ seq: 1, type: "check", data: { ...CHECKS[0], status: "pass" } }));
+    ws.send(JSON.stringify({ seq: 2, type: "check", data: { ...CHECKS[1], status: "pass" } }));
+    ws.send(JSON.stringify({ seq: 3, type: "result", data: { status: "passed", points_gained: 500, unlocked: null } }));
+  });
   await page.goto("/arena/archive/the-pipeline-is-on-fire/console");
+  await page.getByRole("button", { name: "+ Subnet" }).click();
   await page.getByRole("button", { name: "Validate" }).click();
-  await expect(page.getByText("1 of 2 static checks pass")).toBeVisible();
+  await expect(page.getByText("1 OF 2 PASS")).toBeVisible();
   await expect(page.getByText("ON RUN", { exact: true })).toBeVisible();
-  // Validate fails twice on the same rule, then passes.
-  await page.getByRole("button", { name: "Validate" }).click();
-  await expect(page.getByText("Still 1 of 2 static checks pass")).toBeVisible();
-  await page.getByRole("button", { name: "Validate" }).click();
-  await expect(page.getByText(/2 of 2 static checks pass/)).toBeVisible();
-  await expect(page.getByText(/fixed since the last Validate/)).toBeVisible();
-  // The first Run fails on the live check (sample), the second closes the case.
+  expect(saved).toBe(1);
   await page.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Run", exact: true })).toBeEnabled({ timeout: 15_000 });
-  await page.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("+500", { timeout: 15_000 });
-  await expect(page.getByRole("dialog")).toContainText("CLOSED");
+  await expect(page.getByText("CASE CLOSED · +500 points")).toBeVisible();
 });
 
-test("hosted time used up offers the CLI and the plans", async ({ page }) => {
+test("a refused Run shows the server's reason and the plans", async ({ page }) => {
   await seedSession(page);
-  await page.goto("/arena/archive/who-deleted-the-bucket/console?hosted=0");
+  await page.route("**/api/arena/cases/*/attempts", (route) => route.fulfill({ json: consoleData(), headers: CORS }));
+  await page.route("**/api/arena/attempts/att_smoke/run", (route) =>
+    route.fulfill({ status: 402, json: { error: "Your free hosted time is used up.", code: "HOSTED_TIME_USED" }, headers: CORS }),
+  );
+  await page.goto("/arena/archive/the-pipeline-is-on-fire/console");
   await page.getByRole("button", { name: "Run", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("link", { name: /See plans/i })).toHaveAttribute("href", /\/arena\/plans/);
-  await dialog.getByRole("button", { name: /Set up the CLI/i }).click();
-  await expect(page.getByRole("dialog")).toContainText("whiparc arena play 02");
+  const refusal = page.getByRole("alert").filter({ hasText: "hosted time" });
+  await expect(refusal).toBeVisible();
+  await expect(refusal.getByRole("link", { name: "Plans" })).toHaveAttribute("href", "/arena/plans");
 });
 
 test("first visit to a case asks for a handle, and Not now carries on", async ({ page }) => {
@@ -223,15 +288,19 @@ test("profile shows the handle, daily case, streak and points log", async ({ pag
   await expect(page.getByText("OPEN TODAY")).toBeVisible();
   await expect(page.getByText("14 days:")).toBeVisible();
   await expect(page.getByText("POINTS LOG")).toBeVisible();
+  await expect(page.getByText("Case closed: The VPC That Cried Wolf")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Leaderboard" })).toContainText("elenaops");
   await page.getByRole("button", { name: "Change handle" }).click();
   await expect(page.getByRole("region", { name: "Player settings" })).toBeVisible();
 });
 
 test("profile shows the daily bonus earned state", async ({ page }) => {
   await seedSession(page);
-  await page.goto("/arena/profile?daily=done");
-  await expect(page.getByText("+50 DAILY CASE BONUS").first()).toBeVisible();
-  await expect(page.getByText(/DONE TODAY/)).toBeVisible();
+  const done = me("shift_lead");
+  done.daily.done = true;
+  await page.route("**/api/arena/me", (route) => route.fulfill({ json: done, headers: CORS }));
+  await page.goto("/arena/profile");
+  await expect(page.getByText("DONE TODAY · +50 BONUS")).toBeVisible();
 });
 
 test("plans page works signed out and the billing switch changes the price line", async ({ page }) => {
@@ -255,8 +324,13 @@ test("closing a case opens the next one with the unlock moment", async ({ page }
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/arena/archive");
   await page.waitForFunction(() => localStorage.getItem("whiparc-arena-archive-statuses") !== null);
-  // The first visit remembers the statuses. Close case 07 (sample), come back.
-  await page.evaluate(() => localStorage.setItem("whiparc-arena-sample-solved", JSON.stringify(["the-pipeline-is-on-fire"])));
+  // The first visit remembers the statuses. Then the server says 07 is closed
+  // and another case is open.
+  const after = me("shift_lead");
+  const next = { ...LIVE[2], slug: "zero-trust-zero-downtime", num: 8, title: "Zero Trust, Zero Downtime" };
+  after.progress = { solved: LIVE.map((c) => c.slug), current: next.slug, cli: [] };
+  await page.route("**/api/arena/me", (route) => route.fulfill({ json: after, headers: CORS }));
+  await page.route("**/api/arena/cases", (route) => route.fulfill({ json: { cases: [...LIVE, next] }, headers: CORS }));
   await page.reload();
   await expect(page.getByText(/CASE FILE NO\. 08 UNSEALED/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Replay the moment" })).toBeVisible();
@@ -265,7 +339,7 @@ test("closing a case opens the next one with the unlock moment", async ({ page }
 test("signed-out case file is a preview that leads back after sign-in", async ({ page }) => {
   await page.goto("/arena/archive/the-pipeline-is-on-fire");
   await expect(page.getByRole("heading", { name: "SIGN IN TO READ THE FULL CASE FILE" })).toBeVisible();
-  await expect(page.getByText("Deploys to the staging cluster")).toHaveCount(0);
+  await expect(page.getByText("Deploys to staging started failing")).toHaveCount(0);
   await expect(page.getByRole("link", { name: /SIGN IN TO ENTER THE CONSOLE/ })).toHaveAttribute(
     "href",
     "/login?redirect=%2Farena%2Farchive%2Fthe-pipeline-is-on-fire",
@@ -320,18 +394,21 @@ test("CLI install page: pick a computer, copy a command, pair, and see the state
   await expect(page.getByRole("button", { name: "WINDOWS" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Copy command: install" }).click();
   await expect(page.getByText("COPIED TO CLIPBOARD")).toBeVisible();
-  // Pairing: run login, a code shows up, confirming pairs the machine.
-  await page.getByRole("button", { name: /Prototype: run whiparc login/ }).click();
-  await expect(page.getByRole("img", { name: /Pairing code/ })).toBeVisible();
+  // Pairing: the code from the terminal is looked up, then approved.
+  await page.route("**/api/arena/cli/device?*", (route) => route.fulfill({ json: { machine: "DEV-LAPTOP", os: "windows" } }));
+  await page.route("**/api/arena/cli/approve", (route) => route.fulfill({ status: 204 }));
+  await page.getByRole("textbox", { name: "Pairing code" }).fill("wq7k-4m2p");
+  await page.getByRole("button", { name: "Check code" }).click();
+  await expect(page.getByRole("img", { name: /Pairing code WQ7K-4M2P/ })).toBeVisible();
   await page.getByRole("button", { name: /Yes, pair this machine/ }).click();
-  await expect(page.getByText(/paired/i).first()).toBeVisible();
+  await expect(page.getByText("PAIRED · DEV-LAPTOP")).toBeVisible();
 });
 
-test("CLI install page: a refused code can be tried again", async ({ page }) => {
+test("CLI install page: an old code can be tried again", async ({ page }) => {
   await seedSession(page);
-  await page.goto("/arena/cli?pair=denied");
-  await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByRole("img", { name: /Pairing code/ })).toBeVisible();
+  await page.route("**/api/arena/cli/device?*", (route) => route.fulfill({ status: 404, json: { error: { code: "NOT_FOUND", message: "" } } }));
+  await page.goto("/arena/cli?code=AAAA-BBBB");
+  await expect(page.getByText("CODE EXPIRED", { exact: true })).toBeVisible();
 });
 
 test("CLI install page works signed out and asks to sign in before pairing", async ({ page }) => {
@@ -400,6 +477,12 @@ test("manage billing: a failed renewal asks for a new payment method", async ({ 
 });
 
 test("Team waitlist works signed out: a bad email is refused, a good one joins, a repeat is recognised", async ({ page }) => {
+  let joined = false;
+  await page.route("**/api/arena/waitlist", (route) => {
+    const already = joined;
+    joined = true;
+    return route.fulfill({ json: { already_joined: already }, headers: CORS });
+  });
   await page.goto("/arena/billing/waitlist");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Join the Team waitlist");
   await page.getByLabel("WORK EMAIL").fill("not-an-email");
@@ -431,4 +514,24 @@ test("sign-in timed out shows the provider and a way to try again", async ({ pag
 test("the error page only exists for the sign-in timeout", async ({ page }) => {
   const res = await page.goto("/error?code=SOMETHING_ELSE");
   expect(res?.status()).toBe(404);
+});
+
+test("AI Arcie: a line from the server replaces the written one", async ({ page }) => {
+  await seedSession(page);
+  await page.route("**/api/arcie/settings", (route) =>
+    route.fulfill({ json: { ai_on: true, voice_on: false, ai_available: true, voice_available: false } }),
+  );
+  let say: (line: string) => void = () => {};
+  await page.routeWebSocket(/\/api\/ws\/me/, (socket) => {
+    say = (line) => socket.send(line);
+  });
+  const sent: unknown[] = [];
+  await page.route("**/api/arcie/events", async (route) => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({ status: 202 });
+    say(JSON.stringify({ type: "line", kind: "open", line: "A line made just for you.", arms: "wave", face: "smile" }));
+  });
+  await page.goto("/arena/challenges");
+  await expect(page.getByRole("status").filter({ hasText: "A line made just for you." })).toBeVisible({ timeout: 15_000 });
+  expect(sent[0]).toEqual({ screen: "challenges", events: [{ kind: "open" }] });
 });

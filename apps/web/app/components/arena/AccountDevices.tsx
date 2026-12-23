@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useAuthStore } from '../../store/useAuthStore';
 import { ViewHead } from './AccountViewHead';
 import { DeviceIcon } from './accountIcons';
-import { SESSIONS, SESSIONS_OTHERS_NOTE, type DeviceSession } from './arenaSample';
+import type { DeviceSession } from './arenaSample';
 import { deviceRows, useDevices } from './deviceSessions';
 
 function Row({ device, out, onAsk }: { device: DeviceSession; out: boolean; onAsk: () => void }) {
@@ -15,7 +16,7 @@ function Row({ device, out, onAsk }: { device: DeviceSession; out: boolean; onAs
       <div className="d-txt">
         <div className="nm">{device.name}</div>
         <div className="ds">
-          {device.place} · {device.current ? <b>{device.seen}</b> : device.seen}
+          {device.current ? <b>{device.seen}</b> : device.seen}
         </div>
       </div>
       {device.current ? (
@@ -37,9 +38,13 @@ export function AccountDevices({ onBack }: { onBack: () => void }) {
   const removed = useDevices((s) => s.removed);
   /** A device id, or "all", while asking before signing out. */
   const [asking, setAsking] = useState<string | null>(null);
-  const { rows } = deviceRows(greyed, removed);
+  const list = useDevices((s) => s.list);
+  const token = useAuthStore((s) => s.token) ?? '';
+  const { rows } = deviceRows(list, greyed, removed);
+  useEffect(() => {
+    if (token) void useDevices.getState().load(token);
+  }, [token]);
   const others = rows.filter((d) => !d.current && !d.out);
-  const allOthers = others.length === SESSIONS.length - 1;
 
   return (
     <>
@@ -64,7 +69,7 @@ export function AccountDevices({ onBack }: { onBack: () => void }) {
                     type="button"
                     className="d-red"
                     onClick={() => {
-                      useDevices.getState().signOut(d.id);
+                      void useDevices.getState().signOut(token, d.id);
                       setAsking(null);
                     }}
                   >
@@ -83,7 +88,7 @@ export function AccountDevices({ onBack }: { onBack: () => void }) {
               <b>
                 SIGN OUT {others.length} OTHER {others.length === 1 ? 'DEVICE' : 'DEVICES'}?
               </b>
-              {allOthers ? SESSIONS_OTHERS_NOTE : 'They will need to sign in again. This device stays signed in.'}
+              They will need to sign in again. This device stays signed in.
             </div>
             <div className="d-btns">
               <button type="button" className="p-gh" onClick={() => setAsking(null)}>
@@ -93,7 +98,7 @@ export function AccountDevices({ onBack }: { onBack: () => void }) {
                 type="button"
                 className="d-red"
                 onClick={() => {
-                  useDevices.getState().signOutOthers();
+                  void useDevices.getState().signOutOthers(token);
                   setAsking(null);
                 }}
               >
@@ -112,7 +117,6 @@ export function AccountDevices({ onBack }: { onBack: () => void }) {
             </div>
           </div>
         )}
-        <p className="p-hint">Places come from the network address, so they can be off by a city.</p>
       </div>
     </>
   );

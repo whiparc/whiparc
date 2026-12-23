@@ -1,18 +1,17 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArenaFrame } from './ArenaFrame';
 import { ArenaNav } from './ArenaNav';
-import { CliSolvedMark, useCliOption } from './CliMark';
-import { closedOnCli } from './cliSolveLogic';
+import Link from 'next/link';
+import { CliSolvedMark } from './CliMark';
+import { untilLabel, useArenaCases } from './arenaCases';
 import { CommunityTabs } from './CommunityParts';
 import { ProgressRing } from './ProgressRing';
 import { ChallengesArcie } from './screenGuides';
 import {
-  CASES,
   CATEGORIES,
   DIFFICULTY_COLOR,
-  PROBLEM_OF_THE_DAY,
   filterCases,
   solvedCount,
   type Category,
@@ -24,13 +23,18 @@ const VISIBLE_ROWS = 10;
 export function ArenaChallenges() {
   const [category, setCategory] = useState<Category | 'All'>('All');
   const [query, setQuery] = useState('');
-  const rows = useMemo(() => filterCases(category, query), [category, query]);
-  const solved = solvedCount();
-  const cli = useCliOption();
-  const potd = CASES[PROBLEM_OF_THE_DAY.caseNum - 1];
+  const { cases, list, me } = useArenaCases();
+  const rows = useMemo(() => filterCases(category, query, cases), [category, query, cases]);
+  const solved = solvedCount(cases);
+  const potd = cases.find((c) => c.slug === list?.daily?.slug);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   return (
-    <ArenaFrame unit="DISPLAY UNIT · WD-05" guide={<ChallengesArcie empty={rows.length === 0} />}>
+    <ArenaFrame unit="DISPLAY UNIT · WD-05" guide={<ChallengesArcie empty={rows.length === 0} solved={solved} resetsIn={list?.daily ? untilLabel(list.daily.resets_at, now).slice(0, 2) : '0'} />}>
       <ArenaNav active="challenges" variant="player" />
       <CommunityTabs active="official" />
 
@@ -39,7 +43,7 @@ export function ArenaChallenges() {
           <h1 style={{ fontSize: 'clamp(22px,2.6vw,27px)', color: '#FFD4B0', textShadow: '0 0 10px rgba(255,106,61,.3)' }}>
             * WHIPARC TOP 15 *
           </h1>
-          <ProgressRing done={solved} total={CASES.length} size={52} stroke={8} fontSize={11} label={`${solved}/${CASES.length}`} />
+          <ProgressRing done={solved} total={cases.length} size={52} stroke={8} fontSize={11} label={`${solved}/${cases.length}`} />
         </div>
       </div>
 
@@ -51,21 +55,17 @@ export function ArenaChallenges() {
         <div className="ar-row" style={{ flex: 1, gap: 10, flexWrap: 'wrap', minWidth: 240 }}>
           <FlameIcon />
           <span style={{ fontSize: 13, color: '#FFB08A' }}>
-            <strong style={{ color: '#FFD4B0' }}>Problem of the Day:</strong> {potd.title}
+            <strong style={{ color: '#FFD4B0' }}>Problem of the Day:</strong> {potd?.title ?? '…'}
           </span>
         </div>
         <span className="ar-mono" style={{ fontSize: 10.5, color: '#F59E0B', marginRight: 4 }}>
-          RESETS IN {PROBLEM_OF_THE_DAY.resetsIn}
+          {list?.daily ? `RESETS IN ${untilLabel(list.daily.resets_at, now)}` : ''}
         </span>
-        {/* The playable console (Workspace) is not built yet, so this stays inert. */}
-        <span
-          className="ar-btn ar-btn-amber"
-          role="button"
-          aria-disabled="true"
-          style={{ fontSize: 11, padding: '8px 16px', borderRadius: 7 }}
-        >
-          SOLVE NOW
-        </span>
+        {potd && (
+          <Link href={`/arena/archive/${potd.slug}`} className="ar-btn ar-btn-amber" style={{ fontSize: 11, padding: '8px 16px', borderRadius: 7 }}>
+            SOLVE NOW
+          </Link>
+        )}
       </div>
 
       <div
@@ -119,7 +119,7 @@ export function ArenaChallenges() {
             </span>
             <span className="ar-row" style={{ flex: 1, minWidth: 0, gap: 8, flexWrap: 'wrap', fontSize: 12.5, fontWeight: 600, color: '#FFD4B0' }}>
               {c.title}
-              {closedOnCli(c.num) && <CliSolvedMark option={cli} />}
+              {me?.progress.cli.includes(c.slug) && <CliSolvedMark option="a" />}
             </span>
             <span className="ar-mono ar-hide-narrow" style={{ width: 100, fontSize: 10.5, color: '#A3826E', textTransform: 'uppercase' }}>
               {c.category}
@@ -128,7 +128,7 @@ export function ArenaChallenges() {
               {c.difficulty}
             </span>
             <span className="ar-mono ar-hide-narrow" style={{ width: 80, fontSize: 10.5, color: '#6B4A38' }}>
-              {c.passRate}%
+              {c.passRate === null ? '—' : `${c.passRate}%`}
             </span>
             <span className="ar-mono" style={{ width: 60, textAlign: 'right', fontSize: 10.5, fontWeight: 700, color: '#F59E0B' }}>
               {c.points}
@@ -145,7 +145,7 @@ export function ArenaChallenges() {
 
       <div className="ar-row" style={{ justifyContent: 'center', paddingBottom: 20, fontSize: 10, color: '#6B4A38' }}>
         <span>
-          ▌ {Math.min(rows.length, VISIBLE_ROWS)} OF {CASES.length} CASE RECORDS SHOWN
+          ▌ {Math.min(rows.length, VISIBLE_ROWS)} OF {cases.length} CASE RECORDS SHOWN
           {rows.length > VISIBLE_ROWS ? ' — SCROLL FOR MORE' : ''}
         </span>
       </div>

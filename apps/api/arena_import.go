@@ -25,6 +25,7 @@ import (
 //	the-pipeline-is-on-fire/
 //	  case.yaml
 //	  seed.canvas.json   the canvas the player starts from: {"nodes": [], "edges": []}
+//	  checks.yaml        the acceptance checks; a case without them cannot be played
 //
 // case.yaml:
 //
@@ -45,7 +46,17 @@ import (
 //	  locked_nodes: [node ids from seed.canvas.json]
 //	  allowed_node_types: [...]
 //
-// Unknown keys are refused. Acceptance checks are not part of the format yet.
+// checks.yaml, whose rules are read by the check engine (apps/checkd):
+//
+//	checks:
+//	  - id: ssh
+//	    label: SSH is closed to the internet
+//	    kind: policy           # graph, policy (both on Validate) or live (on Run)
+//	    rules:
+//	      - {rule: no_public_port, port: 22}
+//
+// Unknown keys are refused. A case with checks needs a seed canvas the Arena
+// can read (arena_canvas.go), and CHECKD_ADDR so the engine can load them.
 
 const arenaImportUsage = "usage: arena-import <case folder, or a folder of case folders>"
 
@@ -79,6 +90,8 @@ type arenaCaseYAML struct {
 type arenaCaseFile struct {
 	arenaCaseYAML
 	Slug       string
+	Checks     []arenaCheck
+	Hints      *arenaHints
 	SeedCanvas json.RawMessage
 	Hash       string
 }
@@ -94,6 +107,12 @@ func runArenaImportCommand(args []string, out io.Writer) int {
 		fmt.Fprintln(out, arenaImportUsage)
 		return 2
 	}
+	if arenaChecker == nil {
+		if err := initArenaChecker(); err != nil {
+			fmt.Fprintf(out, "Error: %v\nNothing was imported.\n", err)
+			return 1
+		}
+	}
 	cases, err := loadArenaCaseFolders(args[0])
 	if err != nil {
 		fmt.Fprintf(out, "Error: %v\nNothing was imported.\n", err)
@@ -106,6 +125,11 @@ func runArenaImportCommand(args []string, out io.Writer) int {
 	}
 	for _, r := range results {
 		fmt.Fprintf(out, "%-16s %s (version %d)\n", r.Action, r.Slug, r.Version)
+	}
+	for _, c := range cases {
+		if c.Status == arenaStatusLive && len(c.Checks) == 0 {
+			fmt.Fprintf(out, "Note: %s is live but has no %s, so it cannot be played.\n", c.Slug, arenaChecksFileName)
+		}
 	}
 	return 0
 }
@@ -151,10 +175,6 @@ func loadArenaCaseFolder(dir string) (arenaCaseFile, error) {
 	if !arenaSlugPattern.MatchString(c.Slug) {
 		return c, errors.New("the folder name is the slug: use lower-case letters, digits and single hyphens")
 	}
-	if _, err := os.Stat(filepath.Join(dir, arenaChecksFileName)); err == nil {
-		return c, fmt.Errorf("%s: acceptance checks are not imported yet", arenaChecksFileName)
-	}
-
 	raw, err := os.ReadFile(filepath.Join(dir, arenaCaseFileName))
 	if err != nil {
 		return c, err
@@ -177,8 +197,66 @@ func loadArenaCaseFolder(dir string) (arenaCaseFile, error) {
 	if err := c.normalize(nodeIDs); err != nil {
 		return c, fmt.Errorf("%s: %w", arenaCaseFileName, err)
 	}
+	if c.Checks, err = readArenaChecks(filepath.Join(dir, arenaChecksFileName)); err != nil {
+		return c, fmt.Errorf("%s: %w", arenaChecksFileName, err)
+	}
+	if len(c.Checks) > 0 {
+		if err := c.checkPlayable(); err != nil {
+			return c, err
+		}
+	}
+	if c.Hints, err = readArenaHints(filepath.Join(dir, arenaHintsFileName)); err != nil {
+		return c, fmt.Errorf("%s: %w", arenaHintsFileName, err)
+	}
 	c.Hash, err = c.contentHash()
 	return c, err
+}
+
+// readArenaChecks reads checks.yaml. A case may have none.
+func readArenaChecks(path string) ([]arenaCheck, error) {
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var file struct {
+		Checks []arenaCheck `yaml:"checks"`
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(&file); err != nil {
+		return nil, err
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return nil, errors.New("only one YAML document is allowed")
+	}
+	if len(file.Checks) == 0 {
+		return nil, errors.New("there are no checks in it")
+	}
+	return file.Checks, nil
+}
+
+// checkPlayable holds a case with checks to what an attempt needs: a seed the
+// Arena can read and compile, and checks the engine can load.
+func (c *arenaCaseFile) checkPlayable() error {
+	seed, err := parseArenaCanvas(c.SeedCanvas)
+	if err == nil {
+		_, err = compileArenaCanvas(seed)
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", arenaCanvasFileName, err)
+	}
+	for _, t := range c.Rules.AllowedNodeTypes {
+		if _, ok := arenaResourceTypes[t]; !ok {
+			return fmt.Errorf("%s: rules.allowed_node_types: %q is not a node the Arena has", arenaCaseFileName, t)
+		}
+	}
+	if err := loadArenaChecks(c.Slug, c.Checks); err != nil {
+		return fmt.Errorf("%s: %w", arenaChecksFileName, err)
+	}
+	return nil
 }
 
 // readArenaSeedCanvas returns the canvas with sorted keys and no insignificant
@@ -294,7 +372,10 @@ func (c *arenaCaseFile) contentHash() (string, error) {
 	raw, err := json.Marshal(struct {
 		Case       arenaCaseYAML
 		SeedCanvas json.RawMessage
-	}{content, c.SeedCanvas})
+		// Left out when empty, so a case without checks keeps its hash.
+		Checks []arenaCheck `json:",omitempty"`
+		Hints  *arenaHints  `json:",omitempty"`
+	}{content, c.SeedCanvas, c.Checks, c.Hints})
 	if err != nil {
 		return "", err
 	}
@@ -349,34 +430,34 @@ func upsertArenaCase(tx *dbTx, c arenaCaseFile) (arenaImportResult, error) {
 		return result, err
 	}
 
-	var columns [4]string
-	for i, v := range []any{c.SandboxNeeds, c.Intro, c.Workspace, c.Rules} {
+	var columns [6]string
+	for i, v := range []any{c.SandboxNeeds, c.Intro, c.Workspace, c.Rules, orEmpty(c.Checks), c.Hints} {
 		raw, err := json.Marshal(v)
 		if err != nil {
 			return result, err
 		}
 		columns[i] = string(raw)
 	}
-	needs, intro, workspace, rules := columns[0], columns[1], columns[2], columns[3]
+	needs, intro, workspace, rules, checks, hints := columns[0], columns[1], columns[2], columns[3], columns[4], columns[5]
 
 	switch {
 	case isNew:
 		result.Action, result.Version = "added", 1
 		_, err = tx.Exec(
 			`INSERT INTO arena_cases (id, slug, num, title, category, difficulty, points, version, content_hash,
-			   status, hosted_free, sandbox_needs, intro_json, workspace_json, seed_canvas_json, rules_json)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			   status, hosted_free, sandbox_needs, intro_json, workspace_json, seed_canvas_json, rules_json, checks_json, hints_json)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			"case_"+generateUUID(), c.Slug, c.Num, c.Title, c.Category, c.Difficulty, c.Points, result.Version, c.Hash,
-			c.Status, c.HostedFree, needs, intro, workspace, string(c.SeedCanvas), rules)
+			c.Status, c.HostedFree, needs, intro, workspace, string(c.SeedCanvas), rules, checks, hints)
 	case hash != c.Hash:
 		result.Action, result.Version = "updated", version+1
 		_, err = tx.Exec(
 			`UPDATE arena_cases SET num = ?, title = ?, category = ?, difficulty = ?, points = ?, version = ?,
 			   content_hash = ?, status = ?, hosted_free = ?, sandbox_needs = ?, intro_json = ?, workspace_json = ?,
-			   seed_canvas_json = ?, rules_json = ?, updated_at = CURRENT_TIMESTAMP
+			   seed_canvas_json = ?, rules_json = ?, checks_json = ?, hints_json = ?, updated_at = CURRENT_TIMESTAMP
 			 WHERE slug = ?`,
 			c.Num, c.Title, c.Category, c.Difficulty, c.Points, result.Version, c.Hash, c.Status, c.HostedFree,
-			needs, intro, workspace, string(c.SeedCanvas), rules, c.Slug)
+			needs, intro, workspace, string(c.SeedCanvas), rules, checks, hints, c.Slug)
 	case status != c.Status || hostedFree != c.HostedFree:
 		result.Action, result.Version = "settings updated", version
 		_, err = tx.Exec(

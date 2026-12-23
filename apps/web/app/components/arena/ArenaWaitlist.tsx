@@ -6,7 +6,8 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { ArenaFrame } from './ArenaFrame';
 import { ArenaNav } from './ArenaNav';
 import { BILLING, WAITLIST } from './arenaSample';
-import { join, readJoined, shortDate, validEmail, waitlistMoment } from './billingLogic';
+import { validEmail, waitlistMoment } from './billingLogic';
+import { arena } from './arenaClient';
 import { CheckIcon } from './icons';
 import { BillingArcie } from './screenGuides';
 import './arenaScreens.css';
@@ -35,7 +36,8 @@ export function ArenaWaitlist() {
   const [uses, setUses] = useState<string[]>([WAITLIST.uses[0]]);
   const [note, setNote] = useState('');
   const [tried, setTried] = useState(false);
-  const [done, setDone] = useState<{ repeat: boolean; date: string } | null>(null);
+  const [done, setDone] = useState<{ repeat: boolean } | null>(null);
+  const [failed, setFailed] = useState('');
 
   const bad = tried && !validEmail(email);
 
@@ -45,19 +47,14 @@ export function ArenaWaitlist() {
       setTried(true);
       return;
     }
-    let before = {};
-    try {
-      before = readJoined(window.localStorage.getItem(WAITLIST.storageKey));
-    } catch {
-      // Storage is blocked: the join still shows, it just is not remembered.
-    }
-    const result = join(before, email, shortDate(new Date()));
-    try {
-      window.localStorage.setItem(WAITLIST.storageKey, JSON.stringify(result.joined));
-    } catch {
-      // Not remembered.
-    }
-    setDone({ repeat: result.repeat, date: result.date });
+    setFailed('');
+    void arena<{ already_joined: boolean }>('/api/arena/waitlist', {
+      method: 'POST',
+      body: { email: email.trim(), team_size: size, uses, note },
+    }).then((res) => {
+      if (res.ok) setDone({ repeat: res.data.already_joined });
+      else setFailed(res.error.serverMessage || res.error.message);
+    });
   }
 
   return (
@@ -148,6 +145,11 @@ export function ArenaWaitlist() {
                     placeholder="For example: we hire 10 SREs a year"
                   />
                 </div>
+                {failed && (
+                  <p className="ar-note" role="alert" style={{ color: '#F87171', margin: 0 }}>
+                    {failed}
+                  </p>
+                )}
                 <div className="ar-row" style={{ gap: 10, flexWrap: 'wrap' }}>
                   <button type="submit" className="ar-ba">
                     Join the waitlist
@@ -170,8 +172,8 @@ export function ArenaWaitlist() {
                 </div>
                 <p style={{ fontSize: 14, lineHeight: 1.6, color: '#C98A64', margin: '12px 0 18px' }}>
                   {done.repeat
-                    ? `This email joined on ${done.date}. Nothing else to do.`
-                    : `We'll write to ${user?.email || BILLING.accountEmail} when Team opens. Nothing to pay now, and your own account stays as it is.`}
+                    ? 'This email has already joined. Nothing else to do.'
+                    : `We'll write to ${email.trim()} when Team opens. Nothing to pay now, and your own account stays as it is.`}
                 </p>
                 <div className="ar-row" style={{ gap: 10, flexWrap: 'wrap' }}>
                   <Link href="/arena/plans" className="ar-bs">

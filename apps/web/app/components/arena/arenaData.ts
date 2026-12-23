@@ -24,8 +24,11 @@ export interface ArenaCase {
   difficulty: Difficulty;
   points: number;
   /** Share of attempts that pass, 0-100. */
-  passRate: number;
+  /** Null until enough players have tried the case. */
+  passRate: number | null;
   solved: boolean;
+  /** Set from the API; without it the Archive order below decides. */
+  status?: CaseStatus;
 }
 
 /** Name the guide character signs its transmissions with. Not final. */
@@ -85,6 +88,7 @@ export type CaseStatus = 'solved' | 'current' | 'locked';
 
 /** The Archive unlocks cases in order: every solved case, then the first unsolved one. */
 export function caseStatus(c: ArenaCase, cases: ArenaCase[] = CASES): CaseStatus {
+  if (c.status) return c.status;
   if (c.solved) return 'solved';
   const current = cases.find((x) => !x.solved);
   return current?.num === c.num ? 'current' : 'locked';
@@ -117,20 +121,6 @@ export interface CaseIntro {
   transmission: string;
   brief: string;
 }
-
-// Only Case File 07 has a written intro in the design. The others fall back to
-// a short placeholder until the challenge engine supplies real briefs.
-export const CASE_INTROS: Record<number, CaseIntro> = {
-  7: {
-    branch: '07',
-    cycle: '03:00',
-    status: 'Not converging',
-    transmission:
-      "Branch 07 refuses to converge — builds, deploys, fails the same health check, and loops back like it's got amnesia. Truly inspiring, this commitment to repeating the same mistake forever. Patch it before the loop decides this is just how reality works now.",
-    brief:
-      "Deploys to the staging cluster started failing overnight. The pipeline provisions a VPC, an ECS service and an RDS instance — one of the three resources never comes up healthy, and the job times out waiting for it. Find the resource that's actually broken, and get the loop to terminate green.",
-  },
-};
 
 export type CheckState = 'pass' | 'fail';
 

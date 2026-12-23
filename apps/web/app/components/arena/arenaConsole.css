@@ -1,0 +1,62 @@
+/* The live Arena console: canvas editor, settings panel and run log. */
+
+.ar-canvas { display: flex; flex-direction: column; min-width: 0; }
+.ar-palette { gap: 6px; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px dashed rgba(255, 106, 61, 0.15); }
+.ar-canvas-body { display: flex; flex-wrap: wrap; }
+.ar-flow { flex: 3 1 360px; height: clamp(420px, 58vh, 640px); min-width: 0; }
+.ar-settings {
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-left: 1px solid rgba(255, 106, 61, 0.2);
+  max-height: clamp(420px, 58vh, 640px);
+  overflow: auto;
+  font-size: 12px;
+  color: #c98a64;
+}
+
+/* The workspace canvas in the Arena's TV look: amber grid, scanlines and
+   vignette over the flow. The overlay takes no pointer events. */
+.ar-flow { position: relative; background: var(--ground); }
+.ar-flow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.45) 100%),
+    repeating-linear-gradient(rgba(0, 0, 0, 0) 0px, rgba(0, 0, 0, 0) 2px, rgba(0, 0, 0, 0.22) 3px);
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.7), inset 0 0 2px rgba(255, 106, 61, 0.3);
+}
+.ar-flow .react-flow__controls { box-shadow: none; }
+.ar-flow .react-flow__controls-button { background: var(--panel); border: 1px solid var(--line); color: var(--ink2); }
+.ar-flow .react-flow__controls-button:hover { background: var(--elevated); color: var(--ink); }
+.ar-flow .react-flow__controls-button svg { fill: currentColor; }
+.ar-flow .react-flow__attribution { background: transparent; }
+.ar-flow .react-flow__attribution a { color: var(--ink3); }
+.ar-add { display: inline-flex; align-items: center; gap: 6px; }
+.ar-add:not(:disabled) { cursor: grab; }
+
+.ar-mini {
+  background: transparent;
+  border: 1px solid rgba(255, 106, 61, 0.35);
+  border-radius: 6px;
+  color: #ffd4b0;
+  font: inherit;
+  font-size: 11px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.ar-mini:disabled { opacity: 0.45; cursor: default; }
+
+.ar-con-field { display: flex; flex-direction: column; gap: 4px; font-size: 10.5px; color: #a3826e; }
+.ar-check { display: flex; align-items: center; gap: 8px; }
+.ar-fields { min-width: 0; border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ar-fields legend { font-size: 10.5px; color: #a3826e; margin-bottom: 4px; }
+.ar-settings .ar-input { width: 100%; min-width: 0; box-sizing: border-box; padding: 6px 8px; font-size: 12px; background: #0a0906; border: 1px solid rgba(255, 106, 61, 0.3); border-radius: 6px; color: #ffd4b0; }
+
+.ar-tfcode { padding: 18px 22px; font-size: 11.5px; line-height: 1.8; color: #a3826e; overflow: auto; max-height: 464px; margin: 0; }
+.ar-runlog { max-height: 180px; overflow: auto; }

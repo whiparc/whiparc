@@ -558,7 +558,12 @@ export function AccountPad({
   const [today] = useState(() => clockParts(new Date()).date);
   const greyed = useDevices((s) => s.greyed);
   const removed = useDevices((s) => s.removed);
-  const devices = deviceCount(deviceRows(greyed, removed).live);
+  const list = useDevices((s) => s.list);
+  const token = useAuthStore((s) => s.token);
+  useEffect(() => {
+    if (token) void useDevices.getState().load(token);
+  }, [token]);
+  const devices = deviceCount(deviceRows(list, greyed, removed).live);
 
   return (
     <div

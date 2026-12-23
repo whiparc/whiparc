@@ -119,3 +119,29 @@ jobs:
         env:
           TEST_DATABASE_URL: ${{ matrix.module == 'apps/api' && 'postgres://postgres:postgres@localhost:5432/whiparc_test?sslmode=disable' || '' }}
         run: go test ./...
+
+  checkd:
+    name: Check engine (C++)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+
+      # The image build compiles the engine and runs its C++ tests.
+      - name: Build image
+        run: docker build -f apps/checkd/Dockerfile -t whiparc/checkd:ci .
+
+      - name: Start the engine
+        run: docker run -d --name checkd --read-only -p 127.0.0.1:50051:50051 whiparc/checkd:ci
+
+      - name: Test the API against it
+        working-directory: apps/api
+        env:
+          CHECKD_TEST_ADDR: 127.0.0.1:50051
+        run: go test -run 'Checkd' -v ./...
