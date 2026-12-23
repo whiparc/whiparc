@@ -300,11 +300,20 @@ func TestArcieOnPostgres(t *testing.T) {
 func TestArcieEchoes(t *testing.T) {
 	_, told := arciePrompt(arcieMoment{Screen: "challenges", Kind: "open"}, arcieScene{})
 	for _, echo := range []string{told, "the player just arrived", arcieExamples[0].line} {
-		if !arcieEchoes(echo, told) {
+		if !arcieEchoes(echo, told, "") {
 			t.Errorf("not caught: %q", echo)
 		}
 	}
-	if arcieEchoes("Welcome in, the good chair is yours.", told) {
+	if arcieEchoes("Welcome in, the good chair is yours.", told, "") {
 		t.Error("a fresh line was called an echo")
+	}
+	// Naming the case is not reading the prompt back.
+	title := "The VPC That Cried Wolf"
+	_, told = arciePrompt(arcieMoment{Screen: "console", Kind: "idle"}, arcieScene{Title: title})
+	if arcieEchoes("The VPC That Cried Wolf is waiting, detective.", told, title) {
+		t.Error("the case's name was called an echo")
+	}
+	if !arcieEchoes("The player has been sitting still.", told, title) {
+		t.Error("a repeat of the moment passed")
 	}
 }

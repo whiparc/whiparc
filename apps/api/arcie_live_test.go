@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -51,7 +53,7 @@ func TestArcieLive(t *testing.T) {
 				t.Logf("%s/%s %.1fs REFUSED (%v): %q", s.moment.Screen, s.moment.Kind, took.Seconds(), err, line.Line)
 				continue
 			}
-			if arcieEchoes(checked, user) {
+			if arcieEchoes(checked, user, s.scene.Title) {
 				t.Logf("%s/%s %.1fs ECHO: %q", s.moment.Screen, s.moment.Kind, took.Seconds(), checked)
 				continue
 			}
@@ -72,4 +74,34 @@ func TestArcieLive(t *testing.T) {
 		}
 	}
 	t.Logf("%d of %d lines passed the guard; %.1fs each on average, slowest %.1fs", passed, asked, total.Seconds()/float64(asked), slowest.Seconds())
+}
+
+// The whole path with real servers: an event comes in, the director has a line
+// written and voiced, and the audio can be fetched.
+func TestArcieLivePath(t *testing.T) {
+	modelURL, voiceURL := os.Getenv("ARCIE_LIVE_MODEL_URL"), os.Getenv("ARCIE_LIVE_VOICE_URL")
+	if modelURL == "" || voiceURL == "" {
+		t.Skip("ARCIE_LIVE_MODEL_URL and ARCIE_LIVE_VOICE_URL not set")
+	}
+	_, token := setupArcie(t)
+	arcie = newArcieDirector(llamaServer{modelURL}, piperServer{voiceURL})
+	t.Setenv("ARCIE_LINE_GAP_SECONDS", "0")
+	decodeArena[arcieSettings](t, arenaDo(t, "PATCH", "/api/arcie/settings", token, `{"voice_on":true}`), http.StatusOK)
+
+	for i, screen := range []string{"challenges", "archive", "profile", "challenges", "archive", "profile", "challenges", "archive"} {
+		start := time.Now()
+		arcieSend(t, token, `{"screen":"`+screen+`","events":[{"kind":"open"}]}`)
+		line := pendingArcieLine(t, "u1")
+		if line.Line == "" {
+			t.Logf("try %d: nothing passed the guard", i+1)
+			continue
+		}
+		w := arenaDo(t, "GET", "/api/arcie/audio/"+line.Audio, "", "")
+		if w.Code != http.StatusOK || !strings.HasPrefix(w.Body.String(), "RIFF") {
+			t.Fatalf("audio for %q: %d", line.Line, w.Code)
+		}
+		t.Logf("try %d after %.1fs: %q, %d KB of audio", i+1, time.Since(start).Seconds(), line.Line, w.Body.Len()/1024)
+		return
+	}
+	t.Fatal("no line in any try")
 }

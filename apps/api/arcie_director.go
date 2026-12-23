@@ -301,7 +301,7 @@ func (d *arcieDirector) write(ctx context.Context, key string, m arcieMoment, s 
 	if line.Line, err = guardArcieLine(line); err != nil {
 		return "", line, err
 	}
-	if arcieEchoes(line.Line, user) {
+	if arcieEchoes(line.Line, user, s.Title) {
 		return "", line, errors.New("the line repeats what the model was told")
 	}
 	id := uuid.NewString()
@@ -333,7 +333,7 @@ const arcieCharacter = "You are Arcie, a little talking TV who cheers on players
 type arcieExample struct{ told, line, arms, face string }
 
 var arcieExamples = []arcieExample{
-	{"The player just arrived at the list of cases.", "Pick a broken one, {handle}. I have popcorn and no hands.", "wave", "smile"},
+	{"The player just arrived at the leaderboard.", "Look who is climbing, {handle}. I have popcorn and no hands.", "wave", "smile"},
 	{"The player pressed Validate and a check failed.", "Ooh, a red mark. Relax, I have seen far worse on daytime television.", "talk", "wide"},
 	{"The player pressed Run, everything passed and the case is closed.", "Case closed! Take a bow, {handle}, I am saving this episode.", "stretch", "happy"},
 	{"The player has been sitting still for a while.", "Still there? My screen is warm and my patience is in high definition.", "knob", "curious"},
@@ -364,8 +364,8 @@ func arciePrompt(m arcieMoment, s arcieScene) (string, string) {
 
 // arcieEchoes reports whether a line only reads back what the model was given,
 // which a small model likes to do: an example, or five words in a row of the
-// moment itself.
-func arcieEchoes(line, told string) bool {
+// moment itself. The case's name is worth saying, so it does not count.
+func arcieEchoes(line, told, title string) bool {
 	words := func(s string) []string {
 		return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
 			return !unicode.IsLetter(r) && !unicode.IsDigit(r)
@@ -377,6 +377,10 @@ func arcieEchoes(line, told string) bool {
 		if join(said) == join(words(e.line)) || join(said) == join(words(e.told)) {
 			return true
 		}
+	}
+	if name := join(words(title)); title != "" {
+		told = strings.ReplaceAll(join(words(told)), name, " . ")
+		said = words(strings.ReplaceAll(join(said), name, " "))
 	}
 	given := join(words(told))
 	if len(said) < 5 {
