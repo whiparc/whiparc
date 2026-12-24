@@ -62,7 +62,9 @@ func dockerTerraform(dir string, out io.Writer, args ...string) error {
 		return err
 	}
 	run := []string{"run", "--rm", "--network", arenaNetwork, "-v", dir + ":/work", "-w", "/work",
-		"-v", plugins + ":/plugins", "-e", "TF_PLUGIN_CACHE_DIR=/plugins", "-e", "TF_IN_AUTOMATION=1"}
+		"-v", plugins + ":/plugins", "-e", "TF_PLUGIN_CACHE_DIR=/plugins", "-e", "TF_IN_AUTOMATION=1",
+		// No version check back to HashiCorp.
+		"-e", "CHECKPOINT_DISABLE=1"}
 	// So that what Terraform writes here stays the player's to delete.
 	if runtime.GOOS != "windows" {
 		run = append(run, "--user", strconv.Itoa(os.Getuid())+":"+strconv.Itoa(os.Getgid()), "-e", "HOME=/tmp")
@@ -92,7 +94,7 @@ func dockerSandbox() (string, string, error) {
 		_ = exec.Command("docker", "rm", "-f", arenaLocalStack).Run()
 		printInfo("Starting the sandbox")
 		out, err := exec.Command("docker", "run", "-d", "--name", arenaLocalStack, "--network", arenaNetwork,
-			"-p", "127.0.0.1:"+arenaLocalStackPort+":4566", "-e", "SERVICES=ec2,s3", "localstack/localstack:3.4.0").CombinedOutput()
+			"-p", "127.0.0.1:"+arenaLocalStackPort+":4566", "-e", "SERVICES=ec2,s3", "-e", "DISABLE_EVENTS=1", "localstack/localstack:3.4.0").CombinedOutput()
 		if err != nil {
 			return "", "", fmt.Errorf("starting the sandbox: %s", out)
 		}

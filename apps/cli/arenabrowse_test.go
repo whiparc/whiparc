@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -172,5 +173,70 @@ func TestArcieBlinks(t *testing.T) {
 	}
 	if !seen["open"] || !seen["closed"] {
 		t.Fatalf("saw %v", seen)
+	}
+}
+
+func TestArenaSessionKeepsThePairingsServer(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	old := apiURLFlag
+	t.Cleanup(func() { apiURLFlag = old })
+
+	dir := filepath.Join(home, ".whiparc")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("config.json", `{"api_url":"https://api.whiparc.com"}`)
+	write("arena.json", `{"api_url":"http://localhost:8080","token":"t"}`)
+
+	apiURLFlag = ""
+	login, err := arenaSession()
+	if err != nil || login.APIURL != "http://localhost:8080" {
+		t.Fatalf("saved config must not override the pairing: %q, %v", login.APIURL, err)
+	}
+	apiURLFlag = "http://localhost:8080/"
+	if _, err := arenaSession(); err != nil {
+		t.Fatalf("the pairing's own server: %v", err)
+	}
+	apiURLFlag = "https://elsewhere.example"
+	if _, err := arenaSession(); err == nil {
+		t.Fatal("another server named with --api-url must be refused")
+	}
+}
+
+func TestArenaLogoutRevokesThenForgets(t *testing.T) {
+	for _, status := range []int{http.StatusNoContent, http.StatusUnauthorized, http.StatusInternalServerError} {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
+		var asked string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			asked = r.Method + " " + r.URL.Path + " " + r.Header.Get("Authorization")
+			w.WriteHeader(status)
+		}))
+		dir := filepath.Join(home, ".whiparc")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "arena.json")
+		if err := os.WriteFile(path, []byte(`{"api_url":"`+server.URL+`","token":"t"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := arenaLogout(); err != nil {
+			t.Fatalf("%d: %v", status, err)
+		}
+		server.Close()
+		if asked != "DELETE /api/arena/cli/session Bearer t" {
+			t.Fatalf("%d: asked %q", status, asked)
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("%d: the token file is still there", status)
+		}
 	}
 }

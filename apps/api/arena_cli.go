@@ -24,6 +24,7 @@ import (
 //	POST /api/arena/cli/approve {code}
 //	POST /api/arena/cli/token {device_code}
 //	GET  /api/arena/cli/me                 the player's progress, for the CLI's lists
+//	DELETE /api/arena/cli/session          sign this pairing out
 //	GET  /api/arena/cases/{slug}/bundle
 //	POST /api/arena/attempts/{id}/local-results {canvas_version, state}
 //
@@ -49,6 +50,7 @@ func registerArenaCLIRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/arena/cli/approve", AuthMiddleware(http.HandlerFunc(handleArenaDeviceApprove)))
 	registerArenaLocalRoutes(mux)
 	mux.Handle("GET /api/arena/cli/me", arenaCLIAuth(handleArenaCLIMe))
+	mux.Handle("DELETE /api/arena/cli/session", arenaCLIAuth(handleArenaCLISignOut))
 	mux.Handle("GET /api/arena/cases/{slug}/bundle", arenaCLIAuth(handleArenaBundle))
 	mux.Handle("POST /api/arena/attempts/{id}/local-results", arenaCLIAuth(handleArenaLocalResults))
 }
@@ -69,6 +71,26 @@ func arenaCLIAuth(next http.HandlerFunc) http.Handler {
 		noteSession(claims, r.UserAgent())
 		next(w, r.WithContext(withUser(r.Context(), claims)))
 	})
+}
+
+// handleArenaCLISignOut ends the token the CLI is calling with, so that a copy
+// of it is no use after `whiparc arena logout`. A website sign-in is refused:
+// this route is not how a browser signs out.
+func handleArenaCLISignOut(w http.ResponseWriter, r *http.Request) {
+	user, _ := GetUserFromContext(r)
+	if user.Scope != arenaCLIScope {
+		writeError(w, http.StatusForbidden, "", "Only the CLI's sign-in ends here.", nil)
+		return
+	}
+	now := arenaStamp(time.Now())
+	if _, err := db.Exec(`INSERT INTO auth_sessions (id, user_id, user_agent, created_at, last_seen_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET revoked_at = excluded.revoked_at`,
+		user.Sid, user.ID, truncateRunes(r.UserAgent(), 200), now, now, user.Exp, now); err != nil {
+		writeArenaAttemptError(w, "sign out the CLI", err)
+		return
+	}
+	forgetSessionChecks()
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func arenaDeviceHash(code string) string {

@@ -20,29 +20,43 @@ type arcieFace struct {
 
 var arcieIdle = arcieFace{eyes: "open", mouth: "smile"}
 
+// Arcie is solid: a filled cabinet around a lit screen, with his face in dark
+// ink on it. The cabinet is block characters rather than a background colour, so
+// he keeps his shape with colour switched off.
 var (
-	styleTVBody  = lipgloss.NewStyle().Foreground(colorTV)
-	styleTVEdge  = lipgloss.NewStyle().Foreground(colorTVEdge)
-	styleTVEye   = lipgloss.NewStyle().Foreground(colorInk).Bold(true)
-	styleTVMouth = lipgloss.NewStyle().Foreground(colorAccent).Bold(true)
+	colorScreen = arenaColor("#FFE3CC", "#FFD4B0")
+	colorFace   = arenaColor("#2A150B", "#2A150B")
+
+	styleTVBody   = lipgloss.NewStyle().Foreground(colorTV)
+	styleTVKnob   = lipgloss.NewStyle().Foreground(colorFace).Background(colorTV).Bold(true)
+	styleTVEdge   = lipgloss.NewStyle().Foreground(colorTVEdge)
+	styleTVFace   = lipgloss.NewStyle().Foreground(colorFace).Background(colorScreen).Bold(true)
+	styleTVSignal = lipgloss.NewStyle().Foreground(colorAccent).Bold(true)
 )
 
-// The screen is nine columns wide. Every row below is exactly that, so the box
-// stays square whatever he is doing.
+// The screen is eleven columns wide. Every row below is exactly that, so the
+// cabinet stays square whatever he is doing.
 var arcieEyes = map[string]string{
-	"open":   "  ●   ●  ",
-	"half":   "  ▄   ▄  ",
-	"closed": "  ─   ─  ",
-	"happy":  "  ^   ^  ",
-	"sad":    "  •   •  ",
+	"open":   "   ●   ●   ",
+	"half":   "   ▄   ▄   ",
+	"closed": "   ─   ─   ",
+	"happy":  "   ^   ^   ",
+	"sad":    "   •   •   ",
 }
 
 var arcieMouths = map[string]string{
-	"smile": "   ╰─╯   ",
-	"grin":  "   ╰▀╯   ",
-	"gasp":  "    o    ",
-	"frown": "   ╭─╮   ",
+	"smile": "   ╰───╯   ",
+	"grin":  "   ╰▀▀▀╯   ",
+	"gasp":  "     O     ",
+	"frown": "   ╭───╮   ",
 }
+
+// His eyebrows follow the mouth: raised arches, or tipped up in the middle when
+// he is sorry.
+const (
+	arcieBrows      = "  ╭─╮ ╭─╮  "
+	arcieBrowsSorry = "   ╱   ╲   "
+)
 
 // shiftEyes moves the eyes a column left or right inside the screen.
 func shiftEyes(row string, look int) string {
@@ -58,19 +72,23 @@ func shiftEyes(row string, look int) string {
 
 // arcieArt returns the drawing as lines of equal width.
 func arcieArt(face arcieFace) []string {
-	body, edge := styleTVBody.Render, styleTVEdge.Render
-	eyes := shiftEyes(arcieEyes[face.eyes], face.look)
-	mouth := arcieMouths[face.mouth]
+	body, edge, screen := styleTVBody.Render, styleTVEdge.Render, styleTVFace.Render
+	brows := arcieBrows
+	if face.mouth == "frown" {
+		brows = arcieBrowsSorry
+	}
+	row := func(inside, knob string) string {
+		return body("██") + screen(inside) + styleTVKnob.Render(" "+knob+"  ")
+	}
 	return []string{
-		"    " + styleTVMouth.Render("●") + "       " + styleTVMouth.Render("●") + "    ",
-		"     " + edge("╲") + "     " + edge("╱") + "     ",
-		body("╭───────────────╮"),
-		body("│ ") + edge("╭─────────╮") + body(" ◉ │"),
-		body("│ ") + edge("│") + styleTVEye.Render(eyes) + edge("│") + body(" ◉ │"),
-		body("│ ") + edge("│") + styleTVMouth.Render(mouth) + edge("│") + body(" ≡ │"),
-		body("│ ") + edge("╰─────────╯") + body(" ≡ │"),
-		body("╰───────────────╯"),
-		"    " + edge("▀▀") + "     " + edge("▀▀") + "    ",
+		"    " + styleTVSignal.Render("●") + "       " + styleTVSignal.Render("●") + "    ",
+		"     " + edge("▀▄") + "   " + edge("▄▀") + "     ",
+		body("▄███████████████▄"),
+		row(shiftEyes(brows, face.look), "◉"),
+		row(shiftEyes(arcieEyes[face.eyes], face.look), "◉"),
+		row(arcieMouths[face.mouth], "≡"),
+		body("▀███████████████▀"),
+		"   " + edge("▀▀▀") + "     " + edge("▀▀▀") + "   ",
 	}
 }
 

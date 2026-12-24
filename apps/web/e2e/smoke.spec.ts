@@ -385,7 +385,7 @@ test("a page that crashes shows Signal lost", async ({ page }) => {
   await expect(page.getByRole("button", { name: /TRY AGAIN/ })).toBeVisible();
 });
 
-test("CLI install page: pick a computer, copy a command, pair, and see the states", async ({ page, context }) => {
+test("CLI install page: pick a computer and copy a command", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await seedSession(page);
   await page.goto("/arena/cli?os=mac");
@@ -394,14 +394,8 @@ test("CLI install page: pick a computer, copy a command, pair, and see the state
   await expect(page.getByRole("button", { name: "WINDOWS" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Copy command: install" }).click();
   await expect(page.getByText("COPIED TO CLIPBOARD")).toBeVisible();
-  // Pairing: the code from the terminal is looked up, then approved.
-  await page.route("**/api/arena/cli/device?*", (route) => route.fulfill({ json: { machine: "DEV-LAPTOP", os: "windows" } }));
-  await page.route("**/api/arena/cli/approve", (route) => route.fulfill({ status: 204 }));
-  await page.getByRole("textbox", { name: "Pairing code" }).fill("wq7k-4m2p");
-  await page.getByRole("button", { name: "Check code" }).click();
-  await expect(page.getByRole("img", { name: /Pairing code WQ7K-4M2P/ })).toBeVisible();
-  await page.getByRole("button", { name: /Yes, pair this machine/ }).click();
-  await expect(page.getByText("PAIRED · DEV-LAPTOP")).toBeVisible();
+  // Pairing has its own screen, reached from the terminal's link.
+  await expect(page.getByRole("textbox", { name: "Pairing code" })).toHaveCount(0);
 });
 
 test("CLI install page: an old code can be tried again", async ({ page }) => {
@@ -411,9 +405,21 @@ test("CLI install page: an old code can be tried again", async ({ page }) => {
   await expect(page.getByText("CODE EXPIRED", { exact: true })).toBeVisible();
 });
 
-test("CLI install page works signed out and asks to sign in before pairing", async ({ page }) => {
+test("the terminal's pairing link shows only the code, and one click pairs", async ({ page }) => {
+  await seedSession(page);
+  await page.route("**/api/arena/cli/device?*", (route) => route.fulfill({ json: { machine: "DEV-LAPTOP", os: "windows" } }));
+  await page.route("**/api/arena/cli/approve", (route) => route.fulfill({ status: 204 }));
+  await page.goto("/arena/cli?code=WQ7K-4M2P");
+  await expect(page.getByRole("img", { name: /Pairing code WQ7K-4M2P/ })).toBeVisible();
+  await expect(page.getByText("Install the Whiparc CLI")).toHaveCount(0);
+  await page.getByRole("button", { name: /Yes, pair this machine/ }).click();
+  await expect(page.getByText("PAIRED · DEV-LAPTOP")).toBeVisible();
+});
+
+test("CLI install page works signed out, and the pairing link asks to sign in", async ({ page }) => {
   await page.goto("/arena/cli");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Install the Whiparc CLI");
+  await page.goto("/arena/cli?code=AAAA-BBBB");
   await expect(page.getByText("SIGN IN FIRST")).toBeVisible();
 });
 

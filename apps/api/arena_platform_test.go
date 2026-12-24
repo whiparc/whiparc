@@ -132,6 +132,12 @@ func TestArenaHintsAndCLIPlay(t *testing.T) {
 	if len(log.Entries) == 0 {
 		t.Fatal("no points logged")
 	}
+
+	// Signing out of the CLI ends its token, and leaves the website signed in.
+	expectArenaError(t, platformDo(t, "DELETE", "/api/arena/cli/session", token, ""), http.StatusForbidden, "")
+	expectArenaError(t, platformDo(t, "DELETE", "/api/arena/cli/session", cli.Token, ""), http.StatusNoContent, "")
+	expectArenaError(t, platformDo(t, "GET", "/api/arena/cli/me", cli.Token, ""), http.StatusUnauthorized, codeAuthRequired)
+	decodeArena[map[string]any](t, platformDo(t, "GET", "/api/arena/me", token, ""), http.StatusOK)
 }
 
 func TestSignedInDevices(t *testing.T) {

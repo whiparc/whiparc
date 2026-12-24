@@ -118,7 +118,7 @@ const arenaLocalHint = "This computer has no limit: whiparc arena play <case>, o
 
 var errArenaSignedOut = errors.New("sign in first with: whiparc arena login")
 
-// arenaSession is this computer's pairing, for the server now configured.
+// arenaSession is this computer's pairing, with the server it was made for.
 func arenaSession() (arenaLogin, error) {
 	var login arenaLogin
 	path, err := arenaLoginPath()
@@ -129,12 +129,10 @@ func arenaSession() (arenaLogin, error) {
 	if err != nil || json.Unmarshal(raw, &login) != nil || login.Token == "" {
 		return arenaLogin{}, errArenaSignedOut
 	}
-	api, err := arenaAPIURL()
-	if err != nil {
-		return arenaLogin{}, err
-	}
-	// The token goes only to the server that issued it.
-	if api != login.APIURL {
+	// The token goes only to the server that issued it, so the pairing decides
+	// which server is used. The saved config may name another one (the installed
+	// CLI writes its own), and only an explicit --api-url argues with the pairing.
+	if api := strings.TrimRight(apiURLFlag, "/"); api != "" && api != login.APIURL {
 		return arenaLogin{}, fmt.Errorf("you are signed in to %s: run whiparc arena login again for %s", login.APIURL, api)
 	}
 	return login, nil
@@ -235,13 +233,29 @@ func arenaSandboxUp() error {
 	return nil
 }
 
+// arenaLogout ends the token on the server, then forgets it here. The local
+// copy goes even when the server cannot be told, and the player is told so.
 func arenaLogout() error {
 	path, err := arenaLoginPath()
 	if err != nil {
 		return err
 	}
+	var login arenaLogin
+	var revokeErr error
+	if raw, err := os.ReadFile(path); err == nil && json.Unmarshal(raw, &login) == nil && login.Token != "" {
+		// The token goes only to the server that issued it, whatever --api-url says.
+		status, err := arenaCall(http.MethodDelete, login.APIURL+"/api/arena/cli/session", login.Token, nil, nil)
+		if status != http.StatusUnauthorized { // already expired or signed out
+			revokeErr = err
+		}
+	}
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return err
+	}
+	if revokeErr != nil {
+		printWarn("Signed out on this computer only: %v", revokeErr)
+		printInfo("To end the sign-in on the server too, sign this device out from your account page.")
+		return nil
 	}
 	printSuccess("This computer is signed out of the Arena.")
 	return nil

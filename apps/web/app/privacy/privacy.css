@@ -1,0 +1,193 @@
+/* The privacy policy inside the Arena's display-unit frame (arena.css). */
+
+.pv {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 44px) clamp(18px, 4vw, 40px) 72px;
+  color: #d9b296;
+  font-size: 14.5px;
+  line-height: 1.75;
+}
+
+.pv-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-bottom: 28px;
+}
+
+.pv-kick,
+.pv-top a,
+.pv-meta {
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pv-kick {
+  color: #ff6a3d;
+  display: block;
+  margin-bottom: 8px;
+}
+
+.ar-root .pv-top a {
+  color: #a3826e;
+}
+
+.ar-root .pv-top a:hover {
+  color: #ffd4b0;
+}
+
+.pv h1 {
+  font-size: clamp(28px, 4vw, 36px);
+  color: #ffd4b0;
+  text-shadow: 0 0 10px rgba(255, 106, 61, 0.3);
+}
+
+.pv-meta {
+  color: #a3826e;
+  margin: 8px 0 20px;
+}
+
+.pv p {
+  margin: 0 0 14px;
+}
+
+.pv strong {
+  color: #ffd4b0;
+}
+
+.ar-root .pv p a,
+.ar-root .pv li a {
+  color: #ff8a5c;
+  text-decoration: underline;
+}
+
+.pv-index {
+  border: 1px solid rgba(255, 106, 61, 0.25);
+  border-radius: 8px;
+  background: rgba(255, 106, 61, 0.05);
+  padding: 14px 18px;
+  margin: 26px 0 8px;
+}
+
+.pv-index ol {
+  columns: 2 240px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+.ar-root .pv-index a:hover {
+  color: #ffd4b0;
+  text-decoration: underline;
+}
+
+.pv section {
+  border-top: 1px solid rgba(255, 106, 61, 0.2);
+  padding-top: 22px;
+  margin-top: 30px;
+  scroll-margin-top: 12px;
+}
+
+.pv h2 {
+  font-size: 19px;
+  color: #ffd4b0;
+  margin-bottom: 12px;
+}
+
+.pv h3 {
+  font-size: 15px;
+  color: #ffd4b0;
+  margin: 22px 0 10px;
+}
+
+.pv ul {
+  margin: 0 0 14px;
+  padding-left: 20px;
+}
+
+.pv li {
+  margin-bottom: 6px;
+}
+
+.pv code {
+  font-family: var(--font-mono-marketing), 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12.5px;
+  color: #ffd4b0;
+  background: #0d0805;
+  border: 1px solid rgba(255, 106, 61, 0.22);
+  border-radius: 4px;
+  padding: 1px 5px;
+  overflow-wrap: anywhere;
+}
+
+.pv table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.pv th,
+.pv td {
+  border: 1px solid rgba(255, 106, 61, 0.22);
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.pv th {
+  color: #ffd4b0;
+  background: rgba(255, 106, 61, 0.08);
+}
+
+.pv td:first-child {
+  width: 34%;
+}
+
+@media (max-width: 560px) {
+  .pv thead {
+    display: none;
+  }
+
+  .pv tr,
+  .pv td {
+    display: block;
+  }
+
+  .pv td:first-child {
+    width: auto;
+    border-bottom: none;
+  }
+
+  .pv tr {
+    margin-bottom: 10px;
+  }
+}
+
+/* On paper: the whole policy, without the screen around it. */
+@media print {
+  .ar-root,
+  .ar-root * {
+    height: auto !important;
+    overflow: visible !important;
+    position: static !important;
+    background: #fff !important;
+    color: #000 !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+  }
+
+  .ar-bezel-top,
+  .ar-bezel-bottom,
+  .ar-screw,
+  .ar-screen-grid,
+  .ar-screen-scan,
+  .ar-screen-vig,
+  .pv-top {
+    display: none !important;
+  }
+}
