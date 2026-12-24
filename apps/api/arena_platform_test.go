@@ -103,6 +103,25 @@ func TestArenaHintsAndCLIPlay(t *testing.T) {
 	if result.Code != http.StatusOK || !strings.Contains(result.Body.String(), `"points_gained":130`) || !strings.Contains(result.Body.String(), `"type":"check"`) {
 		t.Fatalf("local results: %d %s", result.Code, result.Body.String())
 	}
+	// The local run is not one of the day's website Runs.
+	me := decodeArena[struct {
+		Handle string `json:"handle"`
+		Runs   struct {
+			Used int `json:"used"`
+		} `json:"runs"`
+		Cases []struct {
+			Slug   string `json:"slug"`
+			Status string `json:"status"`
+		} `json:"cases"`
+		WebURL string `json:"web_url"`
+	}](t, platformDo(t, "GET", "/api/arena/cli/me", cli.Token, ""), http.StatusOK)
+	if me.Handle != "cli_player" || me.Runs.Used != 0 || len(me.Cases) != 1 || me.Cases[0].Status != arenaProgressSolved || me.WebURL == "" {
+		t.Fatalf("cli me: %+v", me)
+	}
+	if n := countRows(t, "arena_runs"); n != 1 {
+		t.Fatalf("the CLI run was not recorded: %d", n)
+	}
+	expectArenaError(t, platformDo(t, "GET", "/api/arena/cli/me", "", ""), http.StatusUnauthorized, codeAuthRequired)
 	board := decodeArena[arenaBoard](t, platformDo(t, "GET", "/api/arena/leaderboard", token, ""), http.StatusOK)
 	if len(board.Rows) != 1 || board.Rows[0].CLI != 1 || board.Rows[0].Points != 130 || board.You == nil || board.You.Rank != 1 {
 		t.Fatalf("board: %+v", board)

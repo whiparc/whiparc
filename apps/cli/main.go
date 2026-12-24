@@ -77,8 +77,16 @@ func main() {
 		Version: version,
 		PersistentPreRun: func(cmd *cobra.Command, args []string) {
 			configureUI()
+			// The arguments were fine by now: an error from here on is not about usage.
+			cmd.SilenceUsage = true
 		},
 		Run: func(cmd *cobra.Command, args []string) {
+			if interactive() {
+				if err := runHome(); err != nil {
+					printError("%v", err)
+				}
+				return
+			}
 			printBanner()
 			_ = cmd.Help()
 		},
@@ -148,6 +156,7 @@ func main() {
 	deployCmd.Flags().Bool("auto-destroy", false, "Auto-destroy pipeline resources after deploy finishes")
 
 	rootCmd.AddCommand(loginCmd, logoutCmd, projectsCmd, importCmd, deployCmd, configCmd(), sandboxCmd(), arenaCmd())
+	rootCmd.AddCommand(arenaBrowseCmds()...)
 
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)

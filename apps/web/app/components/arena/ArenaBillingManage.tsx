@@ -21,7 +21,7 @@ function readStart() {
   return { state, confirming: state === 'active' && q.get('cancel') === '1', yearlyAsked: state === 'active' && q.get('yearly') === '1' };
 }
 
-const KEEP = ['Your closed cases, points, rank and streak', 'Every case on your machine with the CLI', `Pro itself, until ${BILLING.date}`];
+const KEEP = ['Your closed cases, points, rank and streak', 'Case Files 01 and 02 on your machine with the CLI', `Pro itself, until ${BILLING.date}`];
 const LOSE = [`Hosted play beyond Case Files 01 and 02, from ${BILLING.date}`, "Arcie's hints"];
 
 function CancelCard({ onKeep, onCancel }: { onKeep: () => void; onCancel: () => void }) {

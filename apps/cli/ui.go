@@ -30,13 +30,25 @@ func configureUI() {
 	}
 }
 
+// The Arena's amber-on-black look, from the website's arenaTheme.ts. lipgloss
+// picks the nearest colour a terminal can show. A light terminal gets darker
+// shades of the same ones, so text stays readable.
+func arenaColor(light, dark string) lipgloss.AdaptiveColor {
+	return lipgloss.AdaptiveColor{Light: light, Dark: dark}
+}
+
 var (
-	colorSuccess = lipgloss.Color("42")  // green
-	colorError   = lipgloss.Color("203") // red
-	colorWarn    = lipgloss.Color("214") // amber
-	colorInfo    = lipgloss.Color("39")  // cyan
-	colorMuted   = lipgloss.Color("244") // grey
-	colorAccent  = lipgloss.Color("135") // violet — Whiparc accent
+	colorSuccess = arenaColor("#15803D", "#22C55E")
+	colorError   = arenaColor("#B91C1C", "#EF4444")
+	colorWarn    = arenaColor("#B45309", "#F59E0B")
+	colorInfo    = arenaColor("#C2410C", "#FF8A63")
+	colorMuted   = arenaColor("#7C6355", "#A3826E")
+	colorAccent  = arenaColor("#C2410C", "#FF6A3D")
+	colorInk     = arenaColor("#4A2A16", "#FFD4B0")
+	colorInk2    = arenaColor("#8A5232", "#C98A64")
+	colorBorder  = arenaColor("#E0A088", "#7A3A26")
+	colorTV      = arenaColor("#C2410C", "#FF6A3D") // Arcie's case
+	colorTVEdge  = arenaColor("#9A5A3A", "#A8583A") // his screen and feet
 
 	styleSuccess = lipgloss.NewStyle().Foreground(colorSuccess).Bold(true)
 	styleError   = lipgloss.NewStyle().Foreground(colorError).Bold(true)
@@ -45,6 +57,7 @@ var (
 	styleMuted   = lipgloss.NewStyle().Foreground(colorMuted)
 	styleAccent  = lipgloss.NewStyle().Foreground(colorAccent).Bold(true)
 	styleHeading = lipgloss.NewStyle().Bold(true)
+	styleInk     = lipgloss.NewStyle().Foreground(colorInk)
 )
 
 func printSuccess(format string, args ...any) {
@@ -66,7 +79,10 @@ func printInfo(format string, args ...any) {
 // printBanner is shown when `whiparc` is run with no subcommand, ahead of
 // cobra's own usage listing.
 func printBanner() {
-	fmt.Println(styleAccent.Render("whiparc") + styleMuted.Render(" — provision, validate, and manage workspaces from your terminal."))
+	fmt.Print(arcieSays(arcieIdle, 90, []string{
+		styleAccent.Render("whiparc"),
+		styleMuted.Render("Arena cases and workspaces from your terminal."),
+	}))
 	fmt.Println()
 }
 
@@ -83,7 +99,7 @@ func withSpinner(label string, fn func() error) error {
 
 	s := spinner.New(spinner.CharSets[14], 80*time.Millisecond)
 	s.Suffix = " " + label
-	s.Color("cyan")
+	s.Color("yellow")
 	s.Start()
 	err := fn()
 	s.Stop()
@@ -95,12 +111,12 @@ func withSpinner(label string, fn func() error) error {
 func printTable(headers []string, rows [][]string) {
 	widths := make([]int, len(headers))
 	for i, h := range headers {
-		widths[i] = len(h)
+		widths[i] = lipgloss.Width(h)
 	}
 	for _, row := range rows {
 		for i, cell := range row {
-			if i < len(widths) && len(cell) > widths[i] {
-				widths[i] = len(cell)
+			if i < len(widths) && lipgloss.Width(cell) > widths[i] {
+				widths[i] = lipgloss.Width(cell)
 			}
 		}
 	}
@@ -129,10 +145,10 @@ func printTable(headers []string, rows [][]string) {
 }
 
 func padCell(s string, width int) string {
-	if len(s) >= width {
+	if lipgloss.Width(s) >= width {
 		return s
 	}
-	return s + strings.Repeat(" ", width-len(s))
+	return s + strings.Repeat(" ", width-lipgloss.Width(s))
 }
 
 // styleAgentStatus colorizes a Sandbox Agent's status value (e.g. ACTIVE,

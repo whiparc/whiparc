@@ -399,7 +399,7 @@ export function ArenaCli() {
             </span>
             <h1 style={{ fontSize: 30, color: '#FFD4B0', marginTop: 10, textShadow: '0 0 10px rgba(255,106,61,.3)' }}>Install the Whiparc CLI</h1>
             <p style={{ fontSize: 13.5, lineHeight: 1.6, color: '#C98A64', margin: '10px 0 0' }}>
-              Four steps, once. Then every case runs in Docker on your computer, free and with no time limit.
+              Four steps, once. Then your cases run in Docker on your computer with no time limit. The free plan covers Case Files 01 and 02.
             </p>
           </div>
           <div>
