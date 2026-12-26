@@ -247,7 +247,11 @@ jobs:
   package-macos:
     name: Build macOS installer
     needs: [prepare, build]
-    runs-on: macos-latest
+    # Intel on purpose: hosted arm64 macOS runners (`macos-latest`) repeatedly
+    # failed to pick this job up within GitHub's 15-minute limit. Nothing here
+    # needs arm64 - both binaries are cross-compiled in `build`, and lipo,
+    # pkgbuild and productbuild produce the same universal .pkg on either arch.
+    runs-on: macos-26-intel
     env:
       # Signing + notarization run only for pushes when the Apple secrets
       # exist (see docs/RELEASE_SIGNING.md); otherwise the pkg stays unsigned.

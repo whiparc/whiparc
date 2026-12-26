@@ -34,7 +34,7 @@ function cards(billing: Billing, signedIn: boolean, pro: boolean): PlanCard[] {
       per: '',
       bullets: [
         'Case Files 01 and 02 in the browser, about 2 hours of hosted sandbox',
-        'Every case on your machine with the Whiparc CLI',
+        'Case Files 01 and 02 on your machine with the Whiparc CLI, no time limit',
         'Validate as often as you like',
         'Streaks and the public leaderboard',
       ],
@@ -70,7 +70,7 @@ function cards(billing: Billing, signedIn: boolean, pro: boolean): PlanCard[] {
 const COMPARE: Array<{ what: string; free: string; pro: string; team: string }> = [
   { what: 'Cases in the browser', free: 'Case Files 01 and 02', pro: 'All 15', team: 'All 15' },
   { what: 'Hosted sandbox time', free: 'About 2 hours in all', pro: `${P.hours} a month`, team: `${P.hours} a seat a month` },
-  { what: 'Cases on your machine (CLI)', free: 'All, no limit', pro: 'All, no limit', team: 'All, no limit' },
+  { what: 'Cases on your machine (CLI)', free: 'Case Files 01 and 02, no limit', pro: 'All, no limit', team: 'All, no limit' },
   { what: 'Validate', free: 'Unlimited', pro: 'Unlimited', team: 'Unlimited' },
   { what: 'Hints from Arcie', free: '—', pro: `${P.hints} a day`, team: `${P.hints} a day` },
   { what: 'Private cases', free: '—', pro: '—', team: 'Yes' },
@@ -79,7 +79,7 @@ const COMPARE: Array<{ what: string; free: string; pro: string; team: string }> 
 const FAQ = [
   {
     q: 'Can I play every case for free?',
-    a: 'Yes. Every case runs on your own machine through the Whiparc CLI, with no time limit. The free hosted time is there so your first case is a minute away.',
+    a: 'Case Files 01 and 02 are free, in the browser and on your own machine through the Whiparc CLI, with no time limit there. The other cases need Pro.',
   },
   {
     q: 'What happens to my progress if I stop paying?',
@@ -124,10 +124,10 @@ export function ArenaPlans({ fromHosted = false }: { fromHosted?: boolean }) {
           * WHIPARC ARENA · PLANS *
         </span>
         <h1 style={{ fontSize: 'clamp(24px,3vw,32px)', color: '#FFD4B0', maxWidth: 720, textShadow: '0 0 10px rgba(255,106,61,.3)' }}>
-          Play free on your machine, or in the browser with Pro
+          Play free on your machine, or every case with Pro
         </h1>
         <p style={{ fontSize: 13.5, lineHeight: 1.65, color: '#A3826E', margin: '12px 0 18px', maxWidth: 640 }}>
-          Every plan gets every case. What changes is where the sandbox runs and how much hosted time you get.
+          Free covers Case Files 01 and 02. Pro opens every case and adds hosted time.
         </p>
         <div className="ar-seg" role="group" aria-label="Billing period">
           <button type="button" className={billing === 'monthly' ? 'ar-on' : ''} aria-pressed={billing === 'monthly'} onClick={() => setBilling('monthly')}>

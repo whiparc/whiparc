@@ -27,6 +27,8 @@ const (
 	arenaRunError   = "error"
 
 	arenaRunIDPrefix = "arun_"
+	// A run graded from the player's own machine. It is not a website Run.
+	arenaCLIRunIDPrefix = arenaRunIDPrefix + "cli_"
 )
 
 func registerArenaRunRoutes(mux *http.ServeMux) {
@@ -59,36 +61,35 @@ func handleStartArenaRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	hosted, err := arenaHostedTime(a.userID)
-	if err != nil {
-		writeArenaAttemptError(w, "hosted time", err)
-		return
-	}
-	if hosted != nil {
-		if !pc.HostedFree {
-			writeError(w, http.StatusPaymentRequired, codePlanRequired,
-				"Running this case in the browser needs Pro. You can still play it on your machine with the CLI.", nil)
-			return
-		}
-		if hosted.MinutesLeft == 0 {
-			writeError(w, http.StatusPaymentRequired, codeHostedTimeUsed, "This week's hosted time is used up.",
-				map[string]any{"resets_at": hosted.ResetsAt})
-			return
-		}
-	}
-
 	now := arenaStamp(arenaNow())
-	var today int
-	if err := db.QueryRow("SELECT COUNT(*) FROM arena_runs WHERE user_id = ? AND created_at >= ? AND status <> ?",
-		a.userID, arenaDayStart(now), arenaRunError).Scan(&today); err != nil {
+	today, err := arenaRunsToday(a.userID, now)
+	if err != nil {
 		writeArenaAttemptError(w, "count runs", err)
 		return
 	}
 	limit := arenaRunsPerDay()
-	if limit > 0 && today >= limit {
-		writeError(w, http.StatusTooManyRequests, codeRunLimit, "That is all the Runs for today. Validate still works.",
-			map[string]any{"limit": limit, "resets_at": arenaDayStart(now).AddDate(0, 0, 1)})
+	blocked, err := arenaSandboxRefusal(a.userID, pc, now, today, limit)
+	if err != nil {
+		writeArenaAttemptError(w, "hosted time", err)
 		return
+	}
+	// A Pro-only case stays closed to the free plan's Run, connected or not.
+	if blocked != nil && blocked.code == codePlanRequired {
+		writeError(w, blocked.status, blocked.code, blocked.message, blocked.details)
+		return
+	}
+	// Past the free allowance the run goes to the player's own computer, if one
+	// is connected. The platform's sandbox is not used.
+	machine := ""
+	if blocked != nil {
+		if machine, err = arenaMachine(a.userID); err != nil {
+			writeArenaAttemptError(w, "find machine", err)
+			return
+		}
+		if machine == "" {
+			writeError(w, blocked.status, blocked.code, arenaConnectAdvice(blocked.message), blocked.details)
+			return
+		}
 	}
 
 	canvas, err := a.canvasJSON()
@@ -97,6 +98,9 @@ func handleStartArenaRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := arenaRunIDPrefix + generateRandomHex(12)
+	if machine != "" {
+		id = arenaCLIRunIDPrefix + generateRandomHex(12)
+	}
 	_, err = db.Exec(`INSERT INTO arena_runs (id, attempt_id, user_id, case_id, status, canvas_json, canvas_version, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, a.ID, a.userID, a.caseID, arenaRunQueued, canvas, a.CanvasVersion, now)
 	if isUniqueViolation(err) {
@@ -115,9 +119,53 @@ func handleStartArenaRun(w http.ResponseWriter, r *http.Request) {
 	if limit > 0 {
 		detail = fmt.Sprintf("Run %d of %d today", today+1, limit)
 	}
+	if machine != "" {
+		detail = "Waiting for " + machine
+	}
 	appendArenaEvent(id, arenaEventStage, map[string]any{"stage": "queued", "detail": detail})
 	arenaNotify("")
-	writeJSONStatus(w, http.StatusAccepted, map[string]any{"run_id": id})
+	writeJSONStatus(w, http.StatusAccepted, map[string]any{"run_id": id, "machine": machine})
+}
+
+// arenaRefusal is why the platform's sandbox will not take a Run.
+type arenaRefusal struct {
+	status        int
+	code, message string
+	details       map[string]any
+}
+
+// arenaSandboxRefusal is nil while the player's allowance covers the Run.
+func arenaSandboxRefusal(userID string, pc arenaPlayCase, now time.Time, today, limit int) (*arenaRefusal, error) {
+	hosted, err := arenaHostedTime(userID)
+	if err != nil {
+		return nil, err
+	}
+	if hosted != nil {
+		if !pc.HostedFree {
+			return &arenaRefusal{http.StatusPaymentRequired, codePlanRequired,
+				"This case needs Pro.", nil}, nil
+		}
+		if hosted.MinutesLeft == 0 {
+			return &arenaRefusal{http.StatusPaymentRequired, codeHostedTimeUsed,
+				fmt.Sprintf("This week's hosted time is used up. Keep going on your own machine: whiparc arena play %d.", pc.Num),
+				map[string]any{"resets_at": hosted.ResetsAt}}, nil
+		}
+	}
+	if limit > 0 && today >= limit {
+		return &arenaRefusal{http.StatusTooManyRequests, codeRunLimit,
+			fmt.Sprintf("That is all the Runs for today. Validate still works, or run it on your own machine: whiparc arena play %d.", pc.Num),
+			map[string]any{"limit": limit, "resets_at": arenaDayStart(now).AddDate(0, 0, 1)}}, nil
+	}
+	return nil, nil
+}
+
+// arenaRunsToday counts the website Runs that use up the day's limit. A run on
+// the player's own machine costs the platform no sandbox, so it is not counted.
+func arenaRunsToday(userID string, now time.Time) (int, error) {
+	var n int
+	err := db.QueryRow("SELECT COUNT(*) FROM arena_runs WHERE user_id = ? AND created_at >= ? AND status <> ? AND id NOT LIKE ?",
+		userID, arenaDayStart(now), arenaRunError, arenaCLIRunIDPrefix+"%").Scan(&n)
+	return n, err
 }
 
 // ownArenaRun returns the status of the caller's run. Someone else's is not found.

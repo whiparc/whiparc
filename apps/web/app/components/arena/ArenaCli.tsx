@@ -203,7 +203,8 @@ function PairBox({
         className="ar-mono"
         aria-hidden="true"
         style={{
-          width: 30,
+          flex: '0 1 30px',
+          minWidth: 0,
           height: 40,
           border: '1px solid rgba(245,158,11,.6)',
           borderRadius: 6,
@@ -233,7 +234,7 @@ function PairBox({
       >
         <div className="ar-kick">* A MACHINE WANTS TO PAIR *</div>
         <div style={{ fontSize: 14, fontWeight: 700, color: '#FFD4B0', margin: '6px 0 10px' }}>Does your terminal show this code?</div>
-        <div className="ar-row" style={{ gap: 6, flexWrap: 'wrap' }} role="img" aria-label={`Pairing code ${code}`}>
+        <div className="ar-row" style={{ gap: 6 }} role="img" aria-label={`Pairing code ${code}`}>
           {left.map(box)}
           <span className="ar-mono" aria-hidden="true" style={{ color: '#8A6450', fontSize: 20 }}>
             –
@@ -300,8 +301,9 @@ function PairBox({
 
 /**
  * The CLI install page the hosted-time card's "Download the CLI" opens: the
- * four steps for the visitor's computer, the pairing and the troubleshooting
- * card.
+ * four steps for the visitor's computer and the troubleshooting card. Opened
+ * with the terminal's code (?code=), it is instead a screen with the pairing
+ * card alone, so that approving takes one click.
  */
 export function ArenaCli() {
   const token = useAuthStore((s) => s.token);
@@ -386,6 +388,35 @@ export function ArenaCli() {
   const copy1 = CLI_INSTALL.os[os];
   const commands = cliCommands(os);
   const states = stepStates(signedIn ? pair : 'wait');
+  const pairBox = (
+    <PairBox
+      pair={pair}
+      signedIn={signedIn}
+      code={code}
+      machine={machine}
+      handle={handle}
+      onCode={setCode}
+      onRetry={retry}
+      onConfirm={() => void approve()}
+      onDeny={() => pairing('deny')}
+    />
+  );
+
+  // The page whiparc arena login opens.
+  if (start.code) {
+    return (
+      <ArenaFrame unit="DISPLAY UNIT · WD-06" shortUnit="WD-06 · CLI" meta="CLI · PAIR">
+        <main
+          style={{ minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, boxSizing: 'border-box' }}
+        >
+          <div style={{ width: '100%', maxWidth: 520 }}>
+            <h1 className="ar-sr-only">Pair this machine</h1>
+            {pairBox}
+          </div>
+        </main>
+      </ArenaFrame>
+    );
+  }
 
   return (
     <ArenaFrame unit="DISPLAY UNIT · WD-06" shortUnit="WD-06 · CLI" meta="CLI · INSTALL AND PAIR" guide={<CliArcie moment={cliMoment(last, signedIn ? pair : 'wait')} />}>
@@ -399,7 +430,7 @@ export function ArenaCli() {
             </span>
             <h1 style={{ fontSize: 30, color: '#FFD4B0', marginTop: 10, textShadow: '0 0 10px rgba(255,106,61,.3)' }}>Install the Whiparc CLI</h1>
             <p style={{ fontSize: 13.5, lineHeight: 1.6, color: '#C98A64', margin: '10px 0 0' }}>
-              Four steps, once. Then every case runs in Docker on your computer, free and with no time limit.
+              Four steps, once. Then your cases run in Docker on your computer with no time limit. The free plan covers Case Files 01 and 02.
             </p>
           </div>
           <div>
@@ -467,19 +498,8 @@ export function ArenaCli() {
             <Step n={3} state={states[2]} title="Sign in and pair this machine">
               <Command command={commands.login} label="sign in" onCopy={copy} />
               <p className="ar-note" style={{ margin: '8px 0 0' }}>
-                Your browser opens this page and shows a code. Check it matches the one in your terminal.
+                Your browser opens a page with a code. Check it matches the one in your terminal, then approve it.
               </p>
-              <PairBox
-                pair={pair}
-                signedIn={signedIn}
-                code={code}
-                machine={machine}
-                handle={handle}
-                onCode={setCode}
-                onRetry={retry}
-                onConfirm={() => void approve()}
-                onDeny={() => pairing('deny')}
-              />
             </Step>
             <Step n={4} state={states[3]} title="Play a case">
               <Command command={commands.play} label="play a case" onCopy={copy} />

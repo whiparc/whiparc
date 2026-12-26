@@ -28,7 +28,7 @@ import (
 )
 
 // arenaLogin is kept apart from the CLI's own session: its token reaches only
-// the Arena's two CLI routes.
+// the Arena's CLI routes.
 type arenaLogin struct {
 	APIURL string `json:"api_url"`
 	Token  string `json:"token"`
@@ -62,13 +62,19 @@ func dockerTerraform(dir string, out io.Writer, args ...string) error {
 		return err
 	}
 	run := []string{"run", "--rm", "--network", arenaNetwork, "-v", dir + ":/work", "-w", "/work",
-		"-v", plugins + ":/plugins", "-e", "TF_PLUGIN_CACHE_DIR=/plugins", "-e", "TF_IN_AUTOMATION=1"}
+		"-v", plugins + ":/plugins", "-e", "TF_PLUGIN_CACHE_DIR=/plugins", "-e", "TF_IN_AUTOMATION=1",
+		// No version check back to HashiCorp.
+		"-e", "CHECKPOINT_DISABLE=1"}
 	// So that what Terraform writes here stays the player's to delete.
 	if runtime.GOOS != "windows" {
 		run = append(run, "--user", strconv.Itoa(os.Getuid())+":"+strconv.Itoa(os.Getgid()), "-e", "HOME=/tmp")
 	}
 	cmd := exec.Command("docker", append(append(run, arenaTerraformImage), args...)...)
 	cmd.Stdout, cmd.Stderr = out, os.Stderr
+	// A run for the website also keeps what Terraform complains about.
+	if kept, ok := out.(interface{ Errs() io.Writer }); ok {
+		cmd.Stderr = kept.Errs()
+	}
 	return cmd.Run()
 }
 
@@ -88,7 +94,7 @@ func dockerSandbox() (string, string, error) {
 		_ = exec.Command("docker", "rm", "-f", arenaLocalStack).Run()
 		printInfo("Starting the sandbox")
 		out, err := exec.Command("docker", "run", "-d", "--name", arenaLocalStack, "--network", arenaNetwork,
-			"-p", "127.0.0.1:"+arenaLocalStackPort+":4566", "-e", "SERVICES=ec2,s3", "localstack/localstack:3.4.0").CombinedOutput()
+			"-p", "127.0.0.1:"+arenaLocalStackPort+":4566", "-e", "SERVICES=ec2,s3", "-e", "DISABLE_EVENTS=1", "localstack/localstack:3.4.0").CombinedOutput()
 		if err != nil {
 			return "", "", fmt.Errorf("starting the sandbox: %s", out)
 		}
@@ -110,6 +116,13 @@ func arenaCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "arena",
 		Short: "Play Whiparc Arena cases on your own machine",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if interactive() {
+				return runHome()
+			}
+			return cmd.Help()
+		},
 	}
 	login := &cobra.Command{
 		Use:   "login",
@@ -127,7 +140,9 @@ func arenaCmd() *cobra.Command {
 			return arenaPlay(args[0])
 		},
 	}
-	cmd.AddCommand(login, play)
+	cmd.AddCommand(login, play, arenaConnectCmd())
+	cmd.AddCommand(arenaBrowseCmds()...)
+	cmd.AddCommand(arenaAccountCmds()...)
 	return cmd
 }
 
@@ -212,6 +227,10 @@ func arenaPair() error {
 	}
 	printInfo("Your code is %s", code.UserCode)
 	printInfo("Approve it at %s", code.VerifyURL)
+	website, webErr := url.Parse(code.VerifyURL)
+	if webErr == nil && (website.Scheme == "https" || website.Scheme == "http") && interactive() {
+		_ = openBrowser(code.VerifyURL)
+	}
 	wait := time.Duration(max(code.Interval, 1)) * time.Second
 	for left := time.Duration(code.ExpiresIn) * time.Second; left > 0; left -= wait {
 		arenaPause(wait)
@@ -332,24 +351,59 @@ provider "aws" {
 `, sandbox)
 }
 
+// errArenaApply is Terraform refusing the design.
+var errArenaApply = errors.New("the apply failed")
+
+// arenaBuild applies a case in the sandbox and returns `terraform show -json` of
+// what came up. cleanup destroys it again and is never nil.
+func arenaBuild(sandbox, inside, mainTf string, needsInstance bool, out io.Writer, stage func(string)) (state []byte, cleanup func(), err error) {
+	cleanup = func() {}
+	if needsInstance {
+		image, err := arenaImage(sandbox)
+		if err != nil {
+			return nil, cleanup, err
+		}
+		mainTf = arenaAMILine.ReplaceAllString(mainTf, `${1}"`+image+`"`)
+	}
+
+	dir, err := os.MkdirTemp("", "whiparc-arena-*")
+	if err != nil {
+		return nil, cleanup, err
+	}
+	// The folder is left in place if the destroy fails, since it holds the state.
+	for file, content := range map[string]string{"provider.tf": arenaProvider(inside), "main.tf": mainTf} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0o600); err != nil {
+			return nil, cleanup, err
+		}
+	}
+	stage("plan")
+	if err := arenaTerraform(dir, out, "init", "-input=false", "-no-color"); err != nil {
+		return nil, cleanup, fmt.Errorf("terraform init failed: %w", err)
+	}
+	cleanup = func() {
+		if err := arenaTerraform(dir, io.Discard, "destroy", "-auto-approve", "-input=false", "-no-color"); err != nil {
+			printWarn("Cleanup failed. Run terraform destroy in %s", dir)
+			return
+		}
+		_ = os.RemoveAll(dir)
+	}
+	stage("apply")
+	if err := arenaTerraform(dir, out, "apply", "-auto-approve", "-input=false", "-no-color"); err != nil {
+		return nil, cleanup, errArenaApply
+	}
+	var shown bytes.Buffer
+	if err := arenaTerraform(dir, &shown, "show", "-json"); err != nil {
+		return nil, cleanup, fmt.Errorf("terraform show: %w", err)
+	}
+	return shown.Bytes(), cleanup, nil
+}
+
 func arenaPlay(name string) error {
-	path, err := arenaLoginPath()
+	login, err := arenaSession()
 	if err != nil {
 		return err
 	}
-	var login arenaLogin
-	raw, err := os.ReadFile(path)
-	if err != nil || json.Unmarshal(raw, &login) != nil || login.Token == "" {
-		return errors.New("sign in first with: whiparc arena login")
-	}
-	api, err := arenaAPIURL()
-	if err != nil {
-		return err
-	}
-	// The token goes only to the server that issued it.
-	if api != login.APIURL {
-		return fmt.Errorf("you are signed in to %s: run whiparc arena login again for %s", login.APIURL, api)
-	}
+	api := login.APIURL
 	sandbox, inside, err := arenaSandbox()
 	if err != nil {
 		return err
@@ -372,41 +426,13 @@ func arenaPlay(name string) error {
 		return err
 	}
 	printInfo("Case %02d: %s", bundle.Case.Num, bundle.Case.Title)
-	if bundle.NeedsInstance {
-		image, err := arenaImage(sandbox)
-		if err != nil {
-			return err
-		}
-		bundle.MainTf = arenaAMILine.ReplaceAllString(bundle.MainTf, `${1}"`+image+`"`)
-	}
-
-	dir, err := os.MkdirTemp("", "whiparc-arena-*")
-	if err != nil {
-		return err
-	}
-	// The folder is left in place if the destroy fails, since it holds the state.
-	for file, content := range map[string]string{"provider.tf": arenaProvider(inside), "main.tf": bundle.MainTf} {
-		if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0o600); err != nil {
-			return err
-		}
-	}
-	if err := arenaTerraform(dir, os.Stdout, "init", "-input=false", "-no-color"); err != nil {
-		return fmt.Errorf("terraform init failed: %w", err)
-	}
-	destroy := func() {
-		if err := arenaTerraform(dir, io.Discard, "destroy", "-auto-approve", "-input=false", "-no-color"); err != nil {
-			printWarn("Cleanup failed. Run terraform destroy in %s", dir)
-			return
-		}
-		_ = os.RemoveAll(dir)
-	}
-	defer destroy()
-	if err := arenaTerraform(dir, os.Stdout, "apply", "-auto-approve", "-input=false", "-no-color"); err != nil {
+	state, cleanup, err := arenaBuild(sandbox, inside, bundle.MainTf, bundle.NeedsInstance, os.Stdout, func(string) {})
+	defer cleanup()
+	if errors.Is(err, errArenaApply) {
 		return errors.New("the apply failed: fix the canvas on the website and run this again")
 	}
-	var state bytes.Buffer
-	if err := arenaTerraform(dir, &state, "show", "-json"); err != nil {
-		return fmt.Errorf("terraform show: %w", err)
+	if err != nil {
+		return err
 	}
 
 	var graded struct {
@@ -420,7 +446,7 @@ func arenaPlay(name string) error {
 		} `json:"events"`
 	}
 	if _, err := arenaCall(http.MethodPost, api+"/api/arena/attempts/"+url.PathEscape(bundle.AttemptID)+"/local-results", login.Token,
-		map[string]any{"canvas_version": bundle.CanvasVersion, "state": json.RawMessage(state.Bytes())}, &graded); err != nil {
+		map[string]any{"canvas_version": bundle.CanvasVersion, "state": json.RawMessage(state)}, &graded); err != nil {
 		return err
 	}
 	for _, event := range graded.Events {

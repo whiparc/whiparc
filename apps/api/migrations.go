@@ -919,6 +919,21 @@ var migrations = []migration{
 			})
 		},
 	},
+	{
+		version:     26,
+		description: "add_arena_machines",
+		up: func(tx sqlExecer) error {
+			// The computer running "whiparc arena connect", one per player.
+			return execArenaDDL(tx, []arenaDDL{
+				{"arena_machines", `CREATE TABLE arena_machines (
+					user_id TEXT PRIMARY KEY,
+					machine TEXT NOT NULL,
+					os TEXT NOT NULL,
+					seen_at BIGINT NOT NULL
+				)`},
+			})
+		},
+	},
 }
 
 // arenaDDL is one statement of an Arena migration.

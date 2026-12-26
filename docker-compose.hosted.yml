@@ -165,7 +165,11 @@ services:
     profiles: [arcie]
     build:
       context: ./apps/arcie-voice
-    image: whiparc/arcie-voice:dev
+      cache_from:
+        - ghcr.io/whiparc/whiparc/arcie-voice:${ARCIE_VOICE_IMAGE_TAG:-${API_IMAGE_TAG:-stable}}
+    # Published by publish-arcie-voice-image.yml. Follows API_IMAGE_TAG unless
+    # ARCIE_VOICE_IMAGE_TAG says otherwise; built here if it cannot be pulled.
+    image: ghcr.io/whiparc/whiparc/arcie-voice:${ARCIE_VOICE_IMAGE_TAG:-${API_IMAGE_TAG:-stable}}
     cpuset: "${ARCIE_CPUSET:-1}"
     mem_limit: 400m
     restart: unless-stopped

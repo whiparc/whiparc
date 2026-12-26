@@ -214,7 +214,10 @@ func (d *arcieDirector) speak(ctx context.Context, userID string, m arcieMoment)
 	}
 	if p.VoiceOn && d.voice != nil {
 		// A line without its voice is still a line.
-		if out.Audio, err = d.sayAloud(ctx, out.Line); err != nil {
+		// The voice has its own limit, so a slow model leaves it time to speak.
+		vctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), arcieVoiceLimit)
+		defer cancel()
+		if out.Audio, err = d.sayAloud(vctx, out.Line); err != nil {
 			log.Printf("[ARCIE] voice: %v", err)
 		}
 	}
@@ -393,6 +396,10 @@ func arcieEchoes(line, told, title string) bool {
 	}
 	return false
 }
+
+// arcieVoiceLimit is how long one line may take to be spoken. The first one has
+// been seen to take over 20 seconds on a single core.
+const arcieVoiceLimit = 60 * time.Second
 
 const (
 	arcieMaxWords = 28

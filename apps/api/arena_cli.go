@@ -16,15 +16,19 @@ import (
 )
 
 // The CLI. Pairing is a device code: the CLI asks for one, the player approves
-// it on the website, and the CLI collects a token that reaches only the two CLI
-// play routes below.
+// it on the website, and the CLI collects a token that reaches only the CLI
+// routes below: the player's own progress, a case bundle and its grading.
 //
 //	POST /api/arena/cli/device-code {machine, os}
 //	GET  /api/arena/cli/device?code=      what is asking, for the approve screen
 //	POST /api/arena/cli/approve {code}
 //	POST /api/arena/cli/token {device_code}
+//	GET  /api/arena/cli/me                 the player's progress, for the CLI's lists
+//	DELETE /api/arena/cli/session          sign this pairing out
 //	GET  /api/arena/cases/{slug}/bundle
 //	POST /api/arena/attempts/{id}/local-results {canvas_version, state}
+//
+// The website's Run on the player's machine is in arena_local.go.
 //
 // The CLI applies on the player's machine and sends the Terraform state; the
 // grading is done here, so check files never leave the server. A player can edit
@@ -44,6 +48,9 @@ func registerArenaCLIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/arena/cli/token", enableCORS(handleArenaDeviceToken))
 	mux.Handle("GET /api/arena/cli/device", AuthMiddleware(http.HandlerFunc(handleArenaDevice)))
 	mux.Handle("POST /api/arena/cli/approve", AuthMiddleware(http.HandlerFunc(handleArenaDeviceApprove)))
+	registerArenaLocalRoutes(mux)
+	mux.Handle("GET /api/arena/cli/me", arenaCLIAuth(handleArenaCLIMe))
+	mux.Handle("DELETE /api/arena/cli/session", arenaCLIAuth(handleArenaCLISignOut))
 	mux.Handle("GET /api/arena/cases/{slug}/bundle", arenaCLIAuth(handleArenaBundle))
 	mux.Handle("POST /api/arena/attempts/{id}/local-results", arenaCLIAuth(handleArenaLocalResults))
 }
@@ -64,6 +71,26 @@ func arenaCLIAuth(next http.HandlerFunc) http.Handler {
 		noteSession(claims, r.UserAgent())
 		next(w, r.WithContext(withUser(r.Context(), claims)))
 	})
+}
+
+// handleArenaCLISignOut ends the token the CLI is calling with, so that a copy
+// of it is no use after `whiparc arena logout`. A website sign-in is refused:
+// this route is not how a browser signs out.
+func handleArenaCLISignOut(w http.ResponseWriter, r *http.Request) {
+	user, _ := GetUserFromContext(r)
+	if user.Scope != arenaCLIScope {
+		writeError(w, http.StatusForbidden, "", "Only the CLI's sign-in ends here.", nil)
+		return
+	}
+	now := arenaStamp(time.Now())
+	if _, err := db.Exec(`INSERT INTO auth_sessions (id, user_id, user_agent, created_at, last_seen_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET revoked_at = excluded.revoked_at`,
+		user.Sid, user.ID, truncateRunes(r.UserAgent(), 200), now, now, user.Exp, now); err != nil {
+		writeArenaAttemptError(w, "sign out the CLI", err)
+		return
+	}
+	forgetSessionChecks()
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func arenaDeviceHash(code string) string {
@@ -205,6 +232,48 @@ func handleArenaDeviceToken(w http.ResponseWriter, r *http.Request) {
 	writeArenaJSON(w, r, http.StatusOK, map[string]any{"token": token, "handle": handle.String})
 }
 
+// handleArenaCLIMe is what `whiparc today`, `top`, `open` and `status` show:
+// the live cases with the player's progress on them, and what is left of the
+// website's run limits. web_url is where the CLI opens a case in the browser.
+func handleArenaCLIMe(w http.ResponseWriter, r *http.Request) {
+	user, _ := GetUserFromContext(r)
+	p, err := buildArenaProfile(user.ID)
+	if err != nil {
+		writeArenaAttemptError(w, "load profile", err)
+		return
+	}
+	_, cases, err := arenaCurrentCase(user.ID)
+	if err != nil {
+		writeArenaAttemptError(w, "load cases", err)
+		return
+	}
+	if err := addArenaPassRates(cases); err != nil {
+		log.Printf("[ARENA] pass rates: %v", err)
+	}
+	now := arenaNow()
+	used, err := arenaRunsToday(user.ID, now)
+	if err != nil {
+		writeArenaAttemptError(w, "count runs", err)
+		return
+	}
+	writeArenaJSON(w, r, http.StatusOK, map[string]any{
+		"handle": p.Handle, "plan": p.Plan, "points": p.Points, "rank": p.Rank, "solved": p.Solved,
+		"streak": p.Streak.Current, "hosted": p.Hosted, "daily": p.Daily, "cases": cases,
+		"runs":    map[string]any{"used": used, "limit": arenaRunsPerDay(), "resets_at": arenaDayStart(now).AddDate(0, 0, 1)},
+		"web_url": arenaFrontendURL(),
+	})
+}
+
+// arenaCaseOpenToPlayer refuses a Pro-only case to the free plan, on the
+// player's machine as on the website.
+func arenaCaseOpenToPlayer(w http.ResponseWriter, userID string, pc arenaPlayCase) bool {
+	if pc.HostedFree || arenaPlan(userID) == arenaPlanPro {
+		return true
+	}
+	writeError(w, http.StatusPaymentRequired, codePlanRequired, "This case needs Pro.", nil)
+	return false
+}
+
 // handleArenaBundle is what the CLI needs to run a case here: the player's saved
 // canvas as Terraform for a sandbox on their machine. No answers are in it.
 func handleArenaBundle(w http.ResponseWriter, r *http.Request) {
@@ -229,6 +298,9 @@ func handleArenaBundle(w http.ResponseWriter, r *http.Request) {
 	pc, err := loadArenaPlayCase(a.caseID)
 	if err != nil {
 		writeArenaAttemptError(w, "load case", err)
+		return
+	}
+	if !arenaCaseOpenToPlayer(w, user.ID, pc) {
 		return
 	}
 	saved, err := a.canvasJSON()
@@ -261,7 +333,7 @@ func handleArenaLocalResults(w http.ResponseWriter, r *http.Request) {
 		State         json.RawMessage `json:"state"`
 	}
 	a, pc, ok := ownArenaAttempt(w, r)
-	if !ok || !decodeArenaBody(w, r, arenaStateMax, &in) {
+	if !ok || !decodeArenaBody(w, r, arenaStateMax, &in) || !arenaCaseOpenToPlayer(w, a.userID, pc) {
 		return
 	}
 	if in.CanvasVersion != a.CanvasVersion {
@@ -295,7 +367,7 @@ func handleArenaLocalResults(w http.ResponseWriter, r *http.Request) {
 	}
 	report.CanvasVersion = a.CanvasVersion
 
-	job := arenaJob{id: arenaRunIDPrefix + generateRandomHex(12), attemptID: a.ID, userID: a.userID, caseID: a.caseID,
+	job := arenaJob{id: arenaCLIRunIDPrefix + generateRandomHex(12), attemptID: a.ID, userID: a.userID, caseID: a.caseID,
 		canvas: saved, canvasVersion: a.CanvasVersion, claimedAt: arenaStamp(arenaNow()), source: arenaSourceCLI}
 	// seconds_used stays 0: the player's machine did the work.
 	if _, err := db.Exec(`INSERT INTO arena_runs (id, attempt_id, user_id, case_id, status, canvas_json, canvas_version, created_at, claimed_at)
