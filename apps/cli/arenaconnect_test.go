@@ -95,3 +95,35 @@ func TestArenaConnectSaysWhyAnApplyFailed(t *testing.T) {
 		t.Fatalf("report: %v", sent)
 	}
 }
+
+func TestArenaBuildDestroysOnlyWhatWasCreated(t *testing.T) {
+	oldTF := arenaTerraform
+	defer func() { arenaTerraform = oldTF }()
+	for _, created := range []bool{false, true} {
+		var dir string
+		destroyed := false
+		arenaTerraform = func(at string, _ io.Writer, args ...string) error {
+			dir = at
+			switch args[0] {
+			case "apply":
+				if created {
+					if err := os.WriteFile(filepath.Join(at, "terraform.tfstate"), []byte("{}"), 0o600); err != nil {
+						return err
+					}
+				}
+				return errors.New("exit status 1")
+			case "destroy":
+				destroyed = true
+			}
+			return nil
+		}
+		_, cleanup, err := arenaBuild("", "", "", false, io.Discard, func(string) {})
+		cleanup()
+		if !errors.Is(err, errArenaApply) || destroyed != created {
+			t.Fatalf("created %v: destroyed %v, err %v", created, destroyed, err)
+		}
+		if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("created %v: %s was left behind", created, dir)
+		}
+	}
+}

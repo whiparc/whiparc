@@ -389,6 +389,12 @@ func arenaBuild(sandbox, inside, mainTf string, needsInstance bool, out io.Write
 	}
 	stage("apply")
 	if err := arenaTerraform(dir, out, "apply", "-auto-approve", "-input=false", "-no-color"); err != nil {
+		// Terraform refused the files before creating anything: there is no
+		// state, and destroy would only be refused the same way.
+		if _, err := os.Stat(filepath.Join(dir, "terraform.tfstate")); errors.Is(err, os.ErrNotExist) {
+			_ = os.RemoveAll(dir)
+			cleanup = func() {}
+		}
 		return nil, cleanup, errArenaApply
 	}
 	var shown bytes.Buffer
