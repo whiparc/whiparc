@@ -70,9 +70,14 @@ func arenaConnect(ctx context.Context) error {
 	}
 	machine, _ := os.Hostname()
 	jobs := login.APIURL + "/api/arena/cli/jobs"
-	defer func() { _, _ = arenaCall(http.MethodDelete, jobs, login.Token, nil, nil) }()
-
 	connected, lost := false, false
+	// Closed once the last run's resources are gone. Destroying them takes
+	// minutes, so it happens while this loop keeps asking: a computer that goes
+	// quiet is taken to be disconnected.
+	cleaned := make(chan struct{})
+	close(cleaned)
+	// However this ends, the resources are destroyed first.
+	defer func() { <-cleaned }()
 	for ctx.Err() == nil {
 		var job arenaJob
 		status, err := arenaCall(http.MethodPost, jobs, login.Token,
@@ -95,7 +100,13 @@ func arenaConnect(ctx context.Context) error {
 				fmt.Println(styleMuted.Render("Runs use our sandbox while your free allowance lasts, then this computer."))
 			}
 			if status == http.StatusOK && job.RunID != "" {
-				arenaDoJob(ctx, login, job)
+				cleanup := arenaDoJob(ctx, login, job, cleaned)
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					cleanup()
+				}()
+				cleaned = done
 				continue
 			}
 		}
@@ -103,6 +114,14 @@ func arenaConnect(ctx context.Context) error {
 		case <-ctx.Done():
 		case <-time.After(arenaPollEvery):
 		}
+	}
+	// Leave before cleaning up, so no Run is queued for a CLI that is closing.
+	_, _ = arenaCall(http.MethodDelete, jobs, login.Token, nil, nil)
+	select {
+	case <-cleaned:
+	default:
+		printInfo("Cleaning up the last run. This can take a few minutes.")
+		<-cleaned
 	}
 	printInfo("Disconnected.")
 	return nil
@@ -171,8 +190,9 @@ func (r *arenaReport) why() string {
 	return strings.Join(r.errors, " ")
 }
 
-// arenaDoJob runs one of the website's Runs here and reports how it went.
-func arenaDoJob(ctx context.Context, login arenaLogin, job arenaJob) {
+// arenaDoJob runs one of the website's Runs here, once the sandbox is clean, and
+// reports how it went. The caller runs cleanup to destroy what it created.
+func arenaDoJob(ctx context.Context, login arenaLogin, job arenaJob, cleaned <-chan struct{}) (cleanup func()) {
 	printInfo("Run from the website: case %02d, %s", job.Case.Num, job.Case.Title)
 	address := login.APIURL + "/api/arena/cli/jobs/" + url.PathEscape(job.RunID)
 	send := func(body map[string]any) error {
@@ -198,12 +218,13 @@ func arenaDoJob(ctx context.Context, login arenaLogin, job arenaJob) {
 	}()
 
 	var state []byte
-	cleanup := func() {}
+	cleanup = func() {}
+	// After the heartbeat has started: the wait can be minutes.
+	<-cleaned
 	sandbox, inside, err := arenaSandbox()
 	if err == nil {
 		state, cleanup, err = arenaBuild(sandbox, inside, job.MainTf, job.NeedsInstance, report, report.setStage)
 	}
-	defer cleanup()
 	close(stop)
 	<-stopped
 
@@ -223,7 +244,8 @@ func arenaDoJob(ctx context.Context, login arenaLogin, job arenaJob) {
 	}
 	if err := send(body); err != nil {
 		printError("Could not send the result: %v", err)
-		return
+		return cleanup
 	}
 	printSuccess("Sent. The result is on the website.")
+	return cleanup
 }

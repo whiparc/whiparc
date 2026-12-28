@@ -303,6 +303,19 @@ func handleArenaBundle(w http.ResponseWriter, r *http.Request) {
 	if !arenaCaseOpenToPlayer(w, user.ID, pc) {
 		return
 	}
+	// A player has one run at a time, so this one's result would be refused.
+	// Say so now, before the terminal spends minutes building it.
+	var going int
+	if err := db.QueryRow("SELECT COUNT(*) FROM arena_runs WHERE user_id = ? AND status IN (?, ?)",
+		user.ID, arenaRunQueued, arenaRunRunning).Scan(&going); err != nil {
+		writeArenaAttemptError(w, "find a run", err)
+		return
+	}
+	if going > 0 {
+		writeError(w, http.StatusConflict, codeRunInProgress,
+			"A run of yours is already going. Wait for it to finish, then run this again.", nil)
+		return
+	}
 	saved, err := a.canvasJSON()
 	if err != nil {
 		writeArenaAttemptError(w, "read canvas", err)

@@ -45,7 +45,7 @@ func handleStartArenaRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.Status != arenaAttemptActive {
-		writeError(w, http.StatusConflict, "", "This attempt is closed.", nil)
+		writeError(w, http.StatusConflict, codeAttemptClosed, "This attempt is closed.", nil)
 		return
 	}
 	if in.Version != a.CanvasVersion {

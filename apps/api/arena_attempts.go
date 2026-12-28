@@ -394,7 +394,7 @@ func handleSaveArenaCanvas(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.Status != arenaAttemptActive {
-		writeError(w, http.StatusConflict, "", "This attempt is closed.", nil)
+		writeError(w, http.StatusConflict, codeAttemptClosed, "This attempt is closed.", nil)
 		return
 	}
 	canvas, err := parseArenaCanvas(in.Canvas)
@@ -432,7 +432,7 @@ func handleResetArenaAttempt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.Status != arenaAttemptActive {
-		writeError(w, http.StatusConflict, "", "This attempt is closed.", nil)
+		writeError(w, http.StatusConflict, codeAttemptClosed, "This attempt is closed.", nil)
 		return
 	}
 	seed, err := seedArenaCanvasJSON(pc)

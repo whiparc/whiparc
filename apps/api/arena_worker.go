@@ -180,18 +180,27 @@ func (l *arenaLogRelay) add(line string) {
 	}
 }
 
-func (l *arenaLogRelay) flush() {
+// take returns the waiting lines and forgets them.
+func (l *arenaLogRelay) take() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if len(l.lines) == 0 {
-		return
-	}
+	lines := l.lines
+	l.lines = nil
+	return lines
+}
+
+// flush never holds the lock while it uses the database. add is how Terraform's
+// output is read: if it waits, the command's pipe is closed after outputGrace
+// and a command that succeeded is reported as failed. Only run calls flush, so
+// batches stay in order.
+func (l *arenaLogRelay) flush() {
 	var wanted bool
 	if err := db.QueryRow("SELECT log_wanted FROM arena_runs WHERE id = ?", l.runID).Scan(&wanted); err != nil || !wanted {
 		return
 	}
-	appendArenaEvent(l.runID, arenaEventLog, map[string]any{"lines": l.lines})
-	l.lines = nil
+	if lines := l.take(); len(lines) > 0 {
+		appendArenaEvent(l.runID, arenaEventLog, map[string]any{"lines": lines})
+	}
 }
 
 func (l *arenaLogRelay) run(stop <-chan struct{}, done chan<- struct{}) {

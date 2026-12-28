@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -283,4 +284,66 @@ func unmarshalInto(t *testing.T, raw []byte, dst any) {
 	if err := json.Unmarshal(raw, dst); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Terraform's output is read through add: if add waits for the database, the
+// output is not read and a command that succeeded is reported as failed.
+func TestArenaLogRelayTakesLinesWhileTheDatabaseIsBusy(t *testing.T) {
+	setupArenaRuns(t)
+	db.SetMaxOpenConns(1) // as in production SQLite
+	busy, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	relay := &arenaLogRelay{runID: "arun_busy"}
+	relay.add("first")
+	flushed := make(chan struct{})
+	go func() {
+		defer close(flushed)
+		relay.flush()
+	}()
+	time.Sleep(100 * time.Millisecond) // the flush is now waiting for the connection
+
+	added := make(chan struct{})
+	go func() {
+		defer close(added)
+		relay.add("second")
+	}()
+	select {
+	case <-added:
+	case <-time.After(time.Second):
+		t.Error("add waited for the database")
+	}
+	if err := busy.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	<-flushed
+	<-added
+}
+
+// The terminal is told before it builds, not when it sends the result.
+func TestArenaBundleRefusedWhileARunIsGoing(t *testing.T) {
+	token := setupArenaRuns(t)
+	fakeArenaSandbox(t, testArenaState, nil)
+	queueArenaRun(t, token, "playable", testSolvedCanvas)
+	bundle := func() *httptest.ResponseRecorder {
+		return arenaDo(t, "GET", "/api/arena/cases/playable/bundle", token, "")
+	}
+
+	expectArenaError(t, bundle(), http.StatusConflict, codeRunInProgress)
+	workArenaRun(t)
+	if w := bundle(); w.Code != http.StatusOK {
+		t.Fatalf("after the run: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// A console that does not know its attempt has passed is told so by code.
+func TestArenaClosedAttemptRefusalHasACode(t *testing.T) {
+	token := setupArenaRuns(t)
+	fakeArenaSandbox(t, testArenaState, nil)
+	attempt, _ := queueArenaRun(t, token, "playable", testSolvedCanvas)
+	workArenaRun(t)
+
+	expectArenaError(t, arenaDo(t, "POST", "/api/arena/attempts/"+attempt+"/reset", token, ""),
+		http.StatusConflict, codeAttemptClosed)
 }

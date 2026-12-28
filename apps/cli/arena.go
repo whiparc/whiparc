@@ -63,6 +63,9 @@ func dockerTerraform(dir string, out io.Writer, args ...string) error {
 	}
 	run := []string{"run", "--rm", "--network", arenaNetwork, "-v", dir + ":/work", "-w", "/work",
 		"-v", plugins + ":/plugins", "-e", "TF_PLUGIN_CACHE_DIR=/plugins", "-e", "TF_IN_AUTOMATION=1",
+		// Each run is a new folder with no lock file, and without this Terraform
+		// downloads the provider again instead of using the cache.
+		"-e", "TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE=true",
 		// No version check back to HashiCorp.
 		"-e", "CHECKPOINT_DISABLE=1"}
 	// So that what Terraform writes here stays the player's to delete.
@@ -74,6 +77,11 @@ func dockerTerraform(dir string, out io.Writer, args ...string) error {
 	// A run for the website also keeps what Terraform complains about.
 	if kept, ok := out.(interface{ Errs() io.Writer }); ok {
 		cmd.Stderr = kept.Errs()
+	}
+	// Ctrl+C stops a run, but not the clean-up after one: an interrupted
+	// destroy leaves the resources behind.
+	if args[0] == "destroy" {
+		cmd.SysProcAttr = spareFromCtrlC()
 	}
 	return cmd.Run()
 }
@@ -378,6 +386,7 @@ func arenaBuild(sandbox, inside, mainTf string, needsInstance bool, out io.Write
 	}
 	stage("plan")
 	if err := arenaTerraform(dir, out, "init", "-input=false", "-no-color"); err != nil {
+		_ = os.RemoveAll(dir) // nothing has been created yet
 		return nil, cleanup, fmt.Errorf("terraform init failed: %w", err)
 	}
 	cleanup = func() {
@@ -410,10 +419,6 @@ func arenaPlay(name string) error {
 		return err
 	}
 	api := login.APIURL
-	sandbox, inside, err := arenaSandbox()
-	if err != nil {
-		return err
-	}
 	slug, err := arenaSlug(api, name)
 	if err != nil {
 		return err
@@ -429,6 +434,11 @@ func arenaPlay(name string) error {
 		NeedsInstance bool   `json:"needs_instance"`
 	}
 	if _, err := arenaCall(http.MethodGet, api+"/api/arena/cases/"+url.PathEscape(slug)+"/bundle", login.Token, nil, &bundle); err != nil {
+		return err
+	}
+	// Only now that the server will take this run.
+	sandbox, inside, err := arenaSandbox()
+	if err != nil {
 		return err
 	}
 	printInfo("Case %02d: %s", bundle.Case.Num, bundle.Case.Title)
