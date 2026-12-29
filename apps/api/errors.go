@@ -42,6 +42,7 @@ const (
 	codeAttemptNotFound = "ATTEMPT_NOT_FOUND"
 	codeCanvasInvalid   = "CANVAS_INVALID"
 	codeCanvasConflict  = "CANVAS_CONFLICT"
+	codeAttemptClosed   = "ATTEMPT_CLOSED"
 	codeChecksBusy      = "CHECKS_BUSY"
 	codeCaseNotPlayable = "CASE_NOT_PLAYABLE"
 	codePlanRequired    = "PLAN_REQUIRED"

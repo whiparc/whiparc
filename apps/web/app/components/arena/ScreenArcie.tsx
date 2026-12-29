@@ -174,9 +174,10 @@ function Guide({ spot, script, moment, caseSlug, walkFrom }: Props) {
         ? heardOnce(script.idle[idle], heard.includes(idle))
         : (script.moments[shown.key] ?? script.moments[script.tour[0]]);
   const answered =
-    live && live.screen === aiScreen && live.turn === shown.turn && nudge === null && (live.kind === 'idle') === quiet &&
-    // A click or a hover has moved him on from what the line was about.
-    (quiet || shown.key === shown.from);
+    live && live.screen === aiScreen && live.turn === shown.turn && nudge === null &&
+    // An idle line ends with the quiet. Any other stays through it, unless a click
+    // or a hover has moved him on from what the line was about.
+    (live.kind === 'idle' ? quiet : shown.key === shown.from);
   const active = answered ? { ...written, label: 'LIVE', line: live.line, arms: live.arms, face: live.face } : written;
   const mirrored = docked || MIRRORED[spot];
   const pose = composePose(active.arms, active.face, mirrored);

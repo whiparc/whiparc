@@ -61,6 +61,9 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let sentAt = 0;
 let queue: Array<{ kind: ArcieKind }> = [];
 let asked: (Asked & { caseSlug?: string }) | null = null;
+// The last ask of each kind. A line takes seconds to write and speak, and he may
+// have gone idle by the time it arrives.
+let waiting: Partial<Record<ArcieKind, Asked>> = {};
 
 function disconnect() {
   clearTimeout(timer);
@@ -69,6 +72,7 @@ function disconnect() {
   socket = null;
   queue = [];
   asked = null;
+  waiting = {};
   sentAt = 0;
 }
 
@@ -101,9 +105,11 @@ export async function saveArcie(change: Partial<Pick<ArcieSettings, 'ai_on' | 'v
 
 function receive(data: string) {
   const msg = JSON.parse(data) as { kind: ArcieKind; line: string; arms: ArmsName; face: FaceName; audio?: string };
-  // A line for a moment that has passed is dropped.
-  if (!asked || msg.kind !== asked.kind) return;
-  const { screen, kind, turn } = asked;
+  // A line nobody on this screen asked for is dropped; the screen drops one
+  // whose moment has passed.
+  const ask = waiting[msg.kind];
+  if (!ask) return;
+  const { screen, kind, turn } = ask;
   useArcieLive.setState({ line: { screen, kind, turn, line: msg.line, arms: msg.arms, face: msg.face } });
   if (msg.audio && useArcieStore.getState().soundOn) {
     // Browsers refuse to play before the first click; the bubble still shows.
@@ -130,8 +136,12 @@ function flush() {
 export function tellArcie(screen: ArcieScreen, kind: ArcieKind, turn: number, caseSlug?: string): void {
   const { token, settings } = useArcieLive.getState();
   if (!token || !settings?.ai_on || !settings.ai_available) return;
-  if (asked && (asked.screen !== screen || asked.caseSlug !== caseSlug)) queue = [];
+  if (asked && (asked.screen !== screen || asked.caseSlug !== caseSlug)) {
+    queue = [];
+    waiting = {};
+  }
   asked = { screen, kind, turn, caseSlug };
+  waiting[kind] = { screen, kind, turn };
   queue.push({ kind });
   if (!socket || socket.readyState > WebSocket.OPEN) {
     const url = `${API_URL.replace(/^http/, 'ws')}/api/ws/me?token=${encodeURIComponent(token)}`;

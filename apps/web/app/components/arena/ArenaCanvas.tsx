@@ -394,6 +394,8 @@ export function ArenaCanvas({
             deleteKeyCode={disabled ? null : ['Backspace', 'Delete']}
             fitView
             fitViewOptions={FIT}
+            // Low enough for the widest case to fit a narrow canvas.
+            minZoom={0.2}
           >
             <Background variant={BackgroundVariant.Lines} gap={28} lineWidth={1} color="var(--grid)" />
             <Controls showInteractive={false} />

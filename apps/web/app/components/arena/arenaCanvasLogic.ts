@@ -8,6 +8,8 @@ export interface Field {
   label: string;
   type: 'text' | 'bool' | 'number' | 'select' | 'ingress';
   options?: string[];
+  /** A switch the server turns on when it is not set, so it starts ticked. */
+  on?: boolean;
 }
 
 export interface Kind {
@@ -21,7 +23,7 @@ export interface Kind {
 }
 
 const text = (key: string, label: string): Field => ({ key, label, type: 'text' });
-const bool = (key: string, label: string): Field => ({ key, label, type: 'bool' });
+const bool = (key: string, label: string, on = false): Field => ({ key, label, type: 'bool', on });
 
 export const KINDS: Kind[] = [
   {
@@ -29,7 +31,7 @@ export const KINDS: Kind[] = [
     name: 'VPC',
     title: 'Virtual Network (VPC)',
     icon: 'lucide:network',
-    fields: [text('vpcName', 'Name'), text('cidrBlock', 'Address range'), bool('enableDnsHostnames', 'DNS hostnames')],
+    fields: [text('vpcName', 'Name'), text('cidrBlock', 'Address range'), bool('enableDnsHostnames', 'DNS hostnames', true)],
   },
   {
     id: 'aws_subnet',
@@ -40,7 +42,7 @@ export const KINDS: Kind[] = [
       text('subnetName', 'Name'),
       text('cidrBlock', 'Address range'),
       text('availabilityZone', 'Zone'),
-      bool('mapPublicIp', 'Public IP on launch'),
+      bool('mapPublicIp', 'Public IP on launch', true),
     ],
   },
   {
@@ -70,9 +72,9 @@ export const KINDS: Kind[] = [
     fields: [
       text('bucketName', 'Name'),
       bool('versioningEnabled', 'Keep old versions'),
-      bool('blockPublicAccess', 'Block public access'),
+      bool('blockPublicAccess', 'Block public access', true),
       bool('encryptionEnabled', 'Encrypt objects'),
-      bool('forceDestroy', 'Destroy even with files in it'),
+      bool('forceDestroy', 'Destroy even with files in it', true),
     ],
   },
 ];
@@ -94,7 +96,8 @@ export function canConnect(source: string, target: string): boolean {
   return EDGES.some(([a, b]) => a === from && b === to);
 }
 
-/** A node of this kind with an id no other node has. The server fills the rest. */
+/** A node of this kind with an id no other node has. The server fills the rest, so what
+    a switch would be filled with is set here: the form must show what will be saved. */
 export function newNode(canvas: Canvas, kind: Kind, at?: { x: number; y: number }): CanvasNode {
   let n = 1;
   while (canvas.nodes.some((node) => node.id === `${kind.id}-${n}`)) n += 1;
@@ -103,7 +106,7 @@ export function newNode(canvas: Canvas, kind: Kind, at?: { x: number; y: number 
   return {
     id: `${kind.id}-${n}`,
     position: at ?? { x: column * 260, y: 40 + same * 120 },
-    data: { label: kind.name, parameters: {} },
+    data: { label: kind.name, parameters: Object.fromEntries(kind.fields.filter((f) => f.on).map((f) => [f.key, true])) },
   };
 }
 

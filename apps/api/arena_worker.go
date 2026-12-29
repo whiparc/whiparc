@@ -69,9 +69,9 @@ func claimArenaRun() (arenaJob, bool, error) {
 	}
 	job := arenaJob{claimedAt: arenaStamp(arenaNow())}
 	err := db.QueryRow(`UPDATE arena_runs SET status = ?, claimed_at = ? WHERE id =
-		(SELECT id FROM arena_runs WHERE status = ? ORDER BY created_at, id LIMIT 1`+lock+`)
+		(SELECT id FROM arena_runs WHERE status = ? AND id NOT LIKE ? ORDER BY created_at, id LIMIT 1`+lock+`)
 		RETURNING id, attempt_id, user_id, case_id, canvas_json, canvas_version`,
-		arenaRunRunning, job.claimedAt, arenaRunQueued).
+		arenaRunRunning, job.claimedAt, arenaRunQueued, arenaCLIRunIDPrefix+"%").
 		Scan(&job.id, &job.attemptID, &job.userID, &job.caseID, &job.canvas, &job.canvasVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return job, false, nil
@@ -127,8 +127,9 @@ func runArenaWorker(ctx context.Context) {
 // one.
 func reapArenaRuns() {
 	now := arenaNow()
-	rows, err := db.Query("SELECT id FROM arena_runs WHERE (status = ? AND claimed_at < ?) OR (status = ? AND created_at < ?)",
-		arenaRunRunning, arenaStamp(now.Add(-arenaRunTimeout()-2*time.Minute)),
+	reapLocalArenaRuns(now)
+	rows, err := db.Query("SELECT id FROM arena_runs WHERE id NOT LIKE ? AND ((status = ? AND claimed_at < ?) OR (status = ? AND created_at < ?))",
+		arenaCLIRunIDPrefix+"%", arenaRunRunning, arenaStamp(now.Add(-arenaRunTimeout()-2*time.Minute)),
 		arenaRunQueued, arenaStamp(now.Add(-arenaQueuedLimit)))
 	if err != nil {
 		log.Printf("[ARENA] find stale runs: %v", err)
@@ -179,18 +180,27 @@ func (l *arenaLogRelay) add(line string) {
 	}
 }
 
-func (l *arenaLogRelay) flush() {
+// take returns the waiting lines and forgets them.
+func (l *arenaLogRelay) take() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if len(l.lines) == 0 {
-		return
-	}
+	lines := l.lines
+	l.lines = nil
+	return lines
+}
+
+// flush never holds the lock while it uses the database. add is how Terraform's
+// output is read: if it waits, the command's pipe is closed after outputGrace
+// and a command that succeeded is reported as failed. Only run calls flush, so
+// batches stay in order.
+func (l *arenaLogRelay) flush() {
 	var wanted bool
 	if err := db.QueryRow("SELECT log_wanted FROM arena_runs WHERE id = ?", l.runID).Scan(&wanted); err != nil || !wanted {
 		return
 	}
-	appendArenaEvent(l.runID, arenaEventLog, map[string]any{"lines": l.lines})
-	l.lines = nil
+	if lines := l.take(); len(lines) > 0 {
+		appendArenaEvent(l.runID, arenaEventLog, map[string]any{"lines": lines})
+	}
 }
 
 func (l *arenaLogRelay) run(stop <-chan struct{}, done chan<- struct{}) {
@@ -217,22 +227,31 @@ func doArenaRun(ctx context.Context, job arenaJob) {
 	}
 }
 
-func judgeArenaRun(ctx context.Context, job arenaJob) error {
-	a, err := scanArenaAttempt(db.QueryRow("SELECT "+arenaAttemptColumns+" FROM arena_attempts WHERE id = ?", job.attemptID))
+// loadArenaJob loads what a claimed run is judged against.
+func loadArenaJob(job arenaJob) (a arenaAttempt, pc arenaPlayCase, compiled arenaCompiled, err error) {
+	a, err = scanArenaAttempt(db.QueryRow("SELECT "+arenaAttemptColumns+" FROM arena_attempts WHERE id = ?", job.attemptID))
 	if err != nil {
-		return fmt.Errorf("load attempt: %w", err)
+		return a, pc, compiled, fmt.Errorf("load attempt: %w", err)
 	}
-	pc, err := loadArenaPlayCase(job.caseID)
+	pc, err = loadArenaPlayCase(job.caseID)
 	if err != nil {
-		return fmt.Errorf("load case: %w", err)
+		return a, pc, compiled, fmt.Errorf("load case: %w", err)
 	}
 	canvas, err := parseArenaCanvas([]byte(job.canvas))
 	if err != nil {
-		return fmt.Errorf("read canvas: %w", err)
+		return a, pc, compiled, fmt.Errorf("read canvas: %w", err)
 	}
-	compiled, err := compileArenaCanvas(canvas)
+	compiled, err = compileArenaCanvas(canvas)
 	if err != nil {
-		return fmt.Errorf("compile canvas: %w", err)
+		return a, pc, compiled, fmt.Errorf("compile canvas: %w", err)
+	}
+	return a, pc, compiled, nil
+}
+
+func judgeArenaRun(ctx context.Context, job arenaJob) error {
+	a, pc, compiled, err := loadArenaJob(job)
+	if err != nil {
+		return err
 	}
 
 	stage := func(name, detail string) {
@@ -262,12 +281,21 @@ func judgeArenaRun(ctx context.Context, job arenaJob) error {
 	<-done
 
 	var design *runner.ArenaDesignError
-	probes := map[string]any{}
-	switch {
-	case errors.As(applyErr, &design):
-	case applyErr != nil:
+	if applyErr != nil && !errors.As(applyErr, &design) {
 		return applyErr
-	default:
+	}
+	return gradeArenaRun(ctx, job, a, pc, compiled, state, design)
+}
+
+// gradeArenaRun checks what an apply left, here or on the player's machine, and
+// records the outcome. A design Terraform refused has no state.
+func gradeArenaRun(ctx context.Context, job arenaJob, a arenaAttempt, pc arenaPlayCase, compiled arenaCompiled,
+	state []byte, design *runner.ArenaDesignError) (err error) {
+	stage := func(name, detail string) {
+		appendArenaEvent(job.id, arenaEventStage, map[string]any{"stage": name, "detail": detail})
+	}
+	probes := map[string]any{}
+	if design == nil {
 		if probes, err = arenaProbes(state); err != nil {
 			return fmt.Errorf("read the sandbox: %w", err)
 		}
@@ -367,6 +395,11 @@ func finishArenaRun(job arenaJob, a arenaAttempt, pc arenaPlayCase, report arena
 
 	out := arenaResult{Status: arenaRunFailed, Passed: report.Passed, Total: report.Total,
 		Seconds: max(1, int(now.Sub(job.claimedAt).Seconds()))}
+	// Only the platform's sandbox uses up hosted time.
+	used := out.Seconds
+	if job.source == arenaSourceCLI {
+		used = 0
+	}
 	if passed {
 		out.Status = arenaRunPassed
 	}
@@ -381,7 +414,7 @@ func finishArenaRun(job arenaJob, a arenaAttempt, pc arenaPlayCase, report arena
 	defer func() { _ = tx.Rollback() }()
 
 	res, err := tx.Exec("UPDATE arena_runs SET status = ?, seconds_used = ?, finished_at = ? WHERE id = ? AND status = ?",
-		out.Status, out.Seconds, now, job.id, arenaRunRunning)
+		out.Status, used, now, job.id, arenaRunRunning)
 	if err != nil {
 		return err
 	}

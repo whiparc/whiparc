@@ -196,6 +196,9 @@ function Hints({
   );
 }
 
+/** The refusals a bigger plan lifts. Only these point at the plans. */
+const PLAN_LIMITS = ['PLAN_REQUIRED', 'HOSTED_TIME_USED', 'RUN_LIMIT'];
+
 function Console({ token, slug }: { token: string; slug: string }) {
   const [data, setData] = useState<ConsoleData | null>(null);
   const [loadError, setLoadError] = useState<ApiError | null>(null);
@@ -206,7 +209,15 @@ function Console({ token, slug }: { token: string; slug: string }) {
   const [running, setRunning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>('canvas');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<ApiError | null>(null);
+  // A passing run closes the attempt: the server takes nothing more for it.
+  const [finished, setFinished] = useState(false);
+  // It can also be closed elsewhere, by a pass from the terminal or another tab,
+  // which this screen only learns from a refusal.
+  const refused = useCallback((error: ApiError) => {
+    setNotice(error);
+    if (error.code === 'ATTEMPT_CLOSED') setFinished(true);
+  }, []);
   const [hintError, setHintError] = useState('');
   const [hintsOpen, setHintsOpen] = useState(false);
   const [save, setSave] = useState<'saved' | 'saving' | 'unsaved'>('saved');
@@ -231,6 +242,7 @@ function Console({ token, slug }: { token: string; slug: string }) {
     version.current = d.attempt.canvas_version;
     attemptId.current = d.attempt.id;
     dirty.current = false;
+    setFinished(false);
     setSave('saved');
   }, []);
 
@@ -263,7 +275,7 @@ function Console({ token, slug }: { token: string; slug: string }) {
         const res = await saveCanvas(token, attemptId.current, latest.current, version.current);
         if (!res.ok) {
           setSave('unsaved');
-          setNotice(sentence(res.error));
+          refused(res.error);
           if (res.error.code === 'CANVAS_CONFLICT') await load();
           else dirty.current = true;
           return false;
@@ -275,14 +287,14 @@ function Console({ token, slug }: { token: string; slug: string }) {
       return true;
     });
     return saving.current;
-  }, [token, load]);
+  }, [token, load, refused]);
 
   function change(next: Canvas) {
     latest.current = next;
     dirty.current = true;
     setCanvas(next);
     setSave('unsaved');
-    setNotice('');
+    setNotice(null);
     setReport(null);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush(), AUTOSAVE_MS);
@@ -298,7 +310,7 @@ function Console({ token, slug }: { token: string; slug: string }) {
         setReport(res.data.result);
         setData((d) => d && { ...d, attempt: { ...d.attempt, validates: res.data.validates } });
       } else {
-        setNotice(sentence(res.error));
+        refused(res.error);
       }
     }
     setBusy(false);
@@ -306,7 +318,7 @@ function Console({ token, slug }: { token: string; slug: string }) {
 
   async function start() {
     setBusy(true);
-    setNotice('');
+    setNotice(null);
     setTab('output');
     if (!(await flush())) {
       setBusy(false);
@@ -319,7 +331,7 @@ function Console({ token, slug }: { token: string; slug: string }) {
       // A run already going is followed, not refused.
       const going = res.error.code === 'RUN_IN_PROGRESS' ? res.error.details?.run_id : undefined;
       if (typeof going !== 'string') {
-        setNotice(sentence(res.error));
+        refused(res.error);
         return;
       }
       runId = going;
@@ -345,7 +357,10 @@ function Console({ token, slug }: { token: string; slug: string }) {
       if (e.type === 'result') {
         setRun((r) => r && { ...r, result: e.data });
         setRunning(false);
-        if (e.data.status === 'passed') setData((d) => d && { ...d, closed: true });
+        if (e.data.status === 'passed') {
+          setData((d) => d && { ...d, closed: true });
+          setFinished(true);
+        }
         void reloadMe(token);
       }
     });
@@ -355,13 +370,20 @@ function Console({ token, slug }: { token: string; slug: string }) {
     clearTimeout(timer.current);
     dirty.current = false;
     await saving.current;
+    // A finished attempt cannot be reset, so this starts the next one.
+    if (finished) {
+      setRun(null);
+      setNotice(null);
+      await load();
+      return;
+    }
     const res = await resetAttempt(token, attemptId.current);
     if (res.ok) {
       show(res.data);
       setRun(null);
-      setNotice('');
+      setNotice(null);
     } else {
-      setNotice(sentence(res.error));
+      refused(res.error);
     }
   }
 
@@ -461,10 +483,10 @@ function Console({ token, slug }: { token: string; slug: string }) {
           <button type="button" className="ar-bs" style={{ minHeight: 34 }} onClick={() => void reset()} disabled={busy || running}>
             Reset
           </button>
-          <button type="button" className="ar-bs" style={{ minHeight: 34 }} onClick={() => void start()} disabled={busy || running}>
+          <button type="button" className="ar-bs" style={{ minHeight: 34 }} onClick={() => void start()} disabled={busy || running || finished}>
             {running ? 'Running' : 'Run'}
           </button>
-          <button type="button" className="ar-bp" style={{ minHeight: 34 }} onClick={() => void validate()} disabled={busy || running}>
+          <button type="button" className="ar-bp" style={{ minHeight: 34 }} onClick={() => void validate()} disabled={busy || running || finished}>
             Validate
           </button>
           <ArenaAccount />
@@ -473,7 +495,7 @@ function Console({ token, slug }: { token: string; slug: string }) {
       <EmailVerificationBanner arena />
       {notice && (
         <div role="alert" className="ar-note" style={{ padding: '10px clamp(20px,3vw,40px)', color: '#FFB08A' }}>
-          {notice} <Link href="/arena/plans">Plans</Link>
+          {sentence(notice)} {PLAN_LIMITS.includes(notice.code ?? '') && <Link href="/arena/plans">Plans</Link>}
         </div>
       )}
 
@@ -564,7 +586,7 @@ function Console({ token, slug }: { token: string; slug: string }) {
                 canvas={canvas}
                 locked={data.rules.locked_nodes ?? []}
                 allowed={data.rules.allowed_node_types ?? []}
-                disabled={running}
+                disabled={running || finished}
                 onChange={change}
               />
             )}
@@ -601,6 +623,7 @@ function Console({ token, slug }: { token: string; slug: string }) {
             <Link href="/arena/archive" className="ar-bs">
               Open the Archive
             </Link>
+            <span className="ar-note">Reset starts this case again.</span>
           </div>
         </div>
       )}

@@ -140,6 +140,7 @@ const NAV_SECTIONS: { group: string; items: { id: string; label: string }[] }[] 
   {
     group: 'CLI Commands',
     items: [
+      { id: 'arena', label: 'Whiparc Arena' },
       { id: 'auth', label: 'Authentication' },
       { id: 'projects', label: 'Projects CRUD' },
       { id: 'import', label: 'Importing Code' },
@@ -186,6 +187,12 @@ const SECTION_TOC: Record<string, { id: string; label: string }[]> = {
     { id: 'ts-migration', label: 'Free-tier Migration' },
     { id: 'ts-docker', label: 'Docker Daemon Not Found' },
   ],
+  arena: [
+    { id: 'arena-signin', label: 'Sign In' },
+    { id: 'arena-home', label: 'Home Screen' },
+    { id: 'arena-browse', label: 'Find and Open Cases' },
+    { id: 'arena-local', label: 'Play on Your Own Machine' },
+  ],
   auth: [
     { id: 'auth-login', label: 'Login' },
     { id: 'auth-logout', label: 'Logout' },
@@ -224,6 +231,11 @@ const scrollToId = (id: string) => {
 // command snippets rendered in the article below — kept separate from the
 // JSX so it can be indexed without re-parsing rendered markup.
 const SEARCH_CONTENT: Record<string, string> = {
+  arena: 'Whiparc Arena cases terminal',
+  'arena-signin': 'whiparc arena login sign in',
+  'arena-home': 'whiparc home screen',
+  'arena-browse': 'whiparc top 15 whiparc daily whiparc open 2 whiparc arena status find and open cases',
+  'arena-local': 'whiparc arena connect run button on your computer whiparc arena play 2 whiparc arena sandbox status whiparc arena sandbox down play on your own machine',
   intro: 'Whiparc CLI connect terminal visual canvas import Terraform YAML manage projects deployment pipelines live logs local Sandbox Agent CI/CD',
   'intro-capabilities': 'Code Import Terraform HCL .tf Ansible YAML Kubernetes manifests canvas visual blocks Deployment Logs Stream WebSocket stdout Local Sandbox Agent',
   install: 'download one-click installer whiparc binary PATH automatically works from any new terminal',
@@ -1151,6 +1163,47 @@ whiparc config set gateway-url https://gateway.<your-domain>`} />
               <p style={bodyStyle}>
                 <InlineCode>sandbox up</InlineCode> needs a running Docker-compatible daemon. Confirm Docker Desktop (or Podman/Colima/Rancher Desktop) is actually running before retrying — see the Docker Desktop licensing note on the &ldquo;Why a Local Sandbox?&rdquo; page for alternatives if Docker Desktop isn&apos;t an option at your company.
               </p>
+            </section>
+          )}
+
+          {activeSection === 'arena' && (
+            <section>
+              <h1 style={{ margin: 0, fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 'clamp(28px,3vw,34px)', letterSpacing: '-.01em', color: 'var(--ink)' }}>Whiparc Arena</h1>
+              <p style={{ margin: '14px 0 0', ...bodyStyle }}>Find, open and play Arena cases from your terminal.</p>
+
+              <h3 id="arena-signin" style={h2Style}>Sign In</h3>
+              <p style={bodyStyle}>Pair this computer with your Arena account. The CLI shows a code and opens the page where you approve it.</p>
+              <div style={{ marginTop: 10, display: 'grid', gap: 10 }}>
+                <CodeBlock code="whiparc arena login" />
+              </div>
+
+              <h3 id="arena-home" style={h2Style}>Home Screen</h3>
+              <p style={bodyStyle}>Run the CLI with no command in a terminal to get the Arena home screen: your points, what is left on the website, the problem of the day and the case list. Press Enter to open a case in your browser, or p to run it on this computer.</p>
+              <div style={{ marginTop: 10, display: 'grid', gap: 10 }}>
+                <CodeBlock code="whiparc" />
+              </div>
+
+              <h3 id="arena-browse" style={h2Style}>Find and Open Cases</h3>
+              <p style={bodyStyle}>These need you to be signed in. A case can be named by its number or its slug.</p>
+              <div style={{ marginTop: 10, display: 'grid', gap: 10 }}>
+                <CodeBlock code="whiparc top 15" />
+                <CodeBlock code="whiparc daily" />
+                <CodeBlock code="whiparc open 2" />
+                <CodeBlock code="whiparc arena status" />
+              </div>
+
+              <h3 id="arena-local" style={h2Style}>Play on Your Own Machine</h3>
+              <p style={bodyStyle}>When the website has no Run left for you, run cases on your own machine instead. It needs Docker, has no daily limit and does not use up website Runs.</p>
+              <p style={bodyStyle}>To keep pressing Run on the website, leave this running. While your free allowance lasts, Runs use our sandbox; after that they run on your computer. Cases that need Pro on the website still need Pro. Press Ctrl+C to disconnect.</p>
+              <div style={{ marginTop: 10, display: 'grid', gap: 10 }}>
+                <CodeBlock code="whiparc arena connect" />
+              </div>
+              <p style={bodyStyle}>To run a case from the terminal instead, open it on the website once, so your canvas is saved there, then:</p>
+              <div style={{ marginTop: 10, display: 'grid', gap: 10 }}>
+                <CodeBlock code="whiparc arena play 2" />
+                <CodeBlock code="whiparc arena sandbox status" />
+                <CodeBlock code="whiparc arena sandbox down" />
+              </div>
             </section>
           )}
 

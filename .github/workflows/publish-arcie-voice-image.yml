@@ -1,0 +1,69 @@
+name: Publish Arcie Voice Image to GHCR
+
+# Arcie's voice server (apps/arcie-voice) is its own image, not part of the API
+# image. Publishing it means `docker compose up` pulls it instead of installing
+# Piper and downloading the voice on every new machine.
+#
+# Triggers and tags follow publish-api-image.yml.
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+concurrency:
+  group: publish-arcie-voice-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build & Publish Arcie Voice Image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/whiparc/arcie-voice
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref_name == 'main' }}
+            type=raw,value=main,enable=${{ github.ref_name == 'main' }}
+            type=raw,value=dev,enable=${{ github.ref_name == 'dev' }}
+            type=raw,value=stable,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=raw,value=${{ github.ref_name }},enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=ref,event=branch
+            type=sha,prefix=sha-,format=short
+
+      - name: Build and Push Arcie Voice Image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./apps/arcie-voice
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Inline cache lets a local `up --build` reuse the published layers.
+          build-args: |
+            BUILDKIT_INLINE_CACHE=1
+          cache-from: type=gha,scope=arcie-voice-image
+          cache-to: type=gha,mode=max,scope=arcie-voice-image

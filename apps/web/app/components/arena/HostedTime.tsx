@@ -110,7 +110,7 @@ export function HostedLimitModal({ onCli, onClose }: { onCli: () => void; onClos
             <span className="ar-tag ar-t-pass" style={{ width: 'fit-content' }}>FREE · NO TIME LIMIT</span>
             <h3 style={{ fontSize: 15, color: '#FFD4B0' }}>Play on your machine</h3>
             <p className="ar-note" style={{ margin: 0, flex: 1 }}>
-              The Whiparc CLI runs the sandbox in Docker on your computer. Every case, as long as you like.
+              The Whiparc CLI runs the sandbox in Docker on your computer. Your free cases, as long as you like.
             </p>
             <button type="button" className="ar-bp" data-autofocus onClick={onCli}>
               Set up the CLI

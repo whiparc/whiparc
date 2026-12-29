@@ -35,4 +35,9 @@ describe('placing a new resource', () => {
     expect(added.position).toEqual({ x: 5, y: 6 });
     expect(added.id).toBe('aws_vpc-2');
   });
+
+  it('ticks the switches the server would turn on', () => {
+    const bucket = KINDS.find((k) => k.id === 'aws_s3_bucket')!;
+    expect(newNode(canvas, bucket).data.parameters).toEqual({ blockPublicAccess: true, forceDestroy: true });
+  });
 });

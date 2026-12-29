@@ -8,19 +8,19 @@ Push-Location "apps/cli"
 
 Write-Host "Building CLI for Windows (64-bit)..."
 $env:GOOS="windows"; $env:GOARCH="amd64"
-go build -ldflags="$LDFLAGS" -o ../api/static/downloads/whiparc-windows-amd64.exe main.go
+go build -ldflags="$LDFLAGS" -o ../api/static/downloads/whiparc-windows-amd64.exe .
 
 Write-Host "Building CLI for macOS (Apple Silicon)..."
 $env:GOOS="darwin"; $env:GOARCH="arm64"
-go build -ldflags="$LDFLAGS" -o ../api/static/downloads/whiparc-darwin-arm64 main.go
+go build -ldflags="$LDFLAGS" -o ../api/static/downloads/whiparc-darwin-arm64 .
 
 Write-Host "Building CLI for macOS (Intel)..."
 $env:GOOS="darwin"; $env:GOARCH="amd64"
-go build -ldflags="$LDFLAGS" -o ../api/static/downloads/whiparc-darwin-amd64 main.go
+go build -ldflags="$LDFLAGS" -o ../api/static/downloads/whiparc-darwin-amd64 .
 
 Write-Host "Building CLI for Linux (64-bit)..."
 $env:GOOS="linux"; $env:GOARCH="amd64"
-go build -ldflags="$LDFLAGS" -o ../api/static/downloads/whiparc-linux-amd64 main.go
+go build -ldflags="$LDFLAGS" -o ../api/static/downloads/whiparc-linux-amd64 .
 
 Pop-Location
 
