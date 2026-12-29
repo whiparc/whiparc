@@ -199,7 +199,13 @@ function Hints({
 /** The refusals a bigger plan lifts. Only these point at the plans. */
 const PLAN_LIMITS = ['PLAN_REQUIRED', 'HOSTED_TIME_USED', 'RUN_LIMIT'];
 
-function Console({ token, slug }: { token: string; slug: string }) {
+interface ConsoleProps {
+  slug: string;
+  /** Called when a Run of this console passes, for the story world's win scene. */
+  onPassed?: (result: RunResult) => void;
+}
+
+function Console({ token, slug, onPassed }: ConsoleProps & { token: string }) {
   const [data, setData] = useState<ConsoleData | null>(null);
   const [loadError, setLoadError] = useState<ApiError | null>(null);
   const [canvas, setCanvas] = useState<Canvas>({ nodes: [], edges: [] });
@@ -360,6 +366,7 @@ function Console({ token, slug }: { token: string; slug: string }) {
         if (e.data.status === 'passed') {
           setData((d) => d && { ...d, closed: true });
           setFinished(true);
+          onPassed?.(e.data);
         }
         void reloadMe(token);
       }
@@ -632,8 +639,8 @@ function Console({ token, slug }: { token: string; slug: string }) {
 }
 
 /** The console of one case, for the signed-in player. */
-export function ArenaConsole({ slug }: { slug: string }) {
+export function ArenaConsole({ slug, onPassed }: ConsoleProps) {
   const token = useAuthStore((s) => s.token);
   if (!token) return <ArenaFrame unit="HANDLER UNIT · WD-03">{null}</ArenaFrame>;
-  return <Console key={slug} token={token} slug={slug} />;
+  return <Console key={slug} token={token} slug={slug} onPassed={onPassed} />;
 }

@@ -1,0 +1,294 @@
+.st-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #0e0b08;
+  color: #f4e8d0;
+}
+
+.st-canvas {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+}
+
+.st-flat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+}
+
+.st-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.st-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  pointer-events: none;
+}
+
+.st-top h1 {
+  margin: 0;
+  font: 700 18px/1.2 var(--font-display), sans-serif;
+}
+
+.st-top .st-row {
+  pointer-events: auto;
+}
+
+.st-button,
+.st-primary {
+  display: inline-block;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font: 700 12px/36px var(--font-mono-marketing), monospace;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.st-button {
+  background: rgba(26, 18, 11, 0.88);
+  border: 1px solid rgba(255, 106, 61, 0.45);
+  color: #ffd4b0;
+}
+
+.st-primary {
+  background: #ff6a3d;
+  border: 1px solid #ff6a3d;
+  color: #1a0f08;
+}
+
+.st-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.st-root :focus-visible {
+  outline: 2px solid #ffcf4a;
+  outline-offset: 2px;
+}
+
+.st-spots {
+  position: absolute;
+  top: 64px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: calc(100% - 200px);
+  overflow: auto;
+}
+
+.st-bottom {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(640px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.st-bottom > * {
+  pointer-events: auto;
+}
+
+.st-actions {
+  justify-content: center;
+}
+
+.st-bubble,
+.st-panel {
+  width: 100%;
+  padding: 12px 15px;
+  border-radius: 14px;
+  background: rgba(26, 18, 11, 0.92);
+  border: 1px solid rgba(255, 106, 61, 0.55);
+  color: #ffd4b0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.st-bubble b {
+  display: block;
+  margin-bottom: 4px;
+  color: #f59e0b;
+  font: 700 10px var(--font-mono-marketing), monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.st-panel p,
+.st-panel ol {
+  margin: 4px 0 0;
+}
+
+.st-panel ol {
+  padding-left: 18px;
+}
+
+.st-panel .st-row {
+  margin-top: 8px;
+}
+
+.st-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.st-note p {
+  flex: 1 1 100%;
+}
+
+.st-bubble {
+  cursor: pointer;
+}
+
+.st-bubble small {
+  display: block;
+  margin-top: 4px;
+  opacity: 0.6;
+  text-align: right;
+  font: 500 10px var(--font-mono-marketing), monospace;
+}
+
+.st-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.st-card ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.st-file {
+  max-height: 34vh;
+  overflow: auto;
+}
+
+.st-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(440px, 100%);
+  padding: 18px 20px;
+  border-radius: 6px;
+  background: #e9d3a3;
+  color: #3a2a1e;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.st-card span {
+  font: 700 11px var(--font-mono-marketing), monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.st-card p {
+  margin: 0;
+  font: 600 18px/1.4 var(--font-display), sans-serif;
+}
+
+.st-label {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #120d08;
+  border: 1px solid #b8862a;
+  color: #ffd4b0;
+  font: 700 11px var(--font-mono-marketing), monospace;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.st-fade {
+  position: absolute;
+  inset: 0;
+  background: #0a0906;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.st-fade[data-on='true'] {
+  opacity: 1;
+}
+
+.st-case {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: #0e0b08;
+}
+
+.st-case-bar {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* The card on its own, over the case screen. */
+.st-over {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(10, 9, 6, 0.6);
+}
+
+@media (max-width: 640px) {
+  .st-spots {
+    flex-direction: row;
+    flex-wrap: wrap;
+    right: 16px;
+    max-height: 160px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-fade {
+    transition: none;
+  }
+}
