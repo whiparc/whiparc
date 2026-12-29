@@ -10,25 +10,35 @@ import { Canvas } from '@react-three/fiber';
 import { useReducedMotion } from 'framer-motion';
 import { jetBrainsMonoFont, spaceGroteskFont } from '../../../fonts';
 import { useAuthStore } from '../../../store/useAuthStore';
+import type { BoardPage } from '../ArenaBoard';
 import { ArenaConsole } from '../ArenaConsole';
-import { useArenaMe } from '../arenaApi';
-import type { RunResult } from '../arenaClient';
+import { useArenaCases } from '../arenaCases';
+import { arena, type RunResult } from '../arenaClient';
+import { ROOM_TARGETS, type OfficeRecords } from './art/Rooms';
+import { ARCIE_WAVE, NPCS, PET_LINE, STAMP_LINE, TUBE_NOTES, WAVE_REPLIES, greetings } from './people';
 import { StoryScene, newActors, type Actors, type Phase } from './StoryScene';
 import {
   ARCIE_HOME,
   ARCIE_SECTOR,
+  BRIEF_SPOT,
   CASE_01,
+  DESK_WAY,
   DESK_UNIT,
   HOTSPOTS,
+  PLAYER_SPAWN,
+  ROOMS,
   SECTOR_UNIT,
   lineSeconds,
   pathBetween,
+  personalise,
   pressLine,
+  roomOf,
   zoneOf,
   type Clue,
   type Hotspot,
   type Line,
   type Point,
+  type RoomId,
   type Speech,
 } from './storyLogic';
 import './story.css';
@@ -41,6 +51,7 @@ const WIN_BEAT_MS = 400;
 const TYPE_MS = 30;
 /** Where the choice to turn story scenes off is kept. */
 const SCENES_KEY = 'whiparc-arena-story-scenes';
+const WALK_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const DEV = process.env.NODE_ENV !== 'production';
 
 function hasWebGL2(): boolean {
@@ -51,18 +62,45 @@ function hasWebGL2(): boolean {
   }
 }
 
+/** What a room's board is called in the panel. */
+type View = 'records' | 'streak' | 'scorers' | 'profile' | 'map';
+const VIEWS: Record<View, { title: string; href: string; link: string }> = {
+  records: { title: 'Old learnings', href: '/arena/archive', link: 'Open the Archive' },
+  streak: { title: 'Points streak', href: '/arena/profile', link: 'Open your profile' },
+  scorers: { title: 'Top scorers', href: '/arena/leaderboard', link: 'Open the leaderboard' },
+  profile: { title: 'Personnel file', href: '/arena/profile', link: 'Open your profile' },
+  map: { title: 'Story and case map', href: '/arena/archive', link: 'Open the Archive' },
+};
+/** How long a greeting stays up. */
+const REMARK_MS = 3800;
+const NO_WEEK = [false, false, false, false, false, false, false];
+
 export function StoryWorld() {
   const token = useAuthStore((s) => s.token);
-  const { me, load } = useArenaMe();
+  const { me, cases } = useArenaCases();
   const reducedMotion = !!useReducedMotion();
   const [supported] = useState(hasWebGL2);
+  const [narrow] = useState(() => window.matchMedia('(max-width: 640px)').matches);
+  const [touch] = useState(() => window.matchMedia('(pointer: coarse)').matches);
   const actorsRef = useRef<Actors>(newActors());
+  const canvasRef = useRef<HTMLDivElement>(null);
+  // What the player is called in every line; a plain word until they have a handle.
+  const handle = me?.handle ?? 'clerk';
+  const handleRef = useRef(handle);
+  useEffect(() => {
+    handleRef.current = handle;
+  }, [handle]);
 
   const [phase, setPhase] = useState<Phase>('hub');
-  const [following, setFollowing] = useState(true);
   const [speech, setSpeech] = useState<Speech | null>(null);
   const [found, setFound] = useState<ReadonlySet<Clue['id']>>(new Set());
   const [picked, setPicked] = useState<Hotspot | null>(null);
+  const [aim, setAim] = useState<string | null>(null);
+  const [room, setRoom] = useState<RoomId>('office');
+  const [view, setView] = useState<View | null>(null);
+  const [remark, setRemark] = useState<{ who: string; text: string } | null>(null);
+  const [locked, setLocked] = useState(false);
+  const [scorers, setScorers] = useState<OfficeRecords['scorers']>(null);
   const [fading, setFading] = useState(false);
   // The case screen, once opened, stays mounted so going back to it keeps its state.
   const [opened, setOpened] = useState(false);
@@ -78,16 +116,47 @@ export function StoryWorld() {
   // A replay shows the sector broken again until it is won again.
   const restored = phase === 'win' || ((phase === 'hub' || phase === 'return' || phase === 'learnings') && solved);
 
+  // The top five, fetched once for the scorers' wall.
   useEffect(() => {
-    if (token) void load(token);
-  }, [token, load]);
+    void arena<BoardPage>('/api/arena/leaderboard?scope=season', { token }).then((res) =>
+      setScorers(res.ok ? res.data.rows.slice(0, 5) : []),
+    );
+  }, [token]);
+
+  useEffect(() => {
+    if (!remark) return;
+    const id = setTimeout(() => setRemark(null), REMARK_MS);
+    return () => clearTimeout(id);
+  }, [remark]);
+
+  const speakUp = useCallback((who: string, text: string) => {
+    setRemark({ who, text: text.replaceAll('{handle}', handleRef.current) });
+  }, []);
+  const greet = useCallback(
+    (i: number) => {
+      const lines = greetings(new Date().getHours());
+      speakUp(NPCS[i].name, lines[Math.floor(Math.random() * lines.length)]);
+    },
+    [speakUp],
+  );
+  const waveBack = useCallback(
+    (i: number) => {
+      // When the wave was Arcie's, they get the word.
+      const a = actorsRef.current;
+      if (a.arcieWaveAt !== a.waveAt) speakUp(NPCS[i].name, WAVE_REPLIES[i % WAVE_REPLIES.length]);
+    },
+    [speakUp],
+  );
 
   useEffect(() => {
     const pending = timers.current;
     return () => pending.forEach(clearTimeout);
   }, []);
 
-  const say = useCallback((...lines: Line[]) => setSpeech({ lines, index: 0, chars: 0 }), []);
+  const say = useCallback(
+    (...lines: Line[]) => setSpeech({ lines: lines.map((l) => personalise(l, handleRef.current)), index: 0, chars: 0 }),
+    [],
+  );
   const press = useCallback(() => setSpeech((s) => s && pressLine(s)), []);
 
   // Words appear a couple at a time, stay up for a while, then make way.
@@ -123,10 +192,26 @@ export function StoryWorld() {
     actorsRef.current.offset = { yaw: 0, pitch: 0 };
   };
 
+  /** Puts you somewhere at once. */
+  function place(at: Point) {
+    const a = actorsRef.current;
+    a.eye = { ...at };
+    a.eyePath = [];
+    a.crumbs = [];
+    a.keys.clear();
+    a.snap = true;
+  }
+
+  const freeMouse = () => {
+    if (document.pointerLockElement) document.exitPointerLock();
+  };
+
   /** Scenes off: the case screen, with nothing in between. */
   function straightToCase() {
+    freeMouse();
     setSpeech(null);
     setPicked(null);
+    setView(null);
     setCard(false);
     setOpened(true);
     setPhase('case');
@@ -135,11 +220,16 @@ export function StoryWorld() {
   function startCase() {
     if (!scenes) return straightToCase();
     const a = actorsRef.current;
-    a.arciePath = pathBetween(a.arcie, ARCIE_SECTOR);
+    a.arciePath = [...DESK_WAY, ...pathBetween(DESK_WAY[1], ARCIE_SECTOR)];
     a.eyePath = [];
+    a.keys.clear();
+    // From another room you would have to walk through walls to follow.
+    if (roomOf(a.eye) !== 'office') place(PLAYER_SPAWN);
     resetLook();
     setFound(new Set());
     setPicked(null);
+    setView(null);
+    setRemark(null);
     setCard(false);
     setOpened(false);
     setSpeech(null);
@@ -163,20 +253,22 @@ export function StoryWorld() {
     const a = actorsRef.current;
     a.arcie = { ...ARCIE_SECTOR };
     a.arciePath = [];
-    a.snap = true;
+    place(BRIEF_SPOT);
   }
 
   function openCase() {
     if (!scenes) return straightToCase();
     const a = actorsRef.current;
     // Your own unit from the desk corner, the sector's from anywhere deeper.
-    a.unit = phase === 'hub' && zoneOf(a.eye) === 0 ? DESK_UNIT : SECTOR_UNIT;
+    a.unit = phase === 'hub' && roomOf(a.eye) === 'office' ? DESK_UNIT : SECTOR_UNIT;
     const [x, , z] = a.unit;
     if (Math.hypot(a.arcie.x - x, a.arcie.z - z) > 4) a.arcie = { x: x + 1, z: z + 0.8 };
     a.arciePath = [];
     a.eyePath = [];
+    freeMouse();
     setSpeech(null);
     setPicked(null);
+    setView(null);
     setPhase('dive');
   }
 
@@ -195,7 +287,7 @@ export function StoryWorld() {
     const a = actorsRef.current;
     a.arcie = { ...(scenes ? ARCIE_SECTOR : ARCIE_HOME) };
     a.arciePath = [];
-    a.snap = true;
+    place(scenes ? BRIEF_SPOT : PLAYER_SPAWN);
     resetLook();
     setCard(false);
     setPhase(scenes ? 'briefing' : 'hub');
@@ -238,10 +330,9 @@ export function StoryWorld() {
     if (phase !== 'win' || speech) return;
     const id = setTimeout(() => {
       const a = actorsRef.current;
-      a.arciePath = pathBetween(a.arcie, ARCIE_HOME);
+      a.arciePath = [...pathBetween(a.arcie, DESK_WAY[1]), DESK_WAY[0], ARCIE_HOME];
       a.offset = { yaw: 0, pitch: 0 };
       a.eyePath = [];
-      setFollowing(true);
       setPicked(null);
       setPhase('return');
     }, WIN_BEAT_MS);
@@ -254,9 +345,7 @@ export function StoryWorld() {
     a.arcie = { ...ARCIE_HOME };
     a.arciePath = [];
     a.eyePath = [];
-    a.snap = true;
     resetLook();
-    setFollowing(true);
     setPicked(null);
     setEarned(false);
     setCard(true);
@@ -276,7 +365,7 @@ export function StoryWorld() {
     if (phase === 'return') {
       a.arcie = { ...ARCIE_HOME };
       a.arciePath = [];
-      a.snap = true;
+      place(PLAYER_SPAWN);
     }
     if (phase === 'dive' || phase === 'win') a.skipShot = true;
     setSpeech(null);
@@ -297,34 +386,20 @@ export function StoryWorld() {
     const a = actorsRef.current;
     a.arcie = { ...ARCIE_HOME };
     a.arciePath = [];
-    a.snap = true;
+    place(PLAYER_SPAWN);
+    a.yaw = 0;
+    a.pitch = -0.14;
     setPhase('hub');
   }
 
   const skippable = phase === 'walk' || phase === 'dive' || phase === 'return' || speech !== null;
 
-  // Space finishes a line, Esc skips the scene. Buttons and links keep their keys.
-  useEffect(() => {
-    if (phase === 'case') return;
-    function key(e: KeyboardEvent) {
-      if (e.key === 'Escape' && skippable) skip();
-      if (e.key !== ' ' || !speech) return;
-      if (e.target instanceof Element && e.target.closest('button, a, input, textarea, select')) return;
-      e.preventDefault();
-      press();
-    }
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  });
-
-  /** The player glides there on their own, so Follow Arcie goes off. */
+  /** A tap on the floor, for fingers: walk there. */
   function glide(to: Point) {
-    // While he is talking, a click on the floor is for the words.
+    // While he is talking, a tap on the floor is for the words.
     if (speech) return press();
-    if (phase === 'dive' || phase === 'case' || phase === 'win' || phase === 'learnings') return;
+    if (phase !== 'hub') return;
     actorsRef.current.eyePath = pathBetween(actorsRef.current.eye, to);
-    resetLook();
-    setFollowing(false);
   }
 
   function choose(spot: Hotspot) {
@@ -333,30 +408,146 @@ export function StoryWorld() {
       return;
     }
     if (phase !== 'hub') return;
-    setPicked(spot);
+    setView(null);
     if (spot.id === 'files') {
       startCase();
       return;
     }
-    glide(spot.stand);
+    setPicked(spot);
+    // With a tap or a label click you are turned towards it.
+    const a = actorsRef.current;
     const [x, y, z] = spot.at;
-    const dx = x - spot.stand.x;
-    const dz = z - spot.stand.z;
-    actorsRef.current.yaw = Math.atan2(-dx, -dz);
-    actorsRef.current.pitch = Math.atan2(y - 1.65, Math.hypot(dx, dz));
+    a.yaw = Math.atan2(a.eye.x - x, a.eye.z - z);
+    a.pitch = Math.atan2(y - 1.65, Math.hypot(x - a.eye.x, z - a.eye.z));
   }
 
   const findClue = useCallback((id: Clue['id']) => setFound((s) => new Set(s).add(id)), []);
 
-  function toggleFollow() {
-    resetLook();
-    actorsRef.current.eyePath = [];
-    setFollowing((f) => !f);
+  /** E, a click with the mouse captured, or the button for fingers. */
+  function interact(id: string | null) {
+    const a = actorsRef.current;
+    if (id === null) return press();
+    if (id.startsWith('clue:')) return findClue(id.slice(5) as Clue['id']);
+    if (id.startsWith('npc:')) return greet(Number(id.slice(4)));
+    if (id === 'stamp') {
+      a.stampAt = performance.now();
+      return speakUp('The stamp', STAMP_LINE);
+    }
+    if (id === 'cat') {
+      a.petAt = performance.now();
+      return speakUp('The cat', PET_LINE);
+    }
+    if (id === 'note') {
+      return speakUp('From the tube', TUBE_NOTES[Math.floor(Math.random() * TUBE_NOTES.length)]);
+    }
+    if (id === 'arcie') return startCase();
+    if (id in VIEWS || id === 'map-wall') {
+      const next = (id === 'map-wall' ? 'map' : id) as View;
+      setPicked(null);
+      return setView((v) => (v === next ? null : next));
+    }
+    const spot = HOTSPOTS.find((h) => h.id === id);
+    if (spot) choose(spot);
   }
 
+  function wave() {
+    const a = actorsRef.current;
+    a.waveAt = performance.now();
+    if (phase === 'hub' && roomOf(a.eye) === 'office' && Math.hypot(a.arcie.x - a.eye.x, a.arcie.z - a.eye.z) < 4) {
+      a.arcieWaveAt = a.waveAt;
+      speakUp('Arcie', ARCIE_WAVE);
+    }
+  }
+
+  function approach() {
+    if (!solved) startCase();
+  }
+
+  function closePanels() {
+    setView(null);
+    setPicked(null);
+    setRemark(null);
+  }
+
+  // Keys. WASD and arrows walk when you are free to; E uses what the dot is on;
+  // G waves; Space finishes a line; Enter opens the case; X or Esc skips.
+  useEffect(() => {
+    if (phase === 'case') return;
+    const a = actorsRef.current;
+    function down(e: KeyboardEvent) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
+      const onControl = e.target instanceof Element && e.target.closest('button, a');
+      if (e.code === 'KeyX' || e.key === 'Escape') {
+        closePanels();
+        if (skippable) skip();
+      } else if (e.code === 'KeyE') {
+        if (!e.repeat) interact(aim);
+      } else if (e.code === 'KeyG') {
+        if (!e.repeat) wave();
+      } else if (e.key === ' ' && speech && !onControl) {
+        e.preventDefault();
+        press();
+      } else if (e.key === 'Enter' && !onControl && !e.repeat) {
+        if (phase === 'hub') startCase();
+        else if (phase === 'briefing') openCase();
+      } else if (WALK_KEYS.has(e.code) && phase === 'hub') {
+        e.preventDefault();
+        a.keys.add(e.code);
+      }
+    }
+    const up = (e: KeyboardEvent) => void a.keys.delete(e.code);
+    const release = () => a.keys.clear();
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', release);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', release);
+    };
+  });
+  // A key held when the scene takes over must not stick.
+  useEffect(() => {
+    actorsRef.current.keys.clear();
+  }, [phase]);
+
+  // With the mouse captured, moving it turns your head.
+  useEffect(() => {
+    const change = () => setLocked(!!document.pointerLockElement);
+    function look(e: MouseEvent) {
+      if (!document.pointerLockElement) return;
+      actorsRef.current.drag.x -= e.movementX;
+      actorsRef.current.drag.y -= e.movementY;
+    }
+    document.addEventListener('pointerlockchange', change);
+    document.addEventListener('mousemove', look);
+    return () => {
+      document.removeEventListener('pointerlockchange', change);
+      document.removeEventListener('mousemove', look);
+      if (document.pointerLockElement) document.exitPointerLock();
+    };
+  }, []);
+
+  // The card needs a cursor to be closed with.
+  const cardDue = card && !speech;
+  useEffect(() => {
+    if (cardDue && document.pointerLockElement) document.exitPointerLock();
+  }, [cardDue]);
+
   const dragFrom = useRef<{ x: number; y: number } | null>(null);
+  function pointerDown(e: PointerEvent) {
+    dragFrom.current = { x: e.clientX, y: e.clientY };
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    // The first click captures the mouse; after that a click uses the dot.
+    if (document.pointerLockElement) interact(aim);
+    else if (canvasRef.current?.requestPointerLock) {
+      // A browser may refuse just after Esc; dragging still looks about.
+      void Promise.resolve(canvasRef.current.requestPointerLock()).catch(() => {});
+    }
+  }
   function drag(e: PointerEvent) {
-    if (!dragFrom.current || e.buttons === 0) return;
+    if (document.pointerLockElement || !dragFrom.current || e.buttons === 0) return;
     actorsRef.current.drag.x += e.clientX - dragFrom.current.x;
     actorsRef.current.drag.y += e.clientY - dragFrom.current.y;
     dragFrom.current = { x: e.clientX, y: e.clientY };
@@ -379,7 +570,133 @@ export function StoryWorld() {
   const label =
     phase === 'briefing' ? 'Arcie · briefing' : phase === 'learnings' ? 'Arcie · learnings of the case' : 'Arcie';
   const inWorld = phase !== 'case';
-  const clues = CASE_01.clues.filter((c) => found.has(c.id));
+  const led = phase === 'walk' || phase === 'return';
+  const clues = [...found].map((id) => CASE_01.clues.find((c) => c.id === id)!);
+
+  const records: OfficeRecords = {
+    handle,
+    points: me?.points.total ?? 0,
+    rank: me?.rank ?? null,
+    solved: me?.solved ?? 0,
+    badges: me?.badges.length ?? 0,
+    plan: me?.plan ?? 'free',
+    streak: { current: me?.streak.current ?? 0, best: me?.streak.best ?? 0, week: me?.streak.week ?? NO_WEEK },
+    activity: me?.activity ?? [],
+    cases: cases.map((c) => ({ num: c.num, title: c.title, status: c.status ?? 'locked' })),
+    scorers,
+  };
+
+  /** What E would do to the thing under the dot. */
+  function promptFor(id: string): string | null {
+    if (id.startsWith('npc:')) return `Say hello to ${NPCS[Number(id.slice(4))].name}`;
+    if (id.startsWith('clue:')) return `Look at ${CASE_01.clues.find((c) => c.id === id.slice(5))!.name}`;
+    if (id === 'arcie') return solved ? 'Replay the case with Arcie' : 'Start the case with Arcie';
+    if (id === 'stamp') return 'Use the stamp';
+    if (id === 'note') return 'Read the note from the tube';
+    if (id === 'unit') return 'Open the case on the handler unit';
+    const inRoom = ROOM_TARGETS.find((t) => t.id === id);
+    if (inRoom) return inRoom.prompt;
+    const spot = HOTSPOTS.find((h) => h.id === id);
+    return spot ? (spot.id === 'files' ? 'Take the case file' : `Look at ${spot.label}`) : null;
+  }
+  const prompt = inWorld && aim ? promptFor(aim) : null;
+
+  const hint = led
+    ? touch
+      ? 'Drag to look around'
+      : 'Click to look around with the mouse'
+    : phase === 'hub' || phase === 'briefing'
+      ? touch
+        ? phase === 'hub'
+          ? 'Tap the floor to walk, drag to look'
+          : 'Drag to look, tap what glows'
+        : locked
+          ? phase === 'hub'
+            ? 'WASD walk · E use · G wave · Esc frees the cursor'
+            : 'E look · Enter open case · Esc frees the cursor'
+          : phase === 'hub'
+            ? 'Click to look around · WASD walk · E use · G wave'
+            : 'Click to look around · E to inspect'
+      : null;
+
+  // Arcie's words ride above their head; along the bottom on a narrow screen.
+  const overhead = !narrow && inWorld && (led || phase === 'briefing' || phase === 'learnings' || room === 'office');
+  const bubble = line && (
+    <div
+      className="st-bubble"
+      aria-hidden="true"
+      onClick={(e) => {
+        e.stopPropagation();
+        press();
+      }}
+    >
+      <b>{label}</b>
+      {typed}
+      <small>Click or Space</small>
+    </div>
+  );
+
+  /** The words on a room's wall, for reading and for screen readers. */
+  function viewBody(v: View) {
+    if (v === 'records') {
+      const done = records.cases.filter((c) => c.status === 'solved');
+      if (done.length === 0) return <p>Nothing filed yet. Solve a case and it lands here.</p>;
+      return (
+        <ul>
+          {done.map((c) => (
+            <li key={c.num}>
+              Case {c.num}: {c.title}
+            </li>
+          ))}
+          {solved && <li>{CASE_01.lesson}</li>}
+        </ul>
+      );
+    }
+    if (v === 'streak') {
+      const days = records.streak.week.filter(Boolean).length;
+      return (
+        <p>
+          {records.streak.current} day streak. Best {records.streak.best}. {days} of 7 days this week.
+        </p>
+      );
+    }
+    if (v === 'scorers') {
+      if (!scorers) return <p>Fetching the board.</p>;
+      if (scorers.length === 0) return <p>Nobody is on the board yet. It could be you.</p>;
+      return (
+        <ol>
+          {scorers.map((r) => (
+            <li key={r.handle}>
+              {r.handle}: {r.points} points
+            </li>
+          ))}
+        </ol>
+      );
+    }
+    if (v === 'profile') {
+      return (
+        <p>
+          {records.handle}. {records.points} points, {records.rank ? `rank ${records.rank}` : 'not ranked yet'}, {records.solved}{' '}
+          solved, {records.plan} plan.
+        </p>
+      );
+    }
+    const open = records.cases.filter((c) => c.status !== 'locked');
+    return (
+      <>
+        <p>
+          {records.cases.filter((c) => c.status === 'solved').length} closed, {records.cases.length - open.length} still sealed.
+        </p>
+        <ul>
+          {open.map((c) => (
+            <li key={c.num}>
+              Case {c.num}: {c.title} ({c.status === 'solved' ? 'closed' : 'open'})
+            </li>
+          ))}
+        </ul>
+      </>
+    );
+  }
 
   // Held back until he has finished talking; over the case screen with scenes off.
   const learningsCard = card && !speech && (phase === 'hub' || phase === 'learnings' || phase === 'case') && (
@@ -404,8 +721,9 @@ export function StoryWorld() {
   return (
     <main className={`st-root ${spaceGroteskFont.variable} ${jetBrainsMonoFont.variable}`}>
       <div
+        ref={canvasRef}
         className="st-canvas"
-        onPointerDown={(e) => (dragFrom.current = { x: e.clientX, y: e.clientY })}
+        onPointerDown={pointerDown}
         onPointerMove={drag}
         onPointerUp={() => (dragFrom.current = null)}
       >
@@ -413,13 +731,14 @@ export function StoryWorld() {
         <Canvas
           frameloop={inWorld ? 'always' : 'never'}
           dpr={[1, 1.75]}
-          camera={{ position: [-3.4, 2.5, 4.4], fov: 48 }}
-          onPointerMissed={press}
+          // No tone mapping, so the colours are the palette sheet's.
+          flat
+          camera={{ position: [PLAYER_SPAWN.x, 1.65, PLAYER_SPAWN.z], fov: 62, near: 0.08 }}
+          onPointerMissed={() => touch && press()}
         >
           <StoryScene
             actorsRef={actorsRef}
             phase={phase}
-            following={following}
             face={line?.face ?? (phase === 'win' ? 'happy' : 'smile')}
             talking={line !== null}
             speaking={speaking}
@@ -427,24 +746,32 @@ export function StoryWorld() {
             celebrating={phase === 'win' && speech !== null}
             restored={restored}
             found={found}
+            solved={solved}
+            data={records}
+            bubble={overhead ? bubble : null}
             reducedMotion={reducedMotion}
+            touch={touch}
             onArrive={arrive}
             onDiveDone={intoCase}
             onHotspot={choose}
             onClue={findClue}
             onFloor={glide}
+            onAim={setAim}
+            onApproach={approach}
+            onRoom={setRoom}
+            onGreet={greet}
+            onWaveBack={waveBack}
           />
         </Canvas>
       </div>
 
+      {inWorld && phase !== 'dive' && phase !== 'win' && <i className="st-dot" data-on={!!prompt} aria-hidden="true" />}
+
       {inWorld && (
         <>
           <header className="st-top">
-            <h1>Case office</h1>
+            <h1>{ROOMS[room].name}</h1>
             <div className="st-row">
-              <button type="button" className="st-button" aria-pressed={following} onClick={toggleFollow}>
-                Follow Arcie: {following ? 'on' : 'off'}
-              </button>
               <button type="button" className="st-button" aria-pressed={scenes} onClick={toggleScenes}>
                 Story scenes: {scenes ? 'on' : 'off'}
               </button>
@@ -454,17 +781,33 @@ export function StoryWorld() {
             </div>
           </header>
 
-          {phase === 'hub' && (
-            <nav className="st-spots" aria-label="Things in the office">
-              {HOTSPOTS.map((h) => (
-                <button key={h.id} type="button" className="st-button" onClick={() => choose(h)}>
-                  {h.label}
-                </button>
-              ))}
-            </nav>
-          )}
-
           <div className="st-bottom">
+            {prompt && (
+              <button type="button" className="st-prompt" onClick={() => interact(aim)}>
+                {!touch && <kbd>E</kbd>}
+                {prompt}
+              </button>
+            )}
+            {remark && (
+              <div className="st-panel st-remark" role="status">
+                <b>{remark.who}</b>
+                <p>{remark.text}</p>
+              </div>
+            )}
+            {view && phase === 'hub' && (
+              <div className="st-panel st-view">
+                <b>{VIEWS[view].title}</b>
+                {viewBody(view)}
+                <div className="st-row">
+                  <Link href={VIEWS[view].href} className="st-button">
+                    {VIEWS[view].link}
+                  </Link>
+                  <button type="button" className="st-button" onClick={closePanels}>
+                    Close{touch ? '' : ' (X)'}
+                  </button>
+                </div>
+              </div>
+            )}
             {phase === 'hub' && picked && picked.id !== 'files' && (
               <div className="st-panel st-note">
                 <b>{picked.label}</b>
@@ -487,26 +830,19 @@ export function StoryWorld() {
             )}
 
             {phase === 'briefing' && (
-              <div className="st-panel st-file" aria-live="polite">
-                <b>
-                  Case file 0{CASE_01.num}: {CASE_01.title}
-                </b>
-                <p>
-                  Clues found: {clues.length} of {CASE_01.clues.length}
-                </p>
-                <ol>
-                  {clues.map((c) => (
-                    <li key={c.id}>
-                      {c.name}. {c.text}
-                    </li>
-                  ))}
-                </ol>
-                <div className="st-row">
-                  {CASE_01.clues.map((c) => (
-                    <button key={c.id} type="button" className="st-button" disabled={found.has(c.id)} onClick={() => findClue(c.id)}>
-                      {c.name}
-                    </button>
-                  ))}
+              <div className="st-file" aria-live="polite">
+                <div>
+                  <b>Case file 0{CASE_01.num}</b>
+                  <span>{CASE_01.title}</span>
+                  <em>Open</em>
+                </div>
+                <div>
+                  <b>Clues found</b>
+                  <ol>
+                    {CASE_01.clues.map((c, i) => (
+                      <li key={c.id}>{clues[i] ? `${clues[i].name}. ${clues[i].text}` : '...'}</li>
+                    ))}
+                  </ol>
                 </div>
               </div>
             )}
@@ -517,15 +853,16 @@ export function StoryWorld() {
             <p className="st-sr" aria-live="polite">
               {line?.text}
             </p>
-            {line && (
-              <div className="st-bubble" aria-hidden="true" onClick={press}>
-                <b>{label}</b>
-                {typed}
-                <small>Click or Space</small>
-              </div>
-            )}
+            {!overhead && bubble}
+
+            {hint && <p className="st-hint">{hint}</p>}
 
             <div className="st-row st-actions">
+              {phase === 'hub' && (
+                <button type="button" className="st-button" onClick={wave}>
+                  Wave{touch ? '' : ' (G)'}
+                </button>
+              )}
               {phase === 'hub' && (
                 <button type="button" className="st-primary" onClick={startCase}>
                   {solved ? 'Replay case 01' : 'Start case 01'}
@@ -533,7 +870,7 @@ export function StoryWorld() {
               )}
               {skippable && (
                 <button type="button" className="st-button" onClick={skip}>
-                  {phase === 'walk' || phase === 'return' ? 'Skip walk' : 'Skip'} (Esc)
+                  {led ? 'Skip walk' : 'Skip'}{touch ? '' : ' (X)'}
                 </button>
               )}
               {phase === 'briefing' && (

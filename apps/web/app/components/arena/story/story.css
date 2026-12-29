@@ -86,17 +86,6 @@
   outline-offset: 2px;
 }
 
-.st-spots {
-  position: absolute;
-  top: 64px;
-  left: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: calc(100% - 200px);
-  overflow: auto;
-}
-
 .st-bottom {
   position: absolute;
   left: 50%;
@@ -192,19 +181,116 @@
   line-height: 1.5;
 }
 
+
+/* Labels and speech in the scene sit under the header and the panels. */
+.st-top,
+.st-bottom {
+  z-index: 40;
+}
+
+.st-fade {
+  z-index: 50;
+}
+
+.st-case {
+  z-index: 60;
+}
+
+.st-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px 3px 3px;
+  border-radius: 999px;
+  background: rgba(26, 18, 11, 0.92);
+  border: 1px solid rgba(255, 176, 138, 0.55);
+  color: #ffd4b0;
+  font: 700 11px var(--font-mono-marketing), monospace;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.st-tag[hidden] {
+  display: none;
+}
+
+.st-tag i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #ffcf4a;
+  color: #fff4e4;
+  font-style: normal;
+  line-height: 19px;
+  box-shadow: 0 0 10px rgba(255, 207, 74, 0.45);
+}
+
+.st-tag[data-done='true'] {
+  opacity: 0.6;
+}
+
+.st-above {
+  position: absolute;
+  bottom: 0;
+  width: min(270px, 40vw);
+  transform: translateX(-35%);
+}
+
 .st-file {
-  max-height: 34vh;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-self: flex-start;
+  width: min(430px, 100%);
+  color: #3a2a1e;
+  font: 500 12px/1.45 var(--font-mono-marketing), monospace;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  max-height: 30vh;
   overflow: auto;
 }
 
+.st-file > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  background: #e9d3a3;
+}
+
+.st-file > div + div {
+  background: #f4e8d0;
+}
+
+.st-file span {
+  text-transform: uppercase;
+}
+
+.st-file em {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 1px 18px;
+  border: 3px solid #d9531e;
+  border-radius: 4px;
+  color: #d9531e;
+  font: 700 13px var(--font-mono-marketing), monospace;
+  font-style: normal;
+  text-transform: uppercase;
+  transform: rotate(-6deg);
+}
+
+.st-file ol {
+  margin: 0;
+  padding-left: 16px;
+}
+
 .st-card {
+  align-self: flex-start;
   display: flex;
   flex-direction: column;
   gap: 8px;
   width: min(440px, 100%);
   padding: 18px 20px;
   border-radius: 6px;
-  background: #e9d3a3;
+  background: #f4e8d0;
   color: #3a2a1e;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
   max-height: 60vh;
@@ -220,18 +306,6 @@
 .st-card p {
   margin: 0;
   font: 600 18px/1.4 var(--font-display), sans-serif;
-}
-
-.st-label {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: #120d08;
-  border: 1px solid #b8862a;
-  color: #ffd4b0;
-  font: 700 11px var(--font-mono-marketing), monospace;
-  white-space: nowrap;
-  pointer-events: none;
 }
 
 .st-fade {
@@ -278,17 +352,106 @@
   background: rgba(10, 9, 6, 0.6);
 }
 
-@media (max-width: 640px) {
-  .st-spots {
-    flex-direction: row;
-    flex-wrap: wrap;
-    right: 16px;
-    max-height: 160px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .st-fade {
     transition: none;
   }
+}
+
+/* The case file and the card sit bottom left, clear of Arcie. */
+@media (min-width: 900px) {
+  .st-bottom > .st-file,
+  .st-bottom > .st-card {
+    transform: translateX(calc(344px - 50vw));
+  }
+}
+
+.st-hint {
+  margin: 0;
+  color: #ffd4b0;
+  font: 500 11px var(--font-mono-marketing), monospace;
+  text-align: center;
+  text-shadow: 0 1px 4px #000;
+}
+
+.st-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Narrow screens keep the numbers and drop the words. */
+@media (max-width: 640px) {
+  .st-tag {
+    padding: 2px;
+  }
+
+  .st-tag span {
+    display: none;
+  }
+}
+
+/* The dot you aim with, and what it is on. */
+.st-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 38;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: #fff4e4;
+  box-shadow: 0 0 0 1px rgba(10, 9, 6, 0.8);
+  pointer-events: none;
+}
+
+.st-dot[data-on='true'] {
+  background: #ffcf4a;
+  box-shadow: 0 0 0 4px rgba(255, 207, 74, 0.35);
+}
+
+.st-prompt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(26, 18, 11, 0.92);
+  border: 1px solid rgba(255, 207, 74, 0.7);
+  color: #fff4e4;
+  font: 700 12px var(--font-mono-marketing), monospace;
+  cursor: pointer;
+}
+
+.st-prompt kbd {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #ffcf4a;
+  color: #1a0f08;
+  font: inherit;
+}
+
+.st-remark p {
+  margin: 0;
+}
+
+.st-remark b,
+.st-view > b {
+  display: block;
+  margin-bottom: 4px;
+  color: #f59e0b;
+  font: 700 10px var(--font-mono-marketing), monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.st-view {
+  max-height: 34vh;
+  overflow: auto;
+}
+
+.st-view ul,
+.st-view ol {
+  margin: 0;
+  padding-left: 18px;
 }
