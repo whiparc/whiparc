@@ -14,11 +14,17 @@ import type { BoardPage } from '../ArenaBoard';
 import { ArenaConsole } from '../ArenaConsole';
 import { useArenaCases } from '../arenaCases';
 import { arena, type RunResult } from '../arenaClient';
+import { Marker } from './art/parts';
+import { Label, type Pins } from './art/pins';
 import { ROOM_TARGETS, type OfficeRecords } from './art/Rooms';
 import { ARCIE_WAVE, NPCS, PET_LINE, STAMP_LINE, TUBE_NOTES, WAVE_REPLIES, greetings } from './people';
+import { loadArcie } from '../arcieLive';
+import { ArcieSound } from '../ArcieSound';
 import { StoryScene, newActors, type Actors, type Phase } from './StoryScene';
 import {
+  ARCIE_CABINET,
   ARCIE_HOME,
+  CABINET_SPOT,
   ARCIE_SECTOR,
   BRIEF_SPOT,
   CASE_01,
@@ -45,6 +51,8 @@ import './story.css';
 
 /** How long the case screen shows CASE CLOSED before the win scene takes over. */
 const PASS_HOLD_MS = 1800;
+/** Board 11: walk, drawer and file, then the lesson page at 2.2 s. */
+const FILING_MS = 2200;
 const FADE_MS = 200;
 /** A breath between the win line and the walk back. */
 const WIN_BEAT_MS = 400;
@@ -77,6 +85,8 @@ const NO_WEEK = [false, false, false, false, false, false, false];
 
 export function StoryWorld() {
   const token = useAuthStore((s) => s.token);
+  // The account's sound setting, so the button here and everywhere agree.
+  useEffect(() => void loadArcie(token), [token]);
   const { me, cases } = useArenaCases();
   const reducedMotion = !!useReducedMotion();
   const [supported] = useState(hasWebGL2);
@@ -84,6 +94,7 @@ export function StoryWorld() {
   const [touch] = useState(() => window.matchMedia('(pointer: coarse)').matches);
   const actorsRef = useRef<Actors>(newActors());
   const canvasRef = useRef<HTMLDivElement>(null);
+  const pinsRef = useRef<Pins>(new Map());
   // What the player is called in every line; a plain word until they have a handle.
   const handle = me?.handle ?? 'clerk';
   const handleRef = useRef(handle);
@@ -92,6 +103,8 @@ export function StoryWorld() {
   }, [handle]);
 
   const [phase, setPhase] = useState<Phase>('hub');
+  // Walking to the cabinet: the lesson starts once the file is up.
+  const [filing, setFiling] = useState(false);
   const [speech, setSpeech] = useState<Speech | null>(null);
   const [found, setFound] = useState<ReadonlySet<Clue['id']>>(new Set());
   const [picked, setPicked] = useState<Hotspot | null>(null);
@@ -159,6 +172,49 @@ export function StoryWorld() {
   );
   const press = useCallback(() => setSpeech((s) => s && pressLine(s)), []);
 
+  const openPage = useCallback(() => {
+    setFiling(false);
+    say(...CASE_01.learnings);
+  }, [say]);
+
+  useEffect(() => {
+    if (phase !== 'learnings' || !filing) return;
+    const id = setTimeout(openPage, reducedMotion ? 0 : FILING_MS);
+    return () => clearTimeout(id);
+  }, [phase, filing, reducedMotion, openPage]);
+
+  // A click or Space during the walk goes straight to the lesson page.
+  useEffect(() => {
+    if (!filing) return;
+    const canvas = canvasRef.current;
+    const hurry = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.code !== 'Space') return;
+      const a = actorsRef.current;
+      a.arcie = { ...ARCIE_CABINET };
+      a.arciePath = [];
+      a.eye = { ...CABINET_SPOT };
+      openPage();
+    };
+    window.addEventListener('keydown', hurry);
+    canvas?.addEventListener('pointerdown', hurry);
+    return () => {
+      window.removeEventListener('keydown', hurry);
+      canvas?.removeEventListener('pointerdown', hurry);
+    };
+  }, [filing, openPage]);
+
+  /** Arcie goes to the drawer while you follow. */
+  const fileCase = useCallback(() => {
+    const a = actorsRef.current;
+    a.offset = { yaw: 0, pitch: 0 };
+    a.arciePath = [ARCIE_CABINET];
+    a.eyePath = [];
+    a.keys.clear();
+    setSpeech(null);
+    setFiling(true);
+    setPhase('learnings');
+  }, []);
+
   // Words appear a couple at a time, stay up for a while, then make way.
   useEffect(() => {
     if (!speech) return;
@@ -176,6 +232,8 @@ export function StoryWorld() {
     if (phase !== 'walk') return;
     let said = -1;
     const check = () => {
+      // Once Arcie has arrived the briefing has the floor.
+      if (actorsRef.current.arciePath.length === 0) return;
       const zone = zoneOf(actorsRef.current.arcie);
       const next = CASE_01.walk.findLast((l) => l.zone <= zone);
       if (next && next.zone > said) {
@@ -239,15 +297,13 @@ export function StoryWorld() {
   const arrive = useCallback(() => {
     // Back at the desk after a win: now he goes over what you just did.
     if (phase === 'return') {
-      actorsRef.current.offset = { yaw: 0, pitch: 0 };
-      say(...CASE_01.learnings);
-      setPhase('learnings');
+      fileCase();
     }
     if (phase !== 'walk') return;
     actorsRef.current.offset = { yaw: 0, pitch: 0 };
     say(...CASE_01.briefing);
     setPhase('briefing');
-  }, [phase, say]);
+  }, [phase, say, fileCase]);
 
   function skipWalk() {
     const a = actorsRef.current;
@@ -349,18 +405,27 @@ export function StoryWorld() {
     setPicked(null);
     setEarned(false);
     setCard(true);
-    setPhase('learnings');
-    say(...CASE_01.learnings);
+    fileCase();
   }
 
   function closeCard() {
     setCard(false);
-    if (phase === 'learnings') setPhase('hub');
+    if (phase === 'learnings') {
+      // Back to their place on your desk.
+      actorsRef.current.arciePath = [ARCIE_HOME];
+      setPhase('hub');
+    }
   }
 
   /** Skip or Esc: the rest of the scene, straight to whatever comes next. */
   function skip() {
     const a = actorsRef.current;
+    if (filing) {
+      a.arcie = { ...ARCIE_CABINET };
+      a.arciePath = [];
+      a.eye = { ...CABINET_SPOT };
+      return openPage();
+    }
     if (phase === 'walk') skipWalk();
     if (phase === 'return') {
       a.arcie = { ...ARCIE_HOME };
@@ -377,6 +442,8 @@ export function StoryWorld() {
     setScenes(on);
     skip();
     if (on || phase === 'hub') return;
+    setFiling(false);
+    setSpeech(null);
     // A card you have earned stays up; a replay's goes with its scene.
     if (!earned) setCard(false);
     goHome();
@@ -392,7 +459,7 @@ export function StoryWorld() {
     setPhase('hub');
   }
 
-  const skippable = phase === 'walk' || phase === 'dive' || phase === 'return' || speech !== null;
+  const skippable = phase === 'walk' || phase === 'dive' || phase === 'return' || filing || speech !== null;
 
   /** A tap on the floor, for fingers: walk there. */
   function glide(to: Point) {
@@ -699,7 +766,7 @@ export function StoryWorld() {
   }
 
   // Held back until he has finished talking; over the case screen with scenes off.
-  const learningsCard = card && !speech && (phase === 'hub' || phase === 'learnings' || phase === 'case') && (
+  const learningsCard = card && !speech && !filing && (phase === 'hub' || phase === 'learnings' || phase === 'case') && (
     <div className="st-card" role="dialog" aria-label="Learnings of the case">
       <span>Learnings of the case · 0{CASE_01.num}</span>
       <p>{CASE_01.lesson}</p>
@@ -735,10 +802,12 @@ export function StoryWorld() {
           flat
           camera={{ position: [PLAYER_SPAWN.x, 1.65, PLAYER_SPAWN.z], fov: 62, near: 0.08 }}
           onPointerMissed={() => touch && press()}
+          shadows="percentage"
         >
           <StoryScene
             actorsRef={actorsRef}
             phase={phase}
+            filing={filing}
             face={line?.face ?? (phase === 'win' ? 'happy' : 'smile')}
             talking={line !== null}
             speaking={speaking}
@@ -748,7 +817,8 @@ export function StoryWorld() {
             found={found}
             solved={solved}
             data={records}
-            bubble={overhead ? bubble : null}
+            pinsRef={pinsRef}
+            handle={handle}
             reducedMotion={reducedMotion}
             touch={touch}
             onArrive={arrive}
@@ -763,6 +833,24 @@ export function StoryWorld() {
             onWaveBack={waveBack}
           />
         </Canvas>
+        {/* Inside this element, so a drag that starts on a label still looks around. */}
+        {inWorld && (
+          <div className="st-pins">
+            {HOTSPOTS.map((h) => (
+              <Label key={h.id} id={h.id} pinsRef={pinsRef}>
+                <Marker shown={phase === 'hub' && room === 'office'} num={h.num} label={h.label} text={h.tag} onPick={() => choose(h)} />
+              </Label>
+            ))}
+            {CASE_01.clues.map((c, i) => (
+              <Label key={c.id} id={`clue:${c.id}`} pinsRef={pinsRef}>
+                <Marker shown={phase === 'briefing'} num={i + 1} label={c.name} text={c.name} done={found.has(c.id)} onPick={() => findClue(c.id)} />
+              </Label>
+            ))}
+            <Label id="bubble" pinsRef={pinsRef}>
+              <div className="st-above">{overhead ? bubble : null}</div>
+            </Label>
+          </div>
+        )}
       </div>
 
       {inWorld && phase !== 'dive' && phase !== 'win' && <i className="st-dot" data-on={!!prompt} aria-hidden="true" />}
@@ -775,6 +863,7 @@ export function StoryWorld() {
               <button type="button" className="st-button" aria-pressed={scenes} onClick={toggleScenes}>
                 Story scenes: {scenes ? 'on' : 'off'}
               </button>
+              <ArcieSound className="st-button st-sound" name="Turn sound on or off" />
               <Link href="/arena/archive" className="st-button">
                 2D Arena
               </Link>

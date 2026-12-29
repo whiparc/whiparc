@@ -247,6 +247,11 @@ export function aimAt(eye: Vec3, yaw: number, pitch: number, targets: Target[]):
 export const PLAYER_SPAWN: Point = { x: 0, z: 4.3 };
 /** Where you stand for a briefing, the trouble ahead of you. */
 export const BRIEF_SPOT: Point = { x: 0.15, z: -19.3 };
+/** Where you stand to watch a case being filed, and where Arcie waits by the drawer. */
+export const CABINET_SPOT: Point = { x: 1.9, z: 2.5 };
+export const ARCIE_CABINET: Point = { x: 1.95, z: 0.85 };
+/** The learnings cabinet against the right wall, and how far it is turned to face you. */
+export const LEARNINGS_CABINET: { at: Vec3; turn: number } = { at: [2.75, 0, 1.0], turn: -0.55 };
 /** The way off the desk and past it, clear of the plans cabinet. */
 export const DESK_WAY: Point[] = [{ x: -1.95, z: 3 }, { x: -1.95, z: 0.3 }];
 

@@ -1,127 +1,132 @@
 'use client';
 
 // You, from inside: there is no head, so your face is never shown. Look down for
-// a white shirt, a dark brown tie, a brown jacket, brown trousers and black shoes.
+// the field jacket, striped tie, brown trousers, black shoes and the handler
+// card with your handle. G brings your hand up to wave.
 
-import { useMemo, useRef, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { useAnimations, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Actors, Phase } from '../StoryScene';
-import { ball, box, rod, weldPieces } from './figure';
+import { DRACO, PEOPLE_URL, RIGHT_ARM, clothMaterial, crossfade, onlyBones, playAt } from './models';
+import { ContactShadow, MONO } from './parts';
 
-const SHIRT = '#F4F1EA';
-const TIE = '#3A2115';
-const JACKET = '#7A5233';
-const LAPEL = '#946842';
-const TROUSERS = '#57402F';
-/** The legs stand a little forward, so looking down finds them and the shoes. */
-const STANCE = 0.48;
-const LEG = 0.95;
-const SKIN = '#C9946A';
-const WAVE_SECONDS = 1.8;
+/** How far behind your eyes your spine stands, so looking down finds your shoes. */
+const BEHIND_EYES = 0.34;
+/** Nearer while you wave, so your hand is out where you can see it. Nothing else of you shows then. */
+const BEHIND_WAVING = 0.02;
+const STRIDE_SPEED = 1.4;
+const WAVE_SECONDS = 1.1;
 
-export function Player({ actorsRef, phase }: { actorsRef: RefObject<Actors>; phase: Phase }) {
+function cardTexture(handle: string) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 160;
+  const g = c.getContext('2d');
+  if (g) {
+    g.fillStyle = '#E9D3A3';
+    g.fillRect(0, 0, 256, 160);
+    g.fillStyle = '#7A5638';
+    g.fillRect(14, 44, 62, 70);
+    g.fillStyle = '#5E2A22';
+    g.font = `700 24px ${MONO}`;
+    g.fillText('HANDLER', 92, 62);
+    g.fillStyle = '#1A120B';
+    g.font = `700 ${handle.length > 10 ? 19 : 28}px ${MONO}`;
+    g.fillText(`@${handle}`.slice(0, 16), 92, 104, 154);
+    g.fillRect(14, 134, 228, 4);
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
+export function Player({ actorsRef, phase, handle }: { actorsRef: RefObject<Actors>; phase: Phase; handle: string }) {
+  const gltf = useGLTF(PEOPLE_URL, DRACO);
+  const [body] = useState(() => {
+    const copy = clone(gltf.scene) as THREE.Group;
+    const material = clothMaterial(0.2);
+    const others: THREE.Object3D[] = [];
+    copy.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      if (mesh.name !== 'you') return void others.push(mesh);
+      mesh.material = material;
+      mesh.raycast = () => {};
+      mesh.frustumCulled = false;
+    });
+    others.forEach((o) => o.removeFromParent());
+    return copy;
+  });
+  const clips = useMemo(() => gltf.animations.map((c) => (c.name === 'wave_you' ? onlyBones(c, RIGHT_ARM) : c)), [gltf]);
   const root = useRef<THREE.Group>(null);
-  const legs = [useRef<THREE.Group>(null), useRef<THREE.Group>(null)];
-  const arms = [useRef<THREE.Group>(null), useRef<THREE.Group>(null)];
-  const last = useRef({ x: 0, z: 0, stride: 0 });
+  const playing = useRef<THREE.AnimationAction | null>(null);
+  const last = useRef({ x: 0, z: 0, wave: -1e9 });
+  const { actions } = useAnimations(clips, root);
+  useEffect(() => {
+    playing.current = null;
+  }, [actions]);
 
-  const parts = useMemo(() => {
-    // Built to be seen from above: the chest is tipped back so shirt and tie face
-    // you, with the belt, legs and shoes beyond it.
-    const chest = (g: THREE.BufferGeometry) => g.rotateX(0.85).translate(0, 1.08, 0.12);
-    const vee = new THREE.Shape([new THREE.Vector2(-0.14, 0.182), new THREE.Vector2(0.14, 0.182), new THREE.Vector2(0, -0.165)]);
-    const torso = weldPieces([
-      [chest(box(0.44, 0.36, 0.13, 0, 0, 0)), JACKET],
-      [chest(box(0.045, 0.39, 0.012, -0.095, 0.008, -0.072, 0, -0.38)), LAPEL],
-      [chest(box(0.045, 0.39, 0.012, 0.095, 0.008, -0.072, 0, 0.38)), LAPEL],
-      [chest(ball(0.012, 0, -0.17, -0.07)), '#2A1D14'],
-      [box(0.36, 0.045, 0.14, 0, 0.885, 0.07), '#1A120B'],
-      [box(0.065, 0.04, 0.015, 0, 0.885, -0.004), '#E0B45A'],
-    ]);
-    // Kept apart so the white stays white in the lamplight.
-    const front = weldPieces([[chest(new THREE.ShapeGeometry(vee).rotateY(Math.PI).translate(0, 0, -0.067)), SHIRT]]);
-    const tie = weldPieces([
-      [chest(box(0.042, 0.27, 0.008, 0, 0.0, -0.072)), TIE],
-      [chest(box(0.056, 0.04, 0.012, 0, 0.152, -0.074)), TIE],
-    ]);
-    const leg = weldPieces([
-      [rod(0.082, 0.062, LEG, 0, -LEG / 2, 0, 10), TROUSERS],
-      [box(0.014, LEG - 0.04, 0.014, 0, -LEG / 2, -0.074), '#8A6848'],
-    ]);
-    const shoe = weldPieces([
-      [ball(0.078, 0, 0, -0.08, 1, 0.66, 1.85), '#0B0807'],
-      [box(0.145, 0.022, 0.28, 0, -0.042, -0.07), '#050403'],
-      [ball(0.024, -0.02, 0.048, -0.14, 0.8, 0.35, 1.9), '#C9C2B8'],
-    ]);
-    const arm = weldPieces([
-      [rod(0.062, 0.046, 0.52, 0, -0.26, 0), JACKET],
-      [rod(0.044, 0.044, 0.035, 0, -0.535, 0), SHIRT],
-      [ball(0.048, 0, -0.6, 0, 0.8, 1.15, 0.6), SKIN],
-      [ball(0.016, 0.042, -0.585, -0.008, 1, 1.8, 1), SKIN],
-    ]);
-    return { torso, front, tie, leg, shoe, arm };
-  }, []);
+  // The card is pinned to the chest, so it rides with the jacket.
+  useEffect(() => {
+    const chest = body.getObjectByName('chest');
+    if (!chest) return;
+    const map = cardTexture(handle);
+    const card = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.047), new THREE.MeshBasicMaterial({ map, color: '#D8D2C4' }));
+    card.raycast = () => {};
+    body.updateWorldMatrix(true, true);
+    const local = new THREE.Matrix4().compose(
+      new THREE.Vector3(0.108, 1.215, 0.232),
+      // Lying on the chest, top away from you, so you read it looking down.
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.95, 0, Math.PI - 0.08)),
+      new THREE.Vector3(1, 1, 1),
+    );
+    // Placed in the model's own space, then handed to the bone.
+    const world = body.matrixWorld.clone().multiply(local);
+    chest.matrixWorld.clone().invert().multiply(world).decompose(card.position, card.quaternion, card.scale);
+    chest.add(card);
+    return () => {
+      card.removeFromParent();
+      card.geometry.dispose();
+      card.material.dispose();
+      map.dispose();
+    };
+  }, [body, handle]);
 
-  useFrame((state, delta) => {
+  useFrame((_, delta) => {
     const a = actorsRef.current;
     const group = root.current;
     if (!group) return;
     // The camera shots on the handler unit and the case screen have no you in them.
     group.visible = phase !== 'dive' && phase !== 'win' && phase !== 'case';
-    group.position.set(a.eye.x, 0, a.eye.z);
-    group.rotation.y = a.yaw;
+    const waving = performance.now() - a.waveAt < WAVE_SECONDS * 1000 && a.pitch > -0.6;
+    const behind = waving ? BEHIND_WAVING : BEHIND_EYES;
+    group.position.set(a.eye.x + Math.sin(a.yaw) * behind, 0, a.eye.z + Math.cos(a.yaw) * behind);
+    group.rotation.y = a.yaw + Math.PI;
 
     const moved = Math.hypot(a.eye.x - last.current.x, a.eye.z - last.current.z);
     const walking = moved > delta * 0.3 && moved < 0.5;
     last.current.x = a.eye.x;
     last.current.z = a.eye.z;
-    last.current.stride = walking ? last.current.stride + moved * 4.2 : 0;
-    const swing = Math.sin(last.current.stride) * 0.42;
-    legs.forEach((leg, i) => leg.current && (leg.current.rotation.x = STANCE + (i ? -swing : swing)));
-
-    const since = (performance.now() - a.waveAt) / 1000;
-    const waving = since < WAVE_SECONDS;
-    arms.forEach((arm, i) => {
-      if (!arm.current) return;
-      const up = i === 1 && waving;
-      const wantX = up ? 2.15 : (i ? swing : -swing) * 0.6;
-      arm.current.rotation.x += (wantX - arm.current.rotation.x) * Math.min(1, delta * 12);
-      arm.current.rotation.z = up ? Math.sin(state.clock.elapsedTime * 11) * 0.3 : (i ? 1 : -1) * 0.05;
-      // A waving arm is held out ahead, or the hand would fill the view.
-      const k = Math.min(1, delta * 12);
-      arm.current.position.x += ((i ? 1 : -1) * (up ? 0.36 : 0.3) - arm.current.position.x) * k;
-      arm.current.position.y += ((up ? 1.2 : 1.31) - arm.current.position.y) * k;
-      arm.current.position.z += ((up ? -0.36 : 0.14) - arm.current.position.z) * k;
-    });
+    const want = actions[walking ? 'walk' : 'idle'];
+    if (want) {
+      playAt(want, walking ? Math.min(1.7, moved / Math.max(delta, 0.001) / STRIDE_SPEED) : 1);
+      playing.current = crossfade(playing.current, want);
+    }
+    if (a.waveAt > last.current.wave) {
+      last.current.wave = a.waveAt;
+      if (performance.now() - a.waveAt < WAVE_SECONDS * 1000) {
+        actions.wave_you?.reset().setLoop(THREE.LoopOnce, 1).setEffectiveWeight(60).play();
+      }
+    }
   });
 
-  const cloth = <meshStandardMaterial vertexColors roughness={0.75} emissive="#1E120A" />;
   return (
     <group ref={root}>
-      <mesh geometry={parts.front} raycast={() => null}>
-        <meshStandardMaterial vertexColors roughness={0.6} emissive="#55504A" />
-      </mesh>
-      <mesh geometry={parts.tie} raycast={() => null}>
-        <meshStandardMaterial vertexColors roughness={0.5} />
-      </mesh>
-      <mesh geometry={parts.torso} raycast={() => null}>
-        <meshStandardMaterial vertexColors roughness={0.75} emissive="#201008" />
-      </mesh>
-      {[-0.115, 0.115].map((x, i) => (
-        <group key={x} ref={legs[i]} position={[x, 0.87, 0.02]} rotation-x={STANCE}>
-          <mesh geometry={parts.leg} raycast={() => null}>{cloth}</mesh>
-          {/* The shoe stays flat on the floor whatever the leg does. */}
-          <mesh geometry={parts.shoe} position={[0, -LEG, 0]} rotation-x={-STANCE} raycast={() => null}>
-            <meshStandardMaterial vertexColors metalness={0.55} roughness={0.18} />
-          </mesh>
-        </group>
-      ))}
-      {[-0.3, 0.3].map((x, i) => (
-        <group key={x} ref={arms[i]} position={[x, 1.31, 0.14]}>
-          <mesh geometry={parts.arm} raycast={() => null}>{cloth}</mesh>
-        </group>
-      ))}
+      <primitive object={body} />
+      <ContactShadow at={[0, 0.012, 0.05]} size={[0.7, 0.6]} />
     </group>
   );
 }

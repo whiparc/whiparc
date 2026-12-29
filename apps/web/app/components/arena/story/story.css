@@ -455,3 +455,40 @@
   margin: 0;
   padding-left: 18px;
 }
+
+/* Labels pinned over things in the scene, under the header and panels. */
+.st-pins {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.st-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+}
+
+.st-pin .st-tag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+
+/* Arcie's words sit over the numbered labels. */
+.st-pin:last-child {
+  z-index: 1;
+}
+
+.st-pin .st-bubble {
+  pointer-events: auto;
+}
+
+.st-sound {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

@@ -9,20 +9,20 @@ export interface Npc {
   room: RoomId;
   /** Where they walk, round and round. */
   path: Point[];
-  /** Shirt or coat, and hair or cap. */
-  coat: string;
-  hair: string;
+  /** Which of the built bodies they wear, and what their arms are doing. */
+  look: string;
+  carry: 'free' | 'hold' | 'porter';
 }
 
 export const NPCS: Npc[] = [
-  { name: 'Mabel', kind: 'clerk', room: 'office', coat: '#C9B48A', hair: '#2A1D14', path: [{ x: -2.4, z: 6.4 }, { x: 2.4, z: 6.4 }] },
-  { name: 'Porter Hollis', kind: 'porter', room: 'corridor', coat: '#2F4A38', hair: '#24352A', path: [{ x: -3.1, z: -5 }, { x: -3.1, z: -12.5 }] },
-  { name: 'Porter Ines', kind: 'porter', room: 'wing', coat: '#2F4A38', hair: '#24352A', path: [{ x: -4.5, z: -17 }, { x: -4.5, z: -23 }, { x: 4.5, z: -23 }, { x: 4.5, z: -17 }] },
-  { name: 'Otto', kind: 'clerk', room: 'records', coat: '#A8643C', hair: '#6B4A33', path: [{ x: -4.6, z: 2.2 }, { x: -8.8, z: 2.2 }, { x: -8.8, z: 6.4 }, { x: -4.6, z: 6.4 }] },
-  { name: 'Priya', kind: 'clerk', room: 'streak', coat: '#D8C9A8', hair: '#1A120B', path: [{ x: 4.6, z: 2.4 }, { x: 9, z: 2.4 }, { x: 9, z: 6.4 }] },
-  { name: 'Bartholomew', kind: 'clerk', room: 'scorers', coat: '#8A7560', hair: '#C9C1B0', path: [{ x: -2.8, z: 9.2 }, { x: 2.8, z: 9.2 }, { x: 2.8, z: 12.4 }, { x: -2.8, z: 12.4 }] },
-  { name: 'Wen', kind: 'clerk', room: 'profile', coat: '#B7A27A', hair: '#2A1D14', path: [{ x: -5.4, z: 9 }, { x: -10, z: 9 }, { x: -10, z: 13.4 }, { x: -5.4, z: 13.4 }] },
-  { name: 'Porter Sade', kind: 'porter', room: 'map', coat: '#2F4A38', hair: '#24352A', path: [{ x: 5, z: 9 }, { x: 10, z: 9 }, { x: 10, z: 13.4 }, { x: 5, z: 13.4 }] },
+  { name: 'Mabel', kind: 'clerk', room: 'office', look: 'typist_a', carry: 'hold', path: [{ x: -2.4, z: 6.4 }, { x: 2.4, z: 6.4 }] },
+  { name: 'Porter Hollis', kind: 'porter', room: 'corridor', look: 'porter_a', carry: 'porter', path: [{ x: -3.1, z: -5 }, { x: -3.1, z: -12.5 }] },
+  { name: 'Porter Ines', kind: 'porter', room: 'wing', look: 'porter_b', carry: 'porter', path: [{ x: -4.5, z: -17 }, { x: -4.5, z: -23 }, { x: 4.5, z: -23 }, { x: 4.5, z: -17 }] },
+  { name: 'Otto', kind: 'clerk', room: 'records', look: 'records_a', carry: 'hold', path: [{ x: -4.6, z: 2.2 }, { x: -8.8, z: 2.2 }, { x: -8.8, z: 6.4 }, { x: -4.6, z: 6.4 }] },
+  { name: 'Priya', kind: 'clerk', room: 'streak', look: 'runner_a', carry: 'free', path: [{ x: 4.6, z: 2.4 }, { x: 9, z: 2.4 }, { x: 9, z: 6.4 }] },
+  { name: 'Bartholomew', kind: 'clerk', room: 'scorers', look: 'records_b', carry: 'hold', path: [{ x: -2.8, z: 9.2 }, { x: 2.8, z: 9.2 }, { x: 2.8, z: 12.4 }, { x: -2.8, z: 12.4 }] },
+  { name: 'Wen', kind: 'clerk', room: 'profile', look: 'typist_b', carry: 'hold', path: [{ x: -5.4, z: 9 }, { x: -10, z: 9 }, { x: -10, z: 13.4 }, { x: -5.4, z: 13.4 }] },
+  { name: 'Porter Sade', kind: 'porter', room: 'map', look: 'porter_c', carry: 'porter', path: [{ x: 5, z: 9 }, { x: 10, z: 9 }, { x: 10, z: 13.4 }, { x: 5, z: 13.4 }] },
 ];
 
 /** What a clerk says on seeing you, by the hour on your own clock. */

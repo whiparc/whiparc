@@ -134,7 +134,7 @@ function Records({ data, actorsRef, still }: { data: OfficeRecords; actorsRef: R
       ))}
       <Cat at={[-9.95, 1.36, 4.4]} actorsRef={actorsRef} />
       <Papers at={[-6.2, 0.85, 3.8]} still={still} />
-      <TubeLight at={[-7, 3.4, 3.5]} still={still} />
+      <TubeLight at={[-7, 3.4, 3.5]} still={still} actorsRef={actorsRef} />
       <Fan at={[-4.5, 2.85, 1.25]} still={still} />
     </>
   );

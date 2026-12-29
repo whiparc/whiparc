@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
-import { Html, RoundedBox } from '@react-three/drei';
+import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import { jetBrainsMonoFont } from '../../../../fonts';
 import type { Point, Vec3 } from '../storyLogic';
@@ -161,27 +161,22 @@ export function Spot({ onPick, children }: { onPick: () => void; children: React
   );
 }
 
-/**
- * The boards' numbered label, pinned to an object. It stays in the page and is
- * only hidden: taking an in-scene label out again throws in React.
- */
-export function Marker({ at, num, label, text, shown, done, onPick }: { at: Vec3; num: number; label: string; text: string; shown: boolean; done?: boolean; onPick: () => void }) {
+/** The boards' numbered label. It stays in the page and is only hidden. */
+export function Marker({ num, label, text, shown, done, onPick }: { num: number; label: string; text: string; shown: boolean; done?: boolean; onPick: () => void }) {
   return (
-    <Html position={at} center zIndexRange={[30, 20]}>
-      <button
-        type="button"
-        className="st-tag"
-        hidden={!shown}
-        data-done={done}
-        aria-label={label}
-        onClick={(e) => {
-          e.stopPropagation();
-          onPick();
-        }}
-      >
-        <i>{num}</i>
-        <span>{text}</span>
-      </button>
-    </Html>
+    <button
+      type="button"
+      className="st-tag"
+      hidden={!shown}
+      data-done={done}
+      aria-label={label}
+      onClick={(e) => {
+        e.stopPropagation();
+        onPick();
+      }}
+    >
+      <i>{num}</i>
+      <span>{text}</span>
+    </button>
   );
 }

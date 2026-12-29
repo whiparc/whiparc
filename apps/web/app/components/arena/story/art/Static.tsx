@@ -36,7 +36,11 @@ function weldedMaterial(source: Flat, map: THREE.Texture | null): THREE.Material
       .replace('void main() {', 'attribute vec3 emit;\nvarying vec3 vEmit;\nvoid main() {\nvEmit = emit;');
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', 'varying vec3 vEmit;\nvoid main() {')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vEmit;');
+      .replace(
+        '#include <emissivemap_fragment>',
+        // Board light, plus a faint warm edge where surfaces turn away.
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vEmit;\ntotalEmissiveRadiance += diffuseColor.rgb * pow(1.0 - saturate(dot(normalize(vViewPosition), normal)), 3.0) * 0.35;',
+      );
   };
   material.customProgramCacheKey = () => 'welded';
   return material;

@@ -4,7 +4,7 @@
 
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { DESK_TOP, DESK_UNIT, HOTSPOTS, type Hotspot, type Vec3 } from '../storyLogic';
+import { DESK_TOP, LEARNINGS_CABINET, DESK_UNIT, HOTSPOTS, type Hotspot, type Vec3 } from '../storyLogic';
 import {
   BRASS,
   BRASS_LIGHT,
@@ -182,8 +182,8 @@ function Desk({ onPick }: { onPick: (id: Hotspot['id']) => void }) {
             <meshStandardMaterial color={BRASS} emissive={BRASS} emissiveIntensity={0.25} metalness={0.5} roughness={0.3} side={THREE.DoubleSide} />
           </mesh>
         </group>
-        <Glow at={[0.24, 0.48, 0.02]} size={[0.7, 0.5]} strength={0.45} />
-        <pointLight position={[0.28, 0.45, 0.1]} intensity={1.4} distance={2.5} color="#FFD9A0" />
+        <Glow at={[0.24, 0.52, 0.02]} size={[0.55, 0.4]} strength={0.3} />
+        <pointLight position={[0.26, 0.56, 0.08]} intensity={0.5} distance={2.5} color="#FFD9A0" />
       </group>
     </group>
   );
@@ -346,7 +346,7 @@ export function Office({
         <Cabinet at={[-2.75, 0, 1.0]} turn={0.55} label="PLANS" />
       </Spot>
       <Spot onPick={() => pick('learnings')}>
-        <Cabinet at={[2.75, 0, 1.0]} turn={-0.55} label="LEARNINGS" />
+        <Cabinet at={LEARNINGS_CABINET.at} turn={LEARNINGS_CABINET.turn} label="LEARNINGS" />
       </Spot>
 
       <Spot onPick={() => pick('calendar')}>

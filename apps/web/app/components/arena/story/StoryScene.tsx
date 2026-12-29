@@ -3,16 +3,19 @@
 // The world and you in it. The camera is your eyes: you walk the office, or
 // follow Arcie on foot. The rooms and people are in art/.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { FaceName } from '../arciePoses';
 import { Stamp, TubeNote } from './art/Ambient';
 import { Arcie3D } from './art/Arcie3D';
+import { CaseDrawer, Cheer, LampBeam } from './art/Cinema';
+import { Grade } from './art/Grade';
+import { KeyLight } from './art/Shadows';
+import { Soundscape } from './art/Soundscape';
 import { Npcs } from './art/Npcs';
 import { Office } from './art/Office';
-import { Marker } from './art/parts';
+import { Anchor, Projector, type Pins } from './art/pins';
 import { Player } from './art/Player';
 import { OfficeWalls, ROOM_TARGETS, Shell, SideRooms, type OfficeRecords } from './art/Rooms';
 import { Static } from './art/Static';
@@ -21,6 +24,8 @@ import { NPCS } from './people';
 import {
   ARCIE_HOME,
   BRIEF_SPOT,
+  CABINET_SPOT,
+  LEARNINGS_CABINET,
   CASE_01,
   CLUE_SPOTS,
   DESK_TOP,
@@ -75,6 +80,10 @@ export interface Actors {
   arcieWaveAt: number;
   petAt: number;
   stampAt: number;
+  /** When the stamp last hit the desk, to nudge the view. */
+  shakeAt: number;
+  /** How bright the failing tube light is, 0 to 1. */
+  tube: number;
   /** Where each clerk and porter is. */
   people: Point[];
 }
@@ -99,6 +108,8 @@ export function newActors(): Actors {
     arcieWaveAt: -1e9,
     petAt: -1e9,
     stampAt: -1e9,
+    shakeAt: -1e9,
+    tube: 1,
     people: NPCS.map((n) => ({ ...n.path[0] })),
   };
 }
@@ -106,6 +117,8 @@ export function newActors(): Actors {
 export interface SceneProps {
   actorsRef: RefObject<Actors>;
   phase: Phase;
+  /** The walk to the cabinet, before the lesson starts. */
+  filing: boolean;
   face: FaceName;
   talking: boolean;
   /** Arcie's words are still appearing, so their mouth moves. */
@@ -118,8 +131,10 @@ export interface SceneProps {
   found: ReadonlySet<Clue['id']>;
   solved: boolean;
   data: OfficeRecords;
-  /** What Arcie is saying, when it is shown above their head. */
-  bubble: ReactNode;
+  /** Your handle, for the card on your jacket. */
+  handle: string;
+  /** The page's labels, by anchor. */
+  pinsRef: RefObject<Pins>;
   reducedMotion: boolean;
   /** A touch screen: taps on things count, as there is no mouse to capture. */
   touch: boolean;
@@ -136,14 +151,16 @@ export interface SceneProps {
   onWaveBack: (npc: number) => void;
 }
 
-const EYE_HEIGHT = 1.65;
+const EYE_HEIGHT = 1.68;
 const WALK_SPEED = 2.6;
 const TURN_SPEED = 1.8;
 const LOOK = 0.0025;
 /** How far behind Arcie you walk. */
 const BEHIND = 2.1;
 const DIVE_SECONDS = 0.8;
-const PULL_BACK_SECONDS = 1.6;
+/** Board 11: hold on the pass, pull back, hold the wide shot, push in on Arcie. */
+const WIN = { pass: 0.4, pull: 0.8, wide: 1.2, push: 0.6 };
+const WIDE_SPOT: Point = { x: BRIEF_SPOT.x, z: BRIEF_SPOT.z + 1.1 };
 const SECTOR_LOOK: Vec3 = [0.15, 1.6, -25];
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -201,7 +218,7 @@ function Rig({
     camera.rotation.order = 'YXZ';
 
     const upright = state.size.width < state.size.height;
-    const fov = upright ? (phase === 'briefing' || phase === 'win' ? 92 : 80) : phase === 'briefing' || phase === 'win' ? 52 : 62;
+    const fov = upright ? (phase === 'briefing' || phase === 'win' ? 92 : 80) : phase === 'briefing' || phase === 'win' ? 52 : 70;
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -246,20 +263,27 @@ function Rig({
 
     if (phase === 'dive' || phase === 'win') {
       const s = shot.current;
-      const seconds = reducedMotion ? 0 : phase === 'dive' ? DIVE_SECONDS : PULL_BACK_SECONDS;
-      s.t = a.skipShot ? Number.MAX_SAFE_INTEGER : s.t + dt;
+      s.t = a.skipShot || reducedMotion ? Number.MAX_SAFE_INTEGER : s.t + dt;
       a.skipShot = false;
-      const k = seconds === 0 ? 1 : Math.min(1, s.t / seconds);
-      const smooth = k * k * (3 - 2 * k);
+      const eased = (t: number) => {
+        const k = clamp(t, 0, 1);
+        return k * k * (3 - 2 * k);
+      };
+      const k = Math.min(1, s.t / DIVE_SECONDS);
+      const smooth = eased(k);
       const [x, y, z] = a.unit;
       if (phase === 'dive') {
         v.eye.lerpVectors(s.from, v.at.set(x, y, z + 0.34), smooth);
         v.at.lerpVectors(s.fromLook, v.dir.set(x, y, z), Math.min(1, smooth * 2));
       } else {
-        // Back out of the unit to where you stood.
+        // Back out of the unit to a wide shot, then in toward Arcie.
         a.eye = { ...BRIEF_SPOT };
-        v.eye.lerpVectors(s.from, v.at.set(BRIEF_SPOT.x, EYE_HEIGHT, BRIEF_SPOT.z), smooth);
-        v.at.lerpVectors(s.fromLook, v.dir.set(...SECTOR_LOOK), smooth);
+        const back = eased((s.t - WIN.pass) / WIN.pull);
+        const push = eased((s.t - WIN.pass - WIN.pull - WIN.wide) / WIN.push);
+        v.eye.lerpVectors(s.from, v.at.set(WIDE_SPOT.x, EYE_HEIGHT + 0.15, WIDE_SPOT.z), back);
+        v.at.lerpVectors(s.fromLook, v.dir.set(...SECTOR_LOOK), back);
+        v.eye.lerp(v.dir.set(BRIEF_SPOT.x, EYE_HEIGHT, BRIEF_SPOT.z), push);
+        v.at.lerp(v.dir.set(a.arcie.x, surfaceAt(a.arcie) + 0.45, a.arcie.z), push * 0.45);
         const end = toward(BRIEF_SPOT, SECTOR_LOOK);
         a.yaw = end.yaw;
         a.pitch = end.pitch;
@@ -291,7 +315,9 @@ function Rig({
       // On an upright screen, look a little low so the desk clears the panels.
       at = upright ? [SECTOR_LOOK[0], 0.4, SECTOR_LOOK[2]] : SECTOR_LOOK;
     } else if (phase === 'learnings') {
-      at = [a.arcie.x, surfaceAt(a.arcie) + 0.45, a.arcie.z];
+      // A second's walk to the cabinet, looking at where the file comes up.
+      a.eye = stepAlong(a.eye, [CABINET_SPOT], WALK_SPEED * 1.2 * dt).pos;
+      at = [LEARNINGS_CABINET.at[0] - 0.3, upright ? 1.1 : 1.3, LEARNINGS_CABINET.at[2] + 0.35];
     }
 
     let yaw: number;
@@ -332,14 +358,18 @@ function Rig({
       pitch = a.pitch;
     }
 
+    // Board 9: 2.5 cm up and down, 1.2 cm side to side, two steps every 1.06 s.
     const moved = apart(from, a.eye);
-    stride.current = moved > 0.005 ? stride.current + moved * 4.2 : 0;
-    const bob = reducedMotion ? 0 : Math.abs(Math.sin(stride.current)) * 0.028;
-    v.eye.set(a.eye.x, EYE_HEIGHT + bob, a.eye.z);
+    stride.current = moved > 0.005 ? stride.current + (dt * Math.PI * 2) / 1.06 : 0;
+    const bob = reducedMotion ? 0 : (0.025 * (1 - Math.cos(2 * stride.current))) / 2;
+    const sway = reducedMotion ? 0 : 0.012 * Math.sin(stride.current);
+    v.eye.set(a.eye.x + Math.cos(a.yaw) * sway, EYE_HEIGHT + bob, a.eye.z - Math.sin(a.yaw) * sway);
     if (a.snap || reducedMotion) camera.position.copy(v.eye);
     else camera.position.lerp(v.eye, 1 - Math.exp(-dt * 14));
     a.snap = false;
-    camera.rotation.set(pitch, yaw, 0);
+    // The stamp lands: a two-pixel nudge.
+    const jolt = reducedMotion ? 0 : Math.max(0, 1 - (performance.now() - a.shakeAt) / 180);
+    camera.rotation.set(pitch - jolt * 0.006, yaw, 0);
 
     const on = aimAt([camera.position.x, camera.position.y, camera.position.z], yaw, pitch, targets(phase, room.current, a));
     if (on !== aimed.current) {
@@ -359,10 +389,15 @@ function Rig({
 }
 
 /** A lamp that moves to whichever side room you are in, so the count never changes. */
-function RoomLamp({ room }: { room: RoomId }) {
+function RoomLamp({ room, actorsRef }: { room: RoomId; actorsRef: RefObject<Actors> }) {
   const side = room === 'records' || room === 'streak' || room === 'scorers' || room === 'profile' || room === 'map';
   const { x0, x1, z0, z1 } = ROOMS[side ? room : 'scorers'].rect;
-  return <pointLight position={[(x0 + x1) / 2, 3.1, (z0 + z1) / 2]} intensity={side ? 16 : 6} color="#FFD9A0" />;
+  const light = useRef<THREE.PointLight>(null);
+  // In Records the light stutters with the failing tube.
+  useFrame(() => {
+    if (light.current) light.current.intensity = side ? 16 * (room === 'records' ? actorsRef.current.tube : 1) : 6;
+  });
+  return <pointLight ref={light} position={[(x0 + x1) / 2, 3.1, (z0 + z1) / 2]} color="#FFD9A0" />;
 }
 
 export function StoryScene(props: SceneProps) {
@@ -377,13 +412,14 @@ export function StoryScene(props: SceneProps) {
     <>
       <color attach="background" args={['#0E0B08']} />
       {/* A warm fill so shadows stay brown, then the lamps. */}
-      <hemisphereLight args={['#FFE2B8', '#3B2A1E', 1.15]} />
-      <directionalLight position={[2, 5, 6]} intensity={0.55} color="#FFD9A0" />
+      <hemisphereLight args={['#FFE2B8', '#5A3A24', touch ? 1.15 : 0.72]} />
+      {/* Phones keep the flat fill; elsewhere one lamp casts shadows. */}
+      {touch ? <directionalLight position={[2, 5, 6]} intensity={0.55} color="#FFD9A0" /> : <KeyLight room={room} />}
       <pointLight position={[-1.55, 3.1, -1.3]} intensity={5} color="#FFD9A0" />
       <pointLight position={[1.55, 3.1, -1.3]} intensity={5} color="#FFD9A0" />
       <pointLight position={[-2.45, 2.8, -9]} intensity={12} color="#FFD9A0" />
       <pointLight position={[0, 3.2, -21]} intensity={11} color={restored ? '#FFD9A0' : '#FFB080'} />
-      <RoomLamp room={room} />
+      <RoomLamp room={room} actorsRef={actorsRef} />
 
       <group visible={seen.has('office')}>
         <Static version={`${restored}-${props.solved}`}>
@@ -391,8 +427,11 @@ export function StoryScene(props: SceneProps) {
           <OfficeWalls />
         </Static>
         <Shell id="office" onFloor={floor} />
-        <Stamp actorsRef={actorsRef} />
-        <TubeNote still={reducedMotion} />
+        <Static>
+          <Stamp actorsRef={actorsRef} />
+          <TubeNote still={reducedMotion} />
+        </Static>
+        <LampBeam at={[-0.93, 1.42, 1.85]} actorsRef={actorsRef} still={reducedMotion} />
       </group>
       <group visible={seen.has('wing') || seen.has('corridor')}>
         <Static version={`${restored}`}>
@@ -408,15 +447,18 @@ export function StoryScene(props: SceneProps) {
         </Static>
       </group>
       <SideRooms seen={seen} data={data} actorsRef={actorsRef} still={reducedMotion} onFloor={floor} />
-      <Npcs actorsRef={actorsRef} seen={seen} reducedMotion={reducedMotion} onGreet={props.onGreet} onWaveBack={props.onWaveBack} />
+      <Suspense fallback={null}>
+        <Npcs actorsRef={actorsRef} seen={seen} reducedMotion={reducedMotion} onGreet={props.onGreet} onWaveBack={props.onWaveBack} />
+      </Suspense>
 
       {HOTSPOTS.map((h) => (
-        <Marker key={h.id} shown={phase === 'hub' && room === 'office'} at={h.at} num={h.num} label={h.label} text={h.tag} onPick={() => onHotspot(h)} />
+        <Anchor key={h.id} id={h.id} position={h.at} />
       ))}
-      {CASE_01.clues.map((c, i) => (
-        <Marker key={c.id} shown={phase === 'briefing'} at={CLUE_SPOTS[c.id]} num={i + 1} label={c.name} text={c.name} done={found.has(c.id)} onPick={() => onClue(c.id)} />
+      {CASE_01.clues.map((c) => (
+        <Anchor key={c.id} id={`clue:${c.id}`} position={CLUE_SPOTS[c.id]} />
       ))}
 
+      <Suspense fallback={null}>
       <Arcie3D
         actorsRef={actorsRef}
         phase={phase}
@@ -426,12 +468,18 @@ export function StoryScene(props: SceneProps) {
         celebrating={props.celebrating}
         reducedMotion={reducedMotion}
       >
-        <Html position={[0, 1.32, 0]} zIndexRange={[35, 31]}>
-          <div className="st-above">{props.bubble}</div>
-        </Html>
+        <Anchor id="bubble" position={[0, 1.22, 0]} />
       </Arcie3D>
-      <Player actorsRef={actorsRef} phase={phase} />
+      <Player actorsRef={actorsRef} phase={phase} handle={props.handle} />
+      </Suspense>
+      <Cheer phase={phase} at={[0, 0, -22]} still={reducedMotion} />
+      <CaseDrawer phase={phase} filing={props.filing} still={reducedMotion} />
+      <Soundscape actorsRef={actorsRef} phase={phase} />
       <Rig {...props} onRoom={setRoom} />
+      {/* After the camera has moved, so the labels do not trail it. */}
+      <Projector pinsRef={props.pinsRef} />
+      {/* Phones are spared the extra passes. */}
+      {!touch && <Grade actorsRef={actorsRef} phase={phase} still={reducedMotion} />}
     </>
   );
 }
