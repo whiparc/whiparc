@@ -194,7 +194,7 @@ function useBlink(enabled: boolean): 'open' | 'half' | 'closed' {
   return enabled ? phase : 'open';
 }
 
-const BROWS = {
+export const BROWS = {
   soft: 'M62 104 Q72 99 82 104 M90 104 Q100 99 110 104',
   raised: 'M62 102 Q72 95 82 101 M90 101 Q100 95 110 102',
   flat: 'M63 105 H81 M91 105 H109',

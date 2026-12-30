@@ -4,7 +4,7 @@ import { saveArcie, useArcieLive } from './arcieLive';
 import { useArcieStore } from './arcieStore';
 
 /** The mute button. Bubbles always show; the voice is off until turned on. */
-export function ArcieSound({ className }: { className: string }) {
+export function ArcieSound({ className, name = "Turn Arcie's voice on or off" }: { className: string; name?: string }) {
   const soundOn = useArcieStore((s) => s.soundOn);
   return (
     <button
@@ -16,7 +16,7 @@ export function ArcieSound({ className }: { className: string }) {
         if (useArcieLive.getState().token) void saveArcie({ voice_on: !soundOn });
       }}
       aria-pressed={soundOn}
-      aria-label="Turn Arcie's voice on or off"
+      aria-label={name}
     >
       <svg
         width="14"

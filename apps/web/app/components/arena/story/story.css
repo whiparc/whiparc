@@ -1,0 +1,494 @@
+.st-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #0e0b08;
+  color: #f4e8d0;
+}
+
+.st-canvas {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+}
+
+.st-flat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+}
+
+.st-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.st-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  pointer-events: none;
+}
+
+.st-top h1 {
+  margin: 0;
+  font: 700 18px/1.2 var(--font-display), sans-serif;
+}
+
+.st-top .st-row {
+  pointer-events: auto;
+}
+
+.st-button,
+.st-primary {
+  display: inline-block;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font: 700 12px/36px var(--font-mono-marketing), monospace;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.st-button {
+  background: rgba(26, 18, 11, 0.88);
+  border: 1px solid rgba(255, 106, 61, 0.45);
+  color: #ffd4b0;
+}
+
+.st-primary {
+  background: #ff6a3d;
+  border: 1px solid #ff6a3d;
+  color: #1a0f08;
+}
+
+.st-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.st-root :focus-visible {
+  outline: 2px solid #ffcf4a;
+  outline-offset: 2px;
+}
+
+.st-bottom {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(640px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.st-bottom > * {
+  pointer-events: auto;
+}
+
+.st-actions {
+  justify-content: center;
+}
+
+.st-bubble,
+.st-panel {
+  width: 100%;
+  padding: 12px 15px;
+  border-radius: 14px;
+  background: rgba(26, 18, 11, 0.92);
+  border: 1px solid rgba(255, 106, 61, 0.55);
+  color: #ffd4b0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.st-bubble b {
+  display: block;
+  margin-bottom: 4px;
+  color: #f59e0b;
+  font: 700 10px var(--font-mono-marketing), monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.st-panel p,
+.st-panel ol {
+  margin: 4px 0 0;
+}
+
+.st-panel ol {
+  padding-left: 18px;
+}
+
+.st-panel .st-row {
+  margin-top: 8px;
+}
+
+.st-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.st-note p {
+  flex: 1 1 100%;
+}
+
+.st-bubble {
+  cursor: pointer;
+}
+
+.st-bubble small {
+  display: block;
+  margin-top: 4px;
+  opacity: 0.6;
+  text-align: right;
+  font: 500 10px var(--font-mono-marketing), monospace;
+}
+
+.st-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.st-card ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+
+/* Labels and speech in the scene sit under the header and the panels. */
+.st-top,
+.st-bottom {
+  z-index: 40;
+}
+
+.st-fade {
+  z-index: 50;
+}
+
+.st-case {
+  z-index: 60;
+}
+
+.st-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px 3px 3px;
+  border-radius: 999px;
+  background: rgba(26, 18, 11, 0.92);
+  border: 1px solid rgba(255, 176, 138, 0.55);
+  color: #ffd4b0;
+  font: 700 11px var(--font-mono-marketing), monospace;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.st-tag[hidden] {
+  display: none;
+}
+
+.st-tag i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #ffcf4a;
+  color: #fff4e4;
+  font-style: normal;
+  line-height: 19px;
+  box-shadow: 0 0 10px rgba(255, 207, 74, 0.45);
+}
+
+.st-tag[data-done='true'] {
+  opacity: 0.6;
+}
+
+.st-above {
+  position: absolute;
+  bottom: 0;
+  width: min(270px, 40vw);
+  transform: translateX(-35%);
+}
+
+.st-file {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-self: flex-start;
+  width: min(430px, 100%);
+  color: #3a2a1e;
+  font: 500 12px/1.45 var(--font-mono-marketing), monospace;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  max-height: 30vh;
+  overflow: auto;
+}
+
+.st-file > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  background: #e9d3a3;
+}
+
+.st-file > div + div {
+  background: #f4e8d0;
+}
+
+.st-file span {
+  text-transform: uppercase;
+}
+
+.st-file em {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 1px 18px;
+  border: 3px solid #d9531e;
+  border-radius: 4px;
+  color: #d9531e;
+  font: 700 13px var(--font-mono-marketing), monospace;
+  font-style: normal;
+  text-transform: uppercase;
+  transform: rotate(-6deg);
+}
+
+.st-file ol {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.st-card {
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(440px, 100%);
+  padding: 18px 20px;
+  border-radius: 6px;
+  background: #f4e8d0;
+  color: #3a2a1e;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.st-card span {
+  font: 700 11px var(--font-mono-marketing), monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.st-card p {
+  margin: 0;
+  font: 600 18px/1.4 var(--font-display), sans-serif;
+}
+
+.st-fade {
+  position: absolute;
+  inset: 0;
+  background: #0a0906;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.st-fade[data-on='true'] {
+  opacity: 1;
+}
+
+.st-case {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: #0e0b08;
+}
+
+.st-case-bar {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* The card on its own, over the case screen. */
+.st-over {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(10, 9, 6, 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-fade {
+    transition: none;
+  }
+}
+
+/* The case file and the card sit bottom left, clear of Arcie. */
+@media (min-width: 900px) {
+  .st-bottom > .st-file,
+  .st-bottom > .st-card {
+    transform: translateX(calc(344px - 50vw));
+  }
+}
+
+.st-hint {
+  margin: 0;
+  color: #ffd4b0;
+  font: 500 11px var(--font-mono-marketing), monospace;
+  text-align: center;
+  text-shadow: 0 1px 4px #000;
+}
+
+.st-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Narrow screens keep the numbers and drop the words. */
+@media (max-width: 640px) {
+  .st-tag {
+    padding: 2px;
+  }
+
+  .st-tag span {
+    display: none;
+  }
+}
+
+/* The dot you aim with, and what it is on. */
+.st-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 38;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: #fff4e4;
+  box-shadow: 0 0 0 1px rgba(10, 9, 6, 0.8);
+  pointer-events: none;
+}
+
+.st-dot[data-on='true'] {
+  background: #ffcf4a;
+  box-shadow: 0 0 0 4px rgba(255, 207, 74, 0.35);
+}
+
+.st-prompt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(26, 18, 11, 0.92);
+  border: 1px solid rgba(255, 207, 74, 0.7);
+  color: #fff4e4;
+  font: 700 12px var(--font-mono-marketing), monospace;
+  cursor: pointer;
+}
+
+.st-prompt kbd {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #ffcf4a;
+  color: #1a0f08;
+  font: inherit;
+}
+
+.st-remark p {
+  margin: 0;
+}
+
+.st-remark b,
+.st-view > b {
+  display: block;
+  margin-bottom: 4px;
+  color: #f59e0b;
+  font: 700 10px var(--font-mono-marketing), monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.st-view {
+  max-height: 34vh;
+  overflow: auto;
+}
+
+.st-view ul,
+.st-view ol {
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* Labels pinned over things in the scene, under the header and panels. */
+.st-pins {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.st-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+}
+
+.st-pin .st-tag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+
+/* Arcie's words sit over the numbered labels. */
+.st-pin:last-child {
+  z-index: 1;
+}
+
+.st-pin .st-bubble {
+  pointer-events: auto;
+}
+
+.st-sound {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
