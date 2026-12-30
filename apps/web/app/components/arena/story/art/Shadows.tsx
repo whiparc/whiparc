@@ -9,7 +9,6 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ROOMS, type RoomId } from '../storyLogic';
 
-const HANG = 3.7;
 
 /** Solid things cast and take shadows; glows, glass and painted light do not. */
 function solid(object: THREE.Object3D) {
@@ -27,15 +26,17 @@ export function KeyLight({ room }: { room: RoomId }) {
   const light = useRef<THREE.SpotLight>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
   const next = useRef(0);
-  const { x0, x1, z0, z1 } = ROOMS[room].rect;
+  const { rect, level, height } = ROOMS[room];
+  const { x0, x1, z0, z1 } = rect;
+  const hang = level + Math.min(height - 0.3, 6);
   const x = (x0 + x1) / 2;
   // The office is long: light the desk end, where you spend your time.
   const z = room === 'office' ? 1 : (z0 + z1) / 2;
 
   useEffect(() => {
-    target.position.set(x, 0, z);
+    target.position.set(x, level, z);
     target.updateMatrixWorld();
-  }, [target, x, z]);
+  }, [target, x, level, z]);
 
   // Models and welded scenery arrive over time, so look again now and then.
   useFrame(({ clock }) => {
@@ -48,7 +49,7 @@ export function KeyLight({ room }: { room: RoomId }) {
     <>
       <spotLight
         ref={light}
-        position={[x + 2.6, HANG, z + (room === 'office' ? 0.3 : 0.8)]}
+        position={[x + 2.6, hang, z + (room === 'office' ? 0.3 : 0.8)]}
         target={target}
         angle={1.3}
         penumbra={0.8}
@@ -61,7 +62,7 @@ export function KeyLight({ room }: { room: RoomId }) {
         shadow-normalBias={0.025}
         shadow-radius={5}
         shadow-camera-near={0.3}
-        shadow-camera-far={16}
+        shadow-camera-far={24}
       />
       {/* Light coming back up off the boards. */}
       <directionalLight position={[0.4, -1, 0.6]} intensity={0.28} color="#D08A50" />

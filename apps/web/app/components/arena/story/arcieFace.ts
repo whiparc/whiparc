@@ -56,8 +56,8 @@ function mouth(g: CanvasRenderingContext2D, shape: MouthShape) {
   }
 }
 
-/** `mouthShut` closes a talking mouth, so speech flaps between the two. */
-export function drawFace(g: CanvasRenderingContext2D, name: FaceName, blinking: boolean, mouthShut: boolean) {
+/** Speech steps the mouth through shut, open and the face's own shape. */
+export function drawFace(g: CanvasRenderingContext2D, name: FaceName, blinking: boolean, lips: 'own' | 'shut' | 'open') {
   const face = FACES[name];
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = '#140D08';
@@ -66,5 +66,5 @@ export function drawFace(g: CanvasRenderingContext2D, name: FaceName, blinking: 
   g.translate(-SCREEN.x, -SCREEN.y);
   if ('brows' in face && face.brows) line(g, BROWS[face.brows], '#FFB08A', 2.6);
   if ('eyes' in face && face.eyes) eyes(g, face.eyes, blinking);
-  mouth(g, mouthShut ? 'smile' : face.mouth);
+  mouth(g, lips === 'shut' ? 'smile' : lips === 'open' ? 'talk' : face.mouth);
 }

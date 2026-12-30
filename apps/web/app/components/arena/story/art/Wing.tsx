@@ -224,22 +224,22 @@ export function Wing({
   onUnit: () => void;
   onFloor: (p: Point) => void;
 }) {
-  const floor = useMemo(() => planks('#2A1D14', [7, 2]), []);
+  const floor = useMemo(() => planks('#2A1D14', [10, 2]), []);
   return (
     <group>
       <Corridor onFloor={onFloor} />
 
-      <Floor x={0} z={-20} width={12} depth={10} map={floor} onFloor={onFloor} />
+      <Floor x={0} z={-20} width={18} depth={10} map={floor} onFloor={onFloor} />
       <mesh position={[0, 3.9, -20]} rotation={[Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[12, 10]} />
+        <planeGeometry args={[18, 10]} />
         <meshStandardMaterial color="#1C130D" roughness={1} />
       </mesh>
-      <PanelledWall from={[0, 0, -25]} width={12} turn={0} />
-      <PanelledWall from={[-6, 0, -20]} width={10} turn={Math.PI / 2} />
-      <PanelledWall from={[6, 0, -20]} width={10} turn={-Math.PI / 2} />
+      <PanelledWall from={[0, 0, -25]} width={18} turn={0} />
+      <PanelledWall from={[-9, 0, -20]} width={10} turn={Math.PI / 2} />
+      <PanelledWall from={[9, 0, -20]} width={10} turn={-Math.PI / 2} />
       {/* The wall you came through, either side of the sector door. */}
-      <PanelledWall from={[-4.85, 0, -15]} width={2.3} turn={Math.PI} />
-      <PanelledWall from={[2.4, 0, -15]} width={7.2} turn={Math.PI} />
+      <PanelledWall from={[-6.35, 0, -15]} width={5.3} turn={Math.PI} />
+      <PanelledWall from={[3.9, 0, -15]} width={10.2} turn={Math.PI} />
       <Block at={[-3.13, 1.25, -15]} size={[0.1, 2.5, 0.2]} color={BRASS} />
       <Block at={[-1.77, 1.25, -15]} size={[0.1, 2.5, 0.2]} color={BRASS} />
       <Block at={[-2.45, 2.5, -15]} size={[1.46, 0.1, 0.2]} color={BRASS} />

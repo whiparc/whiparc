@@ -6,23 +6,33 @@ import type { Point, RoomId } from './storyLogic';
 export interface Npc {
   name: string;
   kind: 'clerk' | 'porter';
+  /** Left out on a phone. */
+  extra?: boolean;
   room: RoomId;
   /** Where they walk, round and round. */
   path: Point[];
   /** Which of the built bodies they wear, and what their arms are doing. */
   look: string;
-  carry: 'free' | 'hold' | 'porter';
+  carry: 'free' | 'hold' | 'case' | 'push';
 }
 
 export const NPCS: Npc[] = [
-  { name: 'Mabel', kind: 'clerk', room: 'office', look: 'typist_a', carry: 'hold', path: [{ x: -2.4, z: 6.4 }, { x: 2.4, z: 6.4 }] },
-  { name: 'Porter Hollis', kind: 'porter', room: 'corridor', look: 'porter_a', carry: 'porter', path: [{ x: -3.1, z: -5 }, { x: -3.1, z: -12.5 }] },
-  { name: 'Porter Ines', kind: 'porter', room: 'wing', look: 'porter_b', carry: 'porter', path: [{ x: -4.5, z: -17 }, { x: -4.5, z: -23 }, { x: 4.5, z: -23 }, { x: 4.5, z: -17 }] },
-  { name: 'Otto', kind: 'clerk', room: 'records', look: 'records_a', carry: 'hold', path: [{ x: -4.6, z: 2.2 }, { x: -8.8, z: 2.2 }, { x: -8.8, z: 6.4 }, { x: -4.6, z: 6.4 }] },
-  { name: 'Priya', kind: 'clerk', room: 'streak', look: 'runner_a', carry: 'free', path: [{ x: 4.6, z: 2.4 }, { x: 9, z: 2.4 }, { x: 9, z: 6.4 }] },
-  { name: 'Bartholomew', kind: 'clerk', room: 'scorers', look: 'records_b', carry: 'hold', path: [{ x: -2.8, z: 9.2 }, { x: 2.8, z: 9.2 }, { x: 2.8, z: 12.4 }, { x: -2.8, z: 12.4 }] },
-  { name: 'Wen', kind: 'clerk', room: 'profile', look: 'typist_b', carry: 'hold', path: [{ x: -5.4, z: 9 }, { x: -10, z: 9 }, { x: -10, z: 13.4 }, { x: -5.4, z: 13.4 }] },
-  { name: 'Porter Sade', kind: 'porter', room: 'map', look: 'porter_c', carry: 'porter', path: [{ x: 5, z: 9 }, { x: 10, z: 9 }, { x: 10, z: 13.4 }, { x: 5, z: 13.4 }] },
+  { name: 'Mabel', kind: 'clerk', room: 'office', look: 'typist', carry: 'hold', path: [{ x: -7, z: 13 }, { x: 7, z: 13 }] },
+  { name: 'Porter Hollis', kind: 'porter', room: 'corridor', look: 'porter', carry: 'hold', path: [{ x: -3.1, z: -5 }, { x: -3.1, z: -12.5 }] },
+  { name: 'Porter Ines', kind: 'porter', room: 'wing', look: 'porter', carry: 'hold', path: [{ x: -4.5, z: -17 }, { x: -4.5, z: -23 }, { x: 4.5, z: -23 }, { x: 4.5, z: -17 }] },
+  { name: 'Odette', kind: 'clerk', room: 'archives', look: 'archivist', carry: 'push', path: [{ x: -15, z: 1 }, { x: -23, z: 1 }, { x: -23, z: 5 }, { x: -15, z: 5 }] },
+  { name: 'Priya', kind: 'clerk', room: 'transit', look: 'traveller_f', carry: 'case', path: [{ x: -10, z: 25 }, { x: 4, z: 25 }, { x: 4, z: 28.5 }, { x: -10, z: 28.5 }] },
+  { name: 'Bartholomew', kind: 'clerk', room: 'theater', look: 'clerk_m', carry: 'hold', path: [{ x: 21, z: 2 }, { x: 25.2, z: 2 }, { x: 25.2, z: 10 }, { x: 21, z: 10 }] },
+  { name: 'Wen', kind: 'clerk', room: 'intake', look: 'typist', carry: 'hold', path: [{ x: -26, z: 21 }, { x: -20, z: 21 }, { x: -20, z: 28 }, { x: -26, z: 28 }] },
+  { name: 'Porter Sade', kind: 'porter', room: 'sorting', look: 'porter', carry: 'hold', path: [{ x: -30, z: 41.5 }, { x: -20, z: 41.5 }, { x: -20, z: 49 }, { x: -30, z: 49 }] },
+  { name: 'Nils', kind: 'porter', room: 'repair', look: 'tinker', carry: 'free', path: [{ x: 20, z: 24 }, { x: 22.5, z: 28 }, { x: 31, z: 28 }, { x: 22.5, z: 28 }] },
+  { name: 'Dot', kind: 'clerk', room: 'canteen', look: 'server', carry: 'hold', path: [{ x: -5, z: 43 }, { x: 5, z: 43 }, { x: 5, z: 46 }, { x: -5, z: 46 }] },
+  { name: 'Warden Ambrose', kind: 'clerk', room: 'quarantine', look: 'elder', carry: 'hold', path: [{ x: 28.5, z: 40 }, { x: 28.5, z: 49 }] },
+  { name: 'Clerk Juno', kind: 'clerk', room: 'review', look: 'clerk_f', carry: 'hold', path: [{ x: 18, z: -20.5 }, { x: 26, z: -20.5 }, { x: 26, z: -15 }, { x: 18, z: -15 }] },
+  { name: 'Stargazer Pim', kind: 'clerk', room: 'observatory', look: 'member_brown', carry: 'free', path: [{ x: -26, z: -15.5 }, { x: -26, z: -22 }] },
+  // Travellers passing through.
+  { name: 'Mr Finch', kind: 'clerk', room: 'transit', look: 'traveller_m', carry: 'case', extra: true, path: [{ x: -9, z: 26.6 }, { x: 2, z: 26.6 }] },
+  { name: 'Mrs Adair', kind: 'clerk', room: 'office', look: 'traveller_f', carry: 'case', extra: true, path: [{ x: -6, z: 4.8 }, { x: 6, z: 4.8 }] },
 ];
 
 /** What a clerk says on seeing you, by the hour on your own clock. */

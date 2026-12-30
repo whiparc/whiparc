@@ -9,13 +9,13 @@ import { useArcieStore } from '../../arcieStore';
 import type { Actors, Phase } from '../StoryScene';
 import { audio, fromEar, hear, hum, play, silence, type Loop } from '../sfx';
 
-const FANS: [number, number][] = [[-4.5, 1.25], [7.5, 7.66], [-4.9, -24.95]];
-const TUBE: [number, number] = [-7, 3.5];
+const FANS: [number, number][] = [[-14, -0.8], [-9, 19.1], [30, 19.1], [8, 38.1], [20, 51.9], [-4.9, -24.95]];
+const TUBE: [number, number] = [-19, 3.3];
 
 export function Soundscape({ actorsRef, phase }: { actorsRef: RefObject<Actors>; phase: Phase }) {
   const soundOn = useArcieStore((s) => s.soundOn);
   const loops = useRef<{ fan: Loop; tube: Loop } | null>(null);
-  const was = useRef({ x: 0, z: 0, walked: 0, arcie: 0, shake: -1e9, pet: -1e9, phase: 'hub' as Phase });
+  const was = useRef({ x: 0, z: 0, walked: 0, arcie: 0, pass: -1e9, shake: -1e9, pet: -1e9, phase: 'hub' as Phase });
 
   // Audio may only start from a click or a key.
   useEffect(() => {
@@ -61,6 +61,10 @@ export function Soundscape({ actorsRef, phase }: { actorsRef: RefObject<Actors>;
     }
     if (a.shakeAt !== w.shake) {
       w.shake = a.shakeAt;
+      play('stamp');
+    }
+    if (a.passAt !== w.pass) {
+      w.pass = a.passAt;
       play('stamp');
     }
     if (a.petAt !== w.pet) {

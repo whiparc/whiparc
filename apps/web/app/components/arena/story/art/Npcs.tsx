@@ -1,6 +1,6 @@
 'use client';
 
-// Clerks and porters going about their rounds. They stop for you, turn their
+// Staff and travellers going about their rounds. They stop for you, turn their
 // heads to you, greet you, and whoever you are facing waves back.
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
@@ -9,18 +9,21 @@ import { useAnimations, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { NPCS, type Npc } from '../people';
-import { roomOf, stepAlong, type RoomId } from '../storyLogic';
+import { floorY, roomOf, stepAlong, type RoomId } from '../storyLogic';
 import type { Actors } from '../StoryScene';
 import { DRACO, PEOPLE_URL, RIGHT_ARM, clothMaterial, crossfade, onlyBones, openMouth, playAt } from './models';
 import { ContactShadow } from './parts';
 
 const SPEED = 0.75;
 /** Metres a second the walk clips cover, from their step length and time. */
-const STRIDE_SPEED = { walk: 1.4, walk_hold: 1.4, walk_porter: 1.25 };
+const STRIDE_SPEED = { walk: 1.4, walk_hold: 1.4, walk_case: 1.4, walk_push: 1.05 };
+/** Metres within which a walker is drawn in full. */
+const NEAR = 7;
 const CLIPS = {
   free: ['idle', 'walk'],
   hold: ['idle_hold', 'walk_hold'],
-  porter: ['idle_porter', 'walk_porter'],
+  case: ['idle_case', 'walk_case'],
+  push: ['idle_push', 'walk_push'],
 } as const;
 /** Seconds before the same person greets you again. */
 const GREET_AGAIN = 35;
@@ -41,35 +44,38 @@ function Person({
   npc,
   index,
   actorsRef,
-  visible,
   reducedMotion,
+  phone,
   onGreet,
   onWaveBack,
 }: {
   npc: Npc;
   index: number;
   actorsRef: RefObject<Actors>;
-  visible: boolean;
   reducedMotion: boolean;
+  phone: boolean;
   onGreet: (i: number) => void;
   onWaveBack: (i: number) => void;
 }) {
   const gltf = useGLTF(PEOPLE_URL, DRACO);
-  // One skeleton each, and only this person's body out of the nine.
+  // One skeleton each, and only this person's two bodies: full and light.
   const [body] = useState(() => {
     const copy = clone(gltf.scene) as THREE.Group;
     const material = clothMaterial();
     const others: THREE.Object3D[] = [];
     let mesh: THREE.SkinnedMesh | null = null;
+    let light: THREE.SkinnedMesh | null = null;
     copy.traverse((o) => {
       if (!(o as THREE.SkinnedMesh).isSkinnedMesh) return;
-      if (o.name !== npc.look) return void others.push(o);
-      mesh = o as THREE.SkinnedMesh;
-      mesh.material = material;
-      mesh.raycast = () => {};
+      const skinned = o as THREE.SkinnedMesh;
+      if (o.name === npc.look) mesh = skinned;
+      else if (o.name === `${npc.look}_lod`) light = skinned;
+      else return void others.push(o);
+      skinned.material = material;
+      skinned.raycast = () => {};
     });
     others.forEach((o) => o.removeFromParent());
-    return { copy, mesh: mesh as THREE.SkinnedMesh | null, head: copy.getObjectByName('head') ?? null };
+    return { copy, mesh: mesh as THREE.SkinnedMesh | null, light: light as THREE.SkinnedMesh | null, head: copy.getObjectByName('head') ?? null };
   });
   const clips = useMemo(() => gltf.animations.map((c) => (c.name === 'wave' ? onlyBones(c, RIGHT_ARM) : c)), [gltf]);
   const root = useRef<THREE.Group>(null);
@@ -146,7 +152,11 @@ function Person({
 
     const group = root.current;
     if (!group) return;
-    group.position.set(here.x, 0, here.z);
+    // The full body close to, the light one further off and on phones.
+    const close = !phone && far < NEAR;
+    showAs(body.mesh, close);
+    showAs(body.light, !close);
+    group.position.set(here.x, floorY(here), here.z);
     const turn = Math.atan2(Math.sin(me.heading - group.rotation.y), Math.cos(me.heading - group.rotation.y));
     group.rotation.y += turn * Math.min(1, dt * 7);
 
@@ -163,11 +173,16 @@ function Person({
   });
 
   return (
-    <group ref={root} visible={visible}>
+    <group ref={root}>
       <primitive object={body.copy} />
       <ContactShadow at={[0, 0.015, 0]} size={[0.75, 0.6]} />
     </group>
   );
+}
+
+/** Shows or hides a body. Called every frame, outside React's render. */
+function showAs(mesh: THREE.SkinnedMesh | null, on: boolean) {
+  if (mesh) mesh.visible = on;
 }
 
 export function Npcs({
@@ -180,11 +195,11 @@ export function Npcs({
   onGreet: (i: number) => void;
   onWaveBack: (i: number) => void;
 }) {
+  const [phone] = useState(() => window.matchMedia('(pointer: coarse)').matches);
   return (
     <>
-      {NPCS.map((npc, i) => (
-        <Person key={npc.name} npc={npc} index={i} visible={seen.has(npc.room)} {...props} />
-      ))}
+      {/* Only the people in spaces that are built, and fewer on a phone. */}
+      {NPCS.map((npc, i) => seen.has(npc.room) && !(phone && npc.extra) && <Person key={npc.name} npc={npc} index={i} phone={phone} {...props} />)}
     </>
   );
 }

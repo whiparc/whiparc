@@ -379,6 +379,69 @@ def arcie():
             pose[f'foot.{s}'] = still(turn(x=-0.3 * hop))
         return pose
 
+    def sit_pose(p):
+        """On the edge of a desk: legs out and over, swinging a little."""
+        a = TAU * p
+        pose = rest(p)
+        for s, side, q in (('L', 1, 0.0), ('R', -1, math.pi)):
+            pose[f'leg_up.{s}'] = still(turn(x=-1.45, y=-side * 0.06))
+            pose[f'leg_low.{s}'] = still(turn(x=1.35 + 0.28 * math.sin(a + q)))
+            pose[f'foot.{s}'] = still(turn(x=0.1))
+            pose[f'arm_up.{s}'] = still(turn(x=0.25, y=-side * 0.1))
+        return pose
+
+    def stand_up(p):
+        """From the desk to the feet: a lean forward, a push, settle."""
+        k = p * p * (3 - 2 * p) if p < 1 else 1.0
+        push = math.sin(math.pi * min(1, p))
+        a_pose, b_pose = sit_pose(0.0), rest(0.0)
+        pose = {}
+        for bone, (rotation, move) in b_pose.items():
+            other = a_pose.get(bone, (Quaternion(), None))
+            pose[bone] = (other[0].slerp(rotation, k), move)
+        pose['body'] = (turn(x=0.35 * push), (0, -0.04 * push, 0.05 * push))
+        for s, side in (('L', 1), ('R', -1)):
+            pose[f'arm_up.{s}'] = still(turn(x=0.25 - 0.9 * push, y=-side * 0.2))
+        return pose
+
+    def point(p):
+        a = TAU * p
+        pose = rest(p)
+        pose['body'] = (turn(z=-0.18, y=0.05), (0, 0, 0.008 * math.sin(a)))
+        pose['arm_up.R'] = still(turn(y=0.95, z=0.55 + 0.06 * math.sin(2 * a)))
+        pose['arm_low.R'] = still(turn(y=0.3 + 0.08 * math.sin(2 * a)))
+        pose['hand.R'] = still(turn(y=0.2))
+        pose['arm_up.L'] = still(turn(y=0.35))
+        pose['arm_low.L'] = still(turn(y=-0.9, x=-0.3))
+        return pose
+
+    def lean(p):
+        """An elbow on the counter, one foot crossed over the other."""
+        a = TAU * p
+        pose = rest(p)
+        pose['body'] = (turn(y=-0.17), (-0.03, 0, 0.008 * math.sin(a)))
+        pose['arm_up.L'] = still(turn(y=-0.45, x=-0.2))
+        pose['arm_low.L'] = still(turn(x=-0.9))
+        pose['arm_up.R'] = still(turn(y=-0.25))
+        pose['arm_low.R'] = still(turn(y=-1.0, x=-0.2))
+        pose['leg_up.R'] = still(turn(y=-0.3, x=-0.12))
+        pose['leg_low.R'] = still(turn(y=-0.18, x=0.35))
+        return pose
+
+    def nod(p):
+        """Small things he does while waiting: a look about and an antenna twitch."""
+        a = TAU * p
+        pose = rest(p)
+        pose['body'] = (turn(z=0.28 * math.sin(a), x=0.05 * math.sin(2 * a)), (0, 0, 0.01 * math.sin(2 * a)))
+        pose['ant.L'] = still(turn(y=0.3 * max(0, math.sin(3 * a))))
+        pose['ant.R'] = still(turn(y=-0.3 * max(0, math.sin(3 * a + 2))))
+        return pose
+
+    clip(armature, 'sit', 2.4, sit_pose, 20)
+    clip(armature, 'stand_up', 0.8, stand_up, 16)
+    clip(armature, 'point', 2.0, point, 20)
+    clip(armature, 'lean', 3.0, lean, 20)
+    clip(armature, 'look', 3.6, nod, 24)
     clip(armature, 'idle', 2.6, rest, 16)
     clip(armature, 'walk', 0.56, walk, 16)
     clip(armature, 'wave', 1.0, wave, 20)
@@ -454,146 +517,368 @@ def arms(b, sleeve, cuff, skin, glove=None, fore=None, fingers=False):
                 b.limb((x * 0.264, y, 0.768), (x * 0.264, y * 1.15, 0.768 - long), [0.0115, 0.009], hand, f'hand.{s}', sides=6, rings=3)
 
 
-def head(b, skin, mouth='#5E2A22', brow='#2A1D14'):
-    b.limb((0, 0, 1.45), (0, 0, 1.53), [0.047, 0.044], skin, along((0, 0, 1.44), (0, 0, 1.56), [(0.55, 'neck', 'head')], 0.02), rings=4)
-    b.ball((0, 0, 1.655), (0.13, 0.122, 0.14), skin, 'head', 14, 10)
+def surface(b, centre, rx, ry, rz, low, colour, weight, sides=22, rings=7, high=math.pi / 2):
+    """A shell over an ellipsoid from a hairline, low(front) in metres above its
+    centre, up to the crown. front runs from -1 (back of the head) to 1 (face)."""
+    c = Vector(centre)
+    verts, faces = [], []
+    for i in range(sides):
+        a = TAU * i / sides
+        bottom = math.asin(max(-0.98, min(0.98, low(-math.sin(a)) / rz)))
+        for r in range(rings + 1):
+            p = bottom + (high - bottom) * r / rings
+            verts.append(c + Vector((math.cos(a) * math.cos(p) * rx, math.sin(a) * math.cos(p) * ry, math.sin(p) * rz)))
+    n = rings + 1
+    for i in range(sides):
+        j = (i + 1) % sides
+        for r in range(rings):
+            faces.append([i * n + r, j * n + r, j * n + r + 1, i * n + r + 1])
+    return b.add(verts, faces, colour, weight)
+
+
+def line(back, side, front):
+    return lambda f: side + (front - side) * max(0.0, f) ** 1.5 + (back - side) * max(0.0, -f)
+
+
+def shade(hexa, k):
+    return '#' + ''.join(f'{max(0, min(255, round(int(hexa[i:i + 2], 16) * k))):02x}' for i in (1, 3, 5))
+
+
+HEAD = Vector((0, 0, 1.672))
+
+
+def face(b, skin, brow, lips):
+    """A round head with a soft jaw, big glossy eyes, brows, nose and a smile."""
+    b.limb((0, 0, 1.45), (0, 0, 1.55), [0.052, 0.048], skin, along((0, 0, 1.44), (0, 0, 1.57), [(0.55, 'neck', 'head')], 0.02), rings=4)
+    jaw = [(-0.138, 0.048, 0.050, -0.030), (-0.118, 0.092, 0.092, -0.020), (-0.082, 0.124, 0.118, -0.010), (-0.035, 0.144, 0.136, -0.002), (0.02, 0.150, 0.146, 0.0), (0.078, 0.144, 0.142, 0.002), (0.128, 0.114, 0.114, 0.004), (0.158, 0.062, 0.062, 0.004)]
+    b.loft([((0, y, HEAD.z + z), rx, ry, (0, 0, 1)) for z, rx, ry, y in jaw], skin, 'head', 22)
     for x in (-1, 1):
-        b.ball((x * 0.127, 0.008, 1.645), (0.02, 0.014, 0.03), skin, 'head', 8, 6)
-        b.ball((x * 0.046, -0.114, 1.668), (0.021, 0.012, 0.025), '#F6EEDC', 'head', 10, 8)
-        b.ball((x * 0.044, -0.126, 1.666), (0.012, 0.007, 0.015), '#1A0F08', 'head', 10, 8)
-        b.ball((x * 0.04, -0.132, 1.673), (0.0035, 0.002, 0.004), '#FFFFFF', 'head', 6, 4)
-        b.block((x * 0.047, -0.118, 1.704), (0.04, 0.012, 0.009), brow, 'head', bevel=0.004, turn=Matrix.Rotation(x * 0.14, 3, 'Y'))
-        b.ball((x * 0.073, -0.096, 1.618), (0.02, 0.01, 0.014), '#C4795C', 'head', 8, 5)
-    b.ball((0, -0.128, 1.63), (0.016, 0.018, 0.02), skin, 'head', 8, 6)
-    lips = b.ball((0, -0.116, 1.59), (0.024, 0.01, 0.007), mouth, 'head', 10, 6)
-    for v in lips:
-        if b.verts[v].z < 1.5895:
-            b.mouth.append((v, -0.022))
+        b.ball((x * 0.148, 0.012, 1.655), (0.022, 0.018, 0.036), skin, 'head', 8, 6)
+        b.ball((x * 0.052, -0.122, 1.676), (0.030, 0.022, 0.034), '#FBF4E6', 'head', 14, 10)
+        b.ball((x * 0.050, -0.1415, 1.674), (0.019, 0.006, 0.022), '#6B3F22', 'head', 12, 8)
+        b.ball((x * 0.050, -0.1465, 1.674), (0.0105, 0.003, 0.0125), '#140B06', 'head', 10, 6)
+        b.ball((x * 0.044, -0.1495, 1.683), (0.0048, 0.002, 0.0055), '#FFFFFF', 'head', 6, 4)
+        # The upper lid, and a brow lifted at the middle.
+        b.limb((x * 0.022, -0.139, 1.701), (x * 0.052, -0.147, 1.711), [0.0045, 0.0055], shade(skin, 0.82), 'head', sides=6, rings=3)
+        b.limb((x * 0.052, -0.147, 1.711), (x * 0.083, -0.134, 1.697), [0.0055, 0.004], shade(skin, 0.82), 'head', sides=6, rings=3)
+        b.limb((x * 0.022, -0.141, 1.731), (x * 0.055, -0.147, 1.741), [0.0065, 0.0075], brow, 'head', sides=6, rings=3)
+        b.limb((x * 0.055, -0.147, 1.741), (x * 0.088, -0.131, 1.729), [0.0075, 0.004], brow, 'head', sides=6, rings=3)
+        b.ball((x * 0.092, -0.108, 1.628), (0.026, 0.014, 0.018), shade(skin, 0.95).replace(shade(skin, 0.95)[3:5], shade(skin, 0.80)[3:5]), 'head', 8, 5)
+    b.ball((0, -0.146, 1.642), (0.021, 0.024, 0.021), shade(skin, 0.96), 'head', 10, 8)
+    # A smile, with the lower lip dropping when they talk.
+    pts = [Vector((x, -0.136 + 2.6 * x * x, 1.597 + 9.0 * x * x)) for x in (-0.040, -0.022, 0.0, 0.022, 0.040)]
+    for p, q in zip(pts, pts[1:]):
+        b.limb(p, q, [0.0048, 0.0048], lips, 'head', sides=5, rings=2)
+    lower = b.ball((0, -0.131, 1.589), (0.024, 0.008, 0.008), shade(lips, 1.15), 'head', 10, 6)
+    for v in lower:
+        b.mouth.append((v, -0.02))
 
 
-def hair(b, colour, style):
+def hairdo(b, style, colour):
+    c = (0, 0.008, 1.682)
     if style == 'bald':
-        b.ball((0, 0.035, 1.70), (0.138, 0.11, 0.10), colour, 'head', 12, 8)
-    elif style == 'bun':
-        b.ball((0, 0.02, 1.715), (0.14, 0.135, 0.095), colour, 'head', 12, 8)
-        b.ball((0, 0.015, 1.83), (0.06, 0.06, 0.052), colour, 'head')
-        b.limb((-0.075, -0.01, 1.815), (0.085, 0.02, 1.86), [0.008, 0.008], '#E0B45A', 'head', sides=6, rings=3)
+        surface(b, c, 0.157, 0.155, 0.17, line(-0.075, -0.02, 0.2), colour, 'head', rings=3, high=0.25)
+        return
+    if style == 'bob':
+        surface(b, c, 0.172, 0.168, 0.182, line(-0.12, -0.115, 0.098), colour, 'head', rings=9)
+        return
+    long = line(-0.09, -0.025, 0.1) if style in ('bun', 'pony') else line(-0.075, 0.0, 0.1)
+    surface(b, c, 0.161, 0.159, 0.178, long, colour, 'head')
+    if style == 'part':
+        b.ball((0.028, -0.085, 1.822), (0.105, 0.075, 0.042), colour, 'head', 14, 8)
+        b.ball((-0.085, -0.062, 1.808), (0.055, 0.06, 0.038), colour, 'head', 10, 6)
+    if style == 'quiff':
+        b.ball((0, -0.092, 1.835), (0.085, 0.07, 0.052), colour, 'head', 14, 8)
+    if style == 'bun':
+        b.ball((0, 0.085, 1.845), (0.075, 0.075, 0.066), colour, 'head', 12, 9)
+    if style == 'pony':
+        b.limb((0, 0.14, 1.75), (0, 0.205, 1.54), [0.052, 0.062, 0.02], colour, 'head', sides=10, rings=7)
+    if style == 'curls':
+        for i in range(44):
+            up = 1 - (i + 0.5) / 44 * 0.95
+            a = i * 2.39996
+            r = math.sqrt(max(0.0, 1 - up * up))
+            p = Vector((math.cos(a) * r * 0.155, math.sin(a) * r * 0.155 + 0.01, 1.69 + up * 0.165))
+            if p.y < -0.06 and p.z < 1.775:
+                continue
+            b.ball(p, (0.042, 0.042, 0.038), colour, 'head', 7, 5)
 
 
-def glasses(b, frame, cat=False):
+def hat(b, style, colour):
+    dark = shade(colour, 0.6)
+    if style == 'pith':
+        b.ball((0, 0.006, 1.815), (0.172, 0.18, 0.11), colour, 'head', 22, 10)
+        b.loft([((0, 0.006, z), rx, ry, (0, 0, 1)) for z, rx, ry in ((1.79, 0.21, 0.235), (1.805, 0.205, 0.23))], colour, 'head', 24)
+        b.loft([((0, 0.006, z), 0.172, 0.18, (0, 0, 1)) for z in (1.818, 1.84)], dark, 'head', 22, caps=False)
+    if style == 'jester':
+        b.ball((0, 0.006, 1.83), (0.15, 0.15, 0.08), colour, 'head', 20, 8)
+        b.loft([((0, 0.006, z), 0.164, 0.164, (0, 0, 1)) for z in (1.785, 1.82)], colour, 'head', 22, caps=False)
+        b.limb((0.09, 0.02, 1.86), (0.17, 0.05, 2.0), [0.022, 0.006], '#F4F1EA', 'head', sides=8, rings=5)
+    if style == 'flat':
+        b.ball((0, 0.004, 1.805), (0.172, 0.175, 0.062), colour, 'head', 20, 8)
+        b.block((0, -0.168, 1.792), (0.17, 0.085, 0.018), dark, 'head', bevel=0.008)
+        b.ball((0, -0.01, 1.868), (0.018, 0.018, 0.01), dark, 'head', 8, 5)
+    if style == 'round':
+        b.loft([((0, 0.008, z), r, r, (0, 0, 1)) for z, r in ((1.775, 0.158), (1.81, 0.162), (1.87, 0.15), (1.885, 0.09))], colour, 'head', 22)
+        b.loft([((0, 0.008, z), 0.165, 0.165, (0, 0, 1)) for z in (1.782, 1.808)], '#C9962F', 'head', 22, caps=False)
+        b.block((0, -0.168, 1.772), (0.15, 0.075, 0.016), dark, 'head', bevel=0.007)
+    if style == 'brim':
+        b.loft([((0, 0.006, z), rx, ry, (0, 0, 1)) for z, rx, ry in ((1.792, 0.235, 0.245), (1.808, 0.232, 0.242))], colour, 'head', 24)
+        b.loft([((0, 0.006, z), r, r, (0, 0, 1)) for z, r in ((1.805, 0.158), (1.885, 0.142), (1.915, 0.10))], colour, 'head', 22)
+        b.loft([((0, 0.006, z), 0.161, 0.161, (0, 0, 1)) for z in (1.812, 1.838)], dark, 'head', 22, caps=False)
+
+
+def specs(b, frame):
     for x in (-1, 1):
-        ring = []
-        for i in range(11):
-            a = TAU * i / 10
-            ring.append(Vector((x * 0.048 + math.cos(a) * 0.033, -0.14, 1.667 + math.sin(a) * (0.022 if cat else 0.031))))
-        for i in range(10):
-            b.limb(ring[i], ring[i + 1], [0.004, 0.004], frame, 'head', sides=4, rings=2)
-        if cat:
-            b.block((x * 0.085, -0.135, 1.695), (0.022, 0.01, 0.014), frame, 'head', bevel=0.003, turn=Matrix.Rotation(-x * 0.6, 3, 'Y'))
-    b.block((0, -0.14, 1.672), (0.032, 0.006, 0.006), frame, 'head', bevel=0.002)
+        ring = [Vector((x * 0.053 + math.cos(TAU * i / 12) * 0.036, -0.158, 1.674 + math.sin(TAU * i / 12) * 0.031)) for i in range(13)]
+        for i in range(12):
+            b.limb(ring[i], ring[i + 1], [0.0042, 0.0042], frame, 'head', sides=4, rings=2)
+        b.limb((x * 0.088, -0.155, 1.678), (x * 0.152, -0.01, 1.678), [0.004, 0.004], frame, 'head', sides=4, rings=2)
+    b.block((0, -0.158, 1.682), (0.034, 0.006, 0.006), frame, 'head', bevel=0.002)
 
 
-def records_clerk(look):
+def goggles(b):
+    for x in (-1, 1):
+        b.limb((x * 0.055, -0.135, 1.676), (x * 0.055, -0.168, 1.676), [0.044, 0.042], '#2A1D14', 'head', sides=16, rings=3)
+        b.ball((x * 0.055, -0.172, 1.676), (0.031, 0.008, 0.031), '#7FA8A0', 'head', 12, 8)
+    b.loft([((0, 0.004, z), 0.162, 0.158, (0, 0, 1)) for z in (1.662, 1.69)], '#3A2418', 'head', 20, caps=False)
+
+
+def phones(b):
+    for x in (-1, 1):
+        b.ball((x * 0.165, 0.01, 1.668), (0.028, 0.045, 0.055), '#2A1D14', 'head', 10, 8)
+    ring = [Vector((math.cos(math.pi * i / 10) * 0.172, 0.012, 1.682 + math.sin(math.pi * i / 10) * 0.185)) for i in range(11)]
+    for p, q in zip(ring, ring[1:]):
+        b.limb(p, q, [0.01, 0.01], '#C9962F', 'head', sides=6, rings=2)
+
+
+SPINE = along((0, 0, 0.9), (0, 0, 1.45), [(0.3, 'hips', 'spine'), (0.6, 'spine', 'chest')], 0.07)
+
+
+def skirt_weight(v):
+    k = min(1, max(0, (0.98 - v.z) / 0.42))
+    side = 'thigh.L' if v.x > 0 else 'thigh.R'
+    share = k * min(1, abs(v.x) / 0.1) * 0.85
+    return {'hips': 1 - share, side: share}
+
+
+def skirt(b, colour, hem=0.55, flare=1.0):
+    rings = [(1.0, 0.150, 0.112), (0.90, 0.178, 0.13), (0.74, 0.186 * flare, 0.138 * flare), (hem, 0.192 * flare, 0.146 * flare)]
+    b.loft([((0, 0, z), rx, ry, (0, 0, -1)) for z, rx, ry in rings], colour, skirt_weight, 20, caps=False)
+
+
+def patch(b, rows, colour, lift=0.0, weight=None):
+    """A strip down the front of the body: rows of (height, depth, half width)."""
+    for (z0, y0, w0), (z1, y1, w1) in zip(rows, rows[1:]):
+        b.add([(-w0, -y0 - lift, z0), (w0, -y0 - lift, z0), (w1, -y1 - lift, z1), (-w1, -y1 - lift, z1)], [[0, 1, 2, 3]], colour, weight or SPINE)
+
+
+def person(skin, hair, style, top, coat, shirt='#F2E9D8', tie='#6B2A22', legs_=('#3B2A1E', None), shoe='#2A170E',
+           cap=None, cap_colour='#6B4A32', glasses=None, extra=(), lips='#A8503E', width=1.0, prop=None):
     b = Body()
-    skin, hair_colour, coat, sleeve, tie, trousers = look
-    legs(b, trousers, '#17100C')
-    trunk(b, coat)
-    arms(b, sleeve, sleeve, skin)
-    for x in (-1, 1):
-        b.limb((x * 0.232, 0, 1.235), (x * 0.234, 0, 1.205), [0.064, 0.064], '#E0B45A', f'upperarm.{"L" if x > 0 else "R"}', rings=3)
-    b.block((0, -0.108, 1.35), (0.09, 0.02, 0.17), sleeve, 'chest', bevel=0.008)
-    for x in (-1, 1):
-        b.ball((x * 0.033, -0.128, 1.435), (0.034, 0.012, 0.02), tie, 'chest', 8, 6)
-    b.ball((0, -0.132, 1.435), (0.014, 0.012, 0.015), tie, 'chest', 8, 6)
-    for z in (1.24, 1.15, 1.06):
-        b.ball((0, -0.115 if z < 1.2 else -0.125, z), (0.012, 0.008, 0.012), '#E0B45A', 'spine', 8, 5)
-    head(b, skin, brow=hair_colour)
-    hair(b, hair_colour, 'bald')
-    glasses(b, '#B8862A')
-    b.ball((0, -0.128, 1.605), (0.045, 0.012, 0.012), hair_colour, 'head', 10, 6)
-    # A file box, held in front.
-    b.block((0, -0.27, 1.09), (0.34, 0.2, 0.22), '#E9D3A3', 'chest', bevel=0.014)
+    trousers, skirt_colour = legs_
+    legs(b, trousers, shoe, width=0.92 if skirt_colour else 1.04)
+    b.ball((0, 0, 0.955), (0.142 * width, 0.105, 0.085), skirt_colour or trousers, 'hips', 16, 8)
+    sleeve = shirt if top in ('waistcoat', 'apron') else coat
+    body_colour = shirt if top == 'apron' else coat
+    trunk(b, body_colour, width=width, depth=1.04, top=1.44)
+    arms(b, sleeve, shirt if sleeve != shirt else shade(shirt, 0.88), skin, glove='#4A2E1E' if 'gloves' in extra else None, fingers=True)
+    for s, x in (('L', 1), ('R', -1)):
+        b.ball((x * 0.192 * width, 0, 1.385), (0.068, 0.066, 0.062), sleeve, f'shoulder.{s}', 12, 8)
+        b.ball((x * 0.264, -0.012, 0.802), (0.036, 0.048, 0.05), '#4A2E1E' if 'gloves' in extra else skin, f'hand.{s}', 10, 7)
+    w = width
+    if top in ('waistcoat', 'jacket', 'cardigan', 'coat'):
+        # Shirt in the open neck, the tie over it and two collar points.
+        patch(b, [(1.16, 0.112, 0.012), (1.28, 0.124, 0.042 * w), (1.38, 0.119, 0.068 * w), (1.44, 0.092, 0.06)], shirt, 0.004)
+        if tie:
+            patch(b, [(1.16, 0.114, 0.004), (1.22, 0.122, 0.022), (1.39, 0.121, 0.013), (1.425, 0.105, 0.02)], tie, 0.01)
+        for x in (-1, 1):
+            b.add([(x * 0.005, -0.104, 1.455), (x * 0.068, -0.1, 1.462), (x * 0.052, -0.128, 1.405)], [[0, 1, 2] if x > 0 else [2, 1, 0]], '#FFFFFF', 'chest')
+    if top in ('jacket', 'coat'):
+        for x in (-1, 1):
+            b.add([(x * 0.068, -0.126, 1.40), (x * 0.115, -0.105, 1.40), (x * 0.03, -0.128, 1.19), (x * 0.014, -0.128, 1.18)], [[0, 1, 2, 3] if x > 0 else [3, 2, 1, 0]], shade(coat, 0.72), SPINE)
+        b.ball((0.075, -0.124, 1.30), (0.02, 0.008, 0.02), '#C9962F' if top == 'coat' else shade(coat, 0.6), 'chest', 8, 5)
+    if top in ('waistcoat', 'cardigan', 'jacket', 'coat'):
+        for z in (1.135, 1.065, 0.995):
+            b.ball((0, -0.116 if z < 1.1 else -0.12, z), (0.012, 0.008, 0.012), '#E0B45A', 'spine' if z > 1.0 else 'hips', 8, 5)
+    if top == 'waistcoat':
+        b.loft([((0, 0, z), 0.152 * w, 0.112, (0, 0, 1)) for z in (0.945, 0.985)], '#1A120B', 'hips', 20, caps=False)
+    if top == 'cardigan':
+        b.loft([((0, 0, z), 0.156 * w, 0.116, (0, 0, 1)) for z in (0.94, 1.0)], shade(coat, 0.8), 'hips', 20, caps=False)
+    if top == 'coat':
+        skirt(b, coat, hem=0.52, flare=1.08)
+    if top == 'apron':
+        patch(b, [(1.0, 0.122, 0.11), (1.15, 0.122, 0.085), (1.30, 0.128, 0.07)], coat, 0.008)
+        patch(b, [(0.60, 0.16, 0.14), (0.80, 0.146, 0.135), (1.0, 0.128, 0.115)], coat, 0.006, skirt_weight)
+        patch(b, [(0.79, 0.154, 0.06), (0.88, 0.148, 0.058)], shade(coat, 0.82), 0.012, skirt_weight)
+        for x in (-1, 1):
+            b.limb((x * 0.055, -0.128, 1.30), (x * 0.08, -0.07, 1.455), [0.009, 0.009], coat, 'chest', sides=6, rings=3)
+    if top == 'overalls':
+        b.loft([((0, 0, z), 0.158 * w, 0.118, (0, 0, 1)) for z in (0.95, 1.0)], '#4A2E1E', 'hips', 20, caps=False)
+        for x in (-0.07, 0.07):
+            b.block((x, -0.122, 1.27), (0.075, 0.012, 0.085), shade(coat, 0.82), 'chest', bevel=0.006)
+        b.block((0, -0.116, 1.12), (0.014, 0.012, 0.34), shade(coat, 0.6), SPINE, bevel=0.003)
+    if skirt_colour:
+        skirt(b, skirt_colour, hem=0.56)
+    face(b, skin, shade(hair, 0.8) if style != 'bald' else '#5A4A3A', lips)
+    hairdo(b, style, hair)
+    if cap:
+        hat(b, cap, cap_colour)
+    if glasses:
+        specs(b, glasses)
+    if 'goggles' in extra:
+        goggles(b)
+    if 'headset' in extra:
+        phones(b)
+    if 'moustache' in extra:
+        for x in (-1, 1):
+            b.ball((x * 0.022, -0.146, 1.616), (0.026, 0.01, 0.009), hair, 'head', 10, 6)
+    if prop:
+        prop(b)
+    return b
+
+
+def file_box(b):
+    b.block((0, -0.27, 1.09), (0.34, 0.2, 0.22), '#E9D3A3', 'chest', bevel=0.02)
     b.block((0, -0.27, 1.19), (0.355, 0.215, 0.028), '#D4BC88', 'chest', bevel=0.008)
     b.block((0, -0.374, 1.10), (0.12, 0.006, 0.045), '#F4E8D0', 'chest', bevel=0.003)
-    return b
 
 
-def typist(look):
-    b = Body()
-    skin, hair_colour, cardigan, blouse, frame, trousers = look
-    legs(b, trousers, '#3A2418', width=0.93)
-    trunk(b, cardigan, width=0.94)
-    arms(b, cardigan, cardigan, skin)
-    b.block((0, -0.104, 1.29), (0.075, 0.025, 0.28), blouse, along((0, 0, 1.0), (0, 0, 1.45), [(0.44, 'spine', 'chest')]), bevel=0.01)
-    b.ball((0, -0.125, 1.39), (0.016, 0.01, 0.02), '#E0B45A', 'chest', 8, 5)
-    head(b, skin, mouth='#8A2F24', brow=hair_colour)
-    hair(b, hair_colour, 'bun')
-    glasses(b, frame, cat=True)
+def parcel(b):
+    b.block((0, -0.28, 1.10), (0.38, 0.26, 0.26), '#B98A54', 'chest', bevel=0.02)
+    b.block((0, -0.28, 1.235), (0.05, 0.265, 0.008), '#8A3A2A', 'chest', bevel=0.002)
+    b.block((0, -0.413, 1.10), (0.05, 0.006, 0.262), '#8A3A2A', 'chest', bevel=0.002)
+
+
+def tray(b):
+    b.block((0, -0.30, 1.085), (0.42, 0.26, 0.018), '#C9962F', 'chest', bevel=0.006)
+    for x, c in ((-0.11, '#F4F1EA'), (0.02, '#F4F1EA'), (0.13, '#8A3A2A')):
+        b.limb((x, -0.30, 1.11), (x, -0.30, 1.165), [0.032, 0.036], c, 'chest', sides=10, rings=3)
+
+
+def suitcase(b):
+    b.block((-0.315, -0.02, 0.56), (0.11, 0.42, 0.30), '#7A4326', 'hand.R', bevel=0.035, segments=2)
+    for y in (-0.13, 0.09):
+        b.block((-0.315, y, 0.56), (0.118, 0.035, 0.305), '#3A2418', 'hand.R', bevel=0.008)
+    b.limb((-0.29, -0.06, 0.73), (-0.29, 0.02, 0.73), [0.012, 0.012], '#3A2418', 'hand.R', sides=6, rings=3)
+
+
+def clipboard(b):
     b.block((0, -0.245, 1.14), (0.22, 0.022, 0.30), '#7A5638', 'chest', bevel=0.012)
     b.block((0, -0.26, 1.125), (0.18, 0.006, 0.24), '#F4E8D0', 'chest', bevel=0.002)
-    for i in range(5):
-        b.block((-0.01, -0.264, 1.20 - i * 0.036), (0.12 - (i % 2) * 0.025, 0.002, 0.008), '#8A7560', 'chest', bevel=0)
     b.block((0, -0.262, 1.28), (0.07, 0.014, 0.028), '#E0B45A', 'chest', bevel=0.006)
-    return b
 
 
-def runner(look):
-    b = Body()
-    skin, hair_colour, jacket, shirt, strap, trousers = look
-    legs(b, trousers, '#3A2418')
-    trunk(b, jacket)
-    arms(b, jacket, shirt, skin)
-    b.block((0, -0.108, 1.27), (0.07, 0.022, 0.34), shirt, along((0, 0, 1.0), (0, 0, 1.45), [(0.44, 'spine', 'chest')]), bevel=0.008)
-    for i in range(9):
-        t = i / 8
-        b.block((0.13 - 0.29 * t, -0.13 - 0.01 * math.sin(math.pi * t), 1.40 - 0.42 * t), (0.038, 0.012, 0.072), strap, 'chest' if t < 0.45 else 'spine', bevel=0.004, turn=Matrix.Rotation(0.6, 3, 'Y'))
-    b.block((-0.19, -0.075, 0.97), (0.14, 0.09, 0.15), strap, 'hips', bevel=0.025)
-    for x in (-0.225, -0.185, -0.145):
-        b.limb((x, -0.085, 1.02), (x, -0.085, 1.09), [0.018, 0.018], '#E0B45A', 'hips', sides=8, rings=3)
-    head(b, skin, brow=hair_colour)
-    b.ball((0, 0.02, 1.695), (0.137, 0.132, 0.092), hair_colour, 'head', 12, 8)
-    b.ball((0, -0.008, 1.772), (0.148, 0.15, 0.052), '#4A3222', 'head', 16, 8)
-    b.block((0, -0.135, 1.757), (0.17, 0.09, 0.018), '#3A2418', 'head', bevel=0.008)
-    return b
+def cart(b):
+    """The archive cart, pushed in front: three shelves of files on four wheels."""
+    for z in (0.30, 0.62, 0.92):
+        b.block((0, -0.68, z), (0.60, 0.40, 0.028), '#6B4028', 'root', bevel=0.008)
+    for x in (-0.28, 0.28):
+        for y in (-0.86, -0.50):
+            b.limb((x, y, 0.10), (x, y, 0.98), [0.016, 0.016], '#C9962F', 'root', sides=8, rings=3)
+            b.ball((x, y, 0.065), (0.022, 0.062, 0.062), '#1A120B', 'root', 10, 8)
+    b.limb((-0.28, -0.47, 1.0), (0.28, -0.47, 1.0), [0.018, 0.018], '#E0B45A', 'root', sides=10, rings=3)
+    colours = ('#E9D3A3', '#8A3A2A', '#35506A', '#D4BC88', '#5A6A3A')
+    for z in (0.32, 0.64, 0.94):
+        for i in range(7):
+            high = 0.17 + ((i * 5 + int(z * 10)) % 4) * 0.015
+            b.block((-0.225 + i * 0.075, -0.70, z + high / 2), (0.055, 0.30, high), colours[(i + int(z * 7)) % 5], 'root', bevel=0.008)
 
 
-def porter(look):
-    b = Body()
-    skin, hair_colour, coat, collar = look
-    legs(b, '#2A1D14', '#0B0807', width=1.02)
-    trunk(b, coat, width=1.14, depth=1.12)
-    arms(b, coat, collar, skin, glove='#3A2418')
+def wrench(b):
+    b.limb((-0.265, -0.03, 0.80), (-0.265, -0.19, 0.80), [0.014, 0.014], '#9A968C', 'hand.R', sides=8, rings=3)
+    b.ball((-0.265, -0.21, 0.80), (0.03, 0.035, 0.012), '#9A968C', 'hand.R', 10, 6)
 
-    def skirt(v):
-        k = min(1, max(0, (0.98 - v.z) / 0.42))
-        side = 'thigh.L' if v.x > 0 else 'thigh.R'
-        share = k * min(1, abs(v.x) / 0.12) * 0.75
-        return {'hips': 1 - share, side: share}
 
-    rings = [(0.99, 0.162, 0.118), (0.86, 0.19, 0.135), (0.72, 0.205, 0.15), (0.57, 0.22, 0.162), (0.55, 0.205, 0.15)]
-    b.loft([((0, 0, z), rx, ry, (0, 0, -1)) for z, rx, ry in rings], coat, skirt, 18, caps=False)
-    for z in (1.33, 1.24, 1.15):
-        b.loft([((0, 0, z + 0.008), 0.198 if z > 1.2 else 0.174, 0.136 if z > 1.2 else 0.123, (0, 0, 1)), ((0, 0, z - 0.008), 0.194 if z > 1.2 else 0.171, 0.133 if z > 1.2 else 0.121, (0, 0, 1))], '#2A1D14', 'chest' if z > 1.2 else 'spine', 18, caps=False)
-    for x in (-0.055, 0.055):
-        for z in (1.37, 1.28, 1.19, 1.10):
-            b.ball((x, -0.135 if z > 1.15 else -0.122, z), (0.015, 0.01, 0.015), '#E0B45A', 'chest' if z > 1.2 else 'spine', 8, 5)
-    b.loft([((0, 0, z), 0.168, 0.124, (0, 0, 1)) for z in (0.975, 1.015)], '#1A120B', 'hips', 18, caps=False)
-    b.block((0, -0.128, 0.995), (0.065, 0.014, 0.05), '#E0B45A', 'hips', bevel=0.006)
+BROWN, TAN, PLUM, OLIVE, NAVY, CREAM_ = '#6B4028', '#8A6038', '#5E2A32', '#5A5A34', '#2E3A52', '#D9C8A4'
+
+
+def belly(b):
+    b.ball((0, -0.035, 1.11), (0.215, 0.175, 0.21), '#E6D3A0', 'spine', 22, 14)
     for s, x in (('L', 1), ('R', -1)):
-        b.block((x * 0.19, 0, 1.425), (0.14, 0.17, 0.052), '#5A3E2E', f'shoulder.{s}', bevel=0.024)
-    b.loft([((0, 0, 1.44), 0.092, 0.08, (0, 0, 1)), ((0, 0, 1.51), 0.064, 0.06, (0, 0, 1))], collar, 'chest', 14, caps=False)
-    head(b, skin, brow=hair_colour)
-    b.ball((0, 0.035, 1.675), (0.134, 0.115, 0.11), hair_colour, 'head', 14, 8)
-    b.limb((0, 0, 1.745), (0, 0, 1.775), [0.14, 0.14], '#8A6216', 'head', sides=18, rings=3)
-    b.loft([((0, 0, z), r, r, (0, 0, 1)) for z, r in ((1.775, 0.138), (1.81, 0.158), (1.85, 0.15), (1.862, 0.10))], '#2A1D14', 'head', 18)
-    b.block((0, -0.145, 1.743), (0.2, 0.1, 0.016), '#140D08', 'head', bevel=0.007)
-    b.limb((0, -0.152, 1.815), (0, -0.168, 1.815), [0.028, 0.028], '#E0B45A', 'head', sides=12, rings=2)
-    b.block((0, -0.172, 1.815), (0.028, 0.004, 0.008), '#5E2A22', 'head', bevel=0.001)
-    # The long brass stamp, in place of a weapon.
-    b.limb((-0.305, -0.04, 0.12), (-0.305, -0.04, 1.62), [0.016, 0.016], '#E0B45A', 'hand.R', sides=8, rings=4)
-    b.ball((-0.305, -0.04, 1.65), (0.042, 0.042, 0.042), '#E0B45A', 'hand.R')
-    b.block((-0.305, -0.04, 0.085), (0.11, 0.11, 0.07), '#5E2A22', 'hand.R', bevel=0.016)
+        b.ball((x * 0.11, 0, 0.82), (0.13, 0.13, 0.14), '#5E8A36', f'thigh.{s}', 16, 10)
+    b.ball((0, 0.01, 1.14), (0.25, 0.19, 0.3), '#6E9A3A', 'spine', 22, 14)
+
+
+def lantern(b):
+    b.limb((-0.27, -0.03, 0.80), (-0.27, -0.03, 0.66), [0.008, 0.008], '#C9962F', 'hand.R', sides=6, rings=2)
+    b.ball((-0.27, -0.03, 0.58), (0.075, 0.075, 0.095), '#E0B45A', 'hand.R', 12, 8)
+    b.block((-0.27, -0.03, 0.675), (0.11, 0.11, 0.025), '#C9962F', 'hand.R', bevel=0.008)
+
+
+def great_key(b):
+    b.limb((0, -0.27, 0.75), (0, -0.27, 1.34), [0.022, 0.022], '#E0B45A', 'chest', sides=10, rings=3)
+    ring = [Vector((math.cos(TAU * i / 14) * 0.085, -0.27, 1.43 + math.sin(TAU * i / 14) * 0.085)) for i in range(15)]
+    for p, q in zip(ring, ring[1:]):
+        b.limb(p, q, [0.02, 0.02], '#E0B45A', 'chest', sides=8, rings=2)
+    for z in (0.79, 0.87):
+        b.block((0.045, -0.27, z), (0.07, 0.03, 0.035), '#E0B45A', 'chest', bevel=0.006)
+
+
+def mug(b):
+    b.limb((-0.11, -0.34, 1.08), (-0.11, -0.34, 1.16), [0.035, 0.04], '#D9C8A4', 'hand.R', sides=10, rings=3)
+
+
+def fuzz():
+    """A round red creature, all tufts and two eyes."""
+    b = Body()
+    reds = ('#C03A2E', '#A82C24', '#D24A38')
+    legs(b, '#A82C24', '#5A1A14', width=1.5)
+    trunk(b, '#B8342A', width=1.45, depth=1.5)
+    arms(b, '#B8342A', '#A82C24', '#D24A38')
+    b.ball((0, 0, 1.6), (0.24, 0.22, 0.23), '#B8342A', 'head', 24, 16)
+    for i in range(130):
+        up = 1 - 2 * (i + 0.5) / 130
+        a = i * 2.39996
+        r = math.sqrt(1 - up * up)
+        high = i % 2 == 0
+        c = Vector((math.cos(a) * r * (0.23 if high else 0.22), math.sin(a) * r * (0.21 if high else 0.17), (1.6 if high else 1.18) + up * (0.22 if high else 0.3)))
+        if high and c.y < -0.13 and 1.54 < c.z < 1.76:
+            continue
+        b.ball(c, (0.052, 0.052, 0.052), reds[i % 3], 'head' if high else ('chest' if c.z > 1.2 else 'spine'), 6, 4)
+    for x in (-1, 1):
+        b.ball((x * 0.075, -0.205, 1.65), (0.052, 0.035, 0.058), '#FBF4E6', 'head', 14, 10)
+        b.ball((x * 0.07, -0.238, 1.645), (0.022, 0.008, 0.028), '#140B06', 'head', 10, 8)
+    lower = b.ball((0, -0.23, 1.55), (0.05, 0.012, 0.014), '#3A0E0A', 'head', 10, 6)
+    for v in lower:
+        b.mouth.append((v, -0.03))
     return b
+
+
+def looks():
+    """Every body in the building, each in our own clothes."""
+    return {
+        'clerk_m': person('#C9946A', '#3A2418', 'part', 'waistcoat', BROWN, prop=file_box),
+        'clerk_f': person('#E8B894', '#7A3E22', 'bun', 'waistcoat', TAN, legs_=('#C9946A', '#4A2E22'), lips='#B4483A'),
+        'typist': person('#A87150', '#1A120B', 'bob', 'cardigan', '#B4822E', tie=None, legs_=('#A87150', '#5E2A22'), glasses='#5E2A22', prop=clipboard, lips='#8A2F24', width=0.94),
+        'archivist': person('#E0B48C', '#B9AC9A', 'bun', 'cardigan', '#7A4A5A', tie=None, legs_=('#8A6A5A', '#4A3A2E'), glasses='#B8862A', prop=cart),
+        'porter': person('#8D5A3B', '#1A120B', 'short', 'waistcoat', '#4A3222', cap='flat', cap_colour='#5A3E2A', extra=('gloves',), width=1.12, prop=parcel),
+        'attendant': person('#C9946A', '#2A1D14', 'short', 'waistcoat', NAVY, legs_=('#2A2A36', None), cap='round', cap_colour=NAVY, extra=('moustache',)),
+        'traveller_m': person('#E0B48C', '#6B4A33', 'short', 'coat', OLIVE, cap='brim', cap_colour='#6B4A32', prop=suitcase),
+        'traveller_f': person('#8D5A3B', '#1A120B', 'curls', 'coat', PLUM, tie=None, legs_=('#8D5A3B', '#2E1E1A'), prop=suitcase, lips='#8A2F24', width=0.94),
+        'server': person('#A87150', '#1A120B', 'short', 'apron', CREAM_, prop=tray),
+        'tinker': person('#E0B48C', '#8A4A22', 'quiff', 'overalls', TAN, shirt='#B89A6A', tie=None, legs_=('#8A6038', None), shoe='#3A2418', extra=('gloves', 'goggles'), prop=wrench, width=1.06),
+        'sorter_m': person('#8D5A3B', '#2A1D14', 'curls', 'waistcoat', '#553A28', cap='flat', cap_colour='#7A5638'),
+        'sorter_f': person('#E0B48C', '#2A1D14', 'pony', 'waistcoat', BROWN, width=0.94),
+        'operator_m': person('#E0B48C', '#2A1D14', 'part', 'waistcoat', '#5A3E2B', extra=('headset',)),
+        'operator_f': person('#C9946A', '#5A2A1A', 'bun', 'waistcoat', PLUM, legs_=('#C9946A', '#3A2A22'), extra=('headset',), width=0.94, lips='#B4483A'),
+        'diner_m': person('#C9946A', '#1A120B', 'quiff', 'waistcoat', TAN),
+        'diner_f': person('#E8B894', '#4A2414', 'bob', 'waistcoat', BROWN, legs_=('#E8B894', '#3A2A22'), width=0.94, lips='#B4483A'),
+        'member_grey': person('#E0B48C', '#B9AC9A', 'part', 'jacket', '#4A4A4E', legs_=('#35353A', None), glasses='#3A2418'),
+        'member_navy': person('#8D5A3B', '#1A120B', 'short', 'jacket', NAVY, tie='#8A2A2A', legs_=('#242E42', None)),
+        'member_cream': person('#A87150', '#1A120B', 'bun', 'jacket', CREAM_, tie=None, legs_=('#A87150', '#B9A884'), width=0.94, lips='#8A2F24'),
+        'member_brown': person('#E8B894', '#8A5A2A', 'quiff', 'jacket', '#7A5638'),
+        'held_captain': person('#C9946A', '#2A1D14', 'short', 'jacket', '#6B4028', legs_=('#4A2E1E', None), cap='round', cap_colour='#7A4A2A', tie='#8A2A2A'),
+        'held_green': person('#E8B894', '#5A3A1A', 'short', 'jacket', '#6E9A3A', shirt='#6E9A3A', tie=None, legs_=('#5E8A36', None), cap='jester', cap_colour='#E0B030', width=1.5, prop=belly),
+        'held_explorer': person('#A87150', '#1A120B', 'short', 'jacket', '#C9BFA4', legs_=('#8A7A58', None), cap='pith', cap_colour='#E2D6B4'),
+        'held_capman': person('#E0B48C', '#8A4A22', 'part', 'jacket', '#8A6A44', legs_=('#5A4028', None), cap='flat', cap_colour='#7A5A38'),
+        'held_curly': person('#8D5A3B', '#1A120B', 'curls', 'cardigan', '#5A3A2A', tie=None, legs_=('#3A2A22', None), prop=mug, width=1.1),
+        'held_diver': person('#E0B48C', '#3A2418', 'short', 'overalls', '#B8862A', shirt='#8A6A2A', tie=None, legs_=('#8A6A2A', None), extra=('gloves',)),
+        'held_fuzz': fuzz(),
+        'statue_lamp': person('#C9946A', '#3A2418', 'bun', 'coat', '#6B4028', legs_=('#4A2E1E', None), prop=lantern),
+        'statue_key': person('#C9946A', '#3A2418', 'short', 'coat', '#6B4028', legs_=('#4A2E1E', None), extra=('moustache',), prop=great_key),
+        'elder': person('#C9946A', '#D8D2C6', 'bald', 'waistcoat', '#4A3A2E', glasses='#B8862A', extra=('moustache',), prop=file_box, width=1.08),
+    }
 
 
 def you():
@@ -743,32 +1028,124 @@ def own_wave():
     return pose
 
 
+def seated(p, kind):
+    """Sat on a seat half a metre high: still, typing, or eating and chatting."""
+    a = TAU * p
+    out = {
+        'hips': (turn(y=0.008 * math.sin(a)), (0, 0, -0.43)),
+        'spine': still(turn(x=0.03 + 0.012 * math.sin(a))),
+        'chest': still(turn(x=-0.015 * math.sin(2 * a))),
+        'neck': still(),
+        'head': still(turn(z=0.14 * math.sin(a), x=0.03 * math.sin(2 * a + 1))),
+    }
+    for s, side in (('L', 1), ('R', -1)):
+        out[f'shoulder.{s}'] = still()
+        out[f'thigh.{s}'] = still(turn(x=-1.52, z=side * 0.05))
+        out[f'shin.{s}'] = still(turn(x=1.5))
+        out[f'foot.{s}'] = still(turn(x=0.02))
+        out[f'toe.{s}'] = still()
+        out[f'upperarm.{s}'] = still(turn(x=-0.3, y=-side * 0.06))
+        out[f'forearm.{s}'] = still(turn(x=-0.9))
+        out[f'hand.{s}'] = still()
+    if kind == 'type':
+        out['head'] = still(turn(x=0.2, z=0.06 * math.sin(a)))
+        for s, side in (('L', 1), ('R', -1)):
+            out[f'upperarm.{s}'] = still(turn(x=-0.55, y=-side * 0.04))
+            out[f'forearm.{s}'] = still(turn(x=-0.95 + 0.09 * math.sin(6 * a + side * 1.6), z=-side * 0.12))
+            out[f'hand.{s}'] = still(turn(x=0.18 * math.sin(8 * a + side)))
+    if kind == 'eat':
+        lift = max(0.0, math.sin(a)) ** 2
+        out['upperarm.R'] = still(turn(x=-0.45 - 0.35 * lift, y=0.06))
+        out['forearm.R'] = still(turn(x=-1.0 - 1.0 * lift, z=0.3 * lift))
+        out['upperarm.L'] = still(turn(x=-0.45, y=-0.06))
+        out['forearm.L'] = still(turn(x=-1.05, z=-0.2))
+        out['head'] = still(turn(z=0.22 * math.sin(a * 2), x=0.07 * lift))
+    return out
+
+
+def working(p):
+    """Stood at a bench or belt, both hands busy."""
+    a = TAU * p
+    out = {
+        'hips': (turn(z=0.06 * math.sin(a)), (0.012 * math.sin(a), 0, -0.008)),
+        'spine': still(turn(x=0.09)),
+        'chest': still(turn(x=0.06, z=0.07 * math.sin(a))),
+        'neck': still(turn(x=0.06)),
+        'head': still(turn(x=0.16 + 0.04 * math.sin(2 * a), z=0.1 * math.sin(a + 1))),
+    }
+    for s, side in (('L', 1), ('R', -1)):
+        out[f'shoulder.{s}'] = still()
+        out[f'upperarm.{s}'] = still(turn(x=-0.5 - 0.14 * math.sin(2 * a + side), y=-side * 0.07))
+        out[f'forearm.{s}'] = still(turn(x=-0.95 - 0.25 * math.sin(2 * a + side * 1.3), z=-side * (0.18 + 0.12 * math.sin(a))))
+        out[f'hand.{s}'] = still(turn(x=0.25 * math.sin(4 * a + side)))
+        for part in ('thigh', 'shin', 'foot', 'toe'):
+            out[f'{part}.{s}'] = still()
+    return out
+
+
+def arms_as(base, style):
+    """Another clip's legs and body with the arms held for a suitcase or a cart."""
+    def pose(p):
+        out = base(p)
+        if style == 'case':
+            out['upperarm.R'] = still(turn(y=0.1, x=0.04 * math.sin(TAU * p)))
+            out['forearm.R'] = still(turn(x=-0.05))
+            out['hand.R'] = still()
+        else:
+            for s, side in (('L', 1), ('R', -1)):
+                out[f'upperarm.{s}'] = still(turn(x=-0.62, y=side * 0.03))
+                out[f'forearm.{s}'] = still(turn(x=-0.8))
+                out[f'hand.{s}'] = still(turn(x=0.2))
+        return out
+
+    return pose
+
+
+def thinned(obj, armature, ratio):
+    """A light copy for the far side of a room and for phones."""
+    copy = obj.copy()
+    copy.data = obj.data.copy()
+    copy.name = obj.name + '_lod'
+    bpy.context.collection.objects.link(copy)
+    bpy.context.view_layer.objects.active = copy
+    if copy.data.shape_keys:
+        copy.shape_key_clear()
+    copy.modifiers.clear()
+    mod = copy.modifiers.new('thin', 'DECIMATE')
+    mod.ratio = ratio
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    copy.modifiers.new('rig', 'ARMATURE').object = armature
+    return copy
+
+
 def people():
     fresh()
     armature = rig('person_rig', human_bones())
     cloth = material()
     meshes = []
-    looks = [
-        ('records_a', records_clerk(('#C9946A', '#C9C1B0', '#7A5638', '#F0E7D4', '#5E2A22', '#3B2A1E'))),
-        ('records_b', records_clerk(('#8D5A3B', '#2A1D14', '#5E2A22', '#F0E7D4', '#3A2418', '#3B2A1E'))),
-        ('typist_a', typist(('#A87150', '#1A120B', '#C9962E', '#F4F1EA', '#5E2A22', '#5E2A22'))),
-        ('typist_b', typist(('#E0B48C', '#8A3A22', '#8A6848', '#F4F1EA', '#3A2418', '#3B2A1E'))),
-        ('runner_a', runner(('#E0B48C', '#3A2418', '#5A3E2E', '#F4F1EA', '#8A3A2A', '#7A5638'))),
-        ('porter_a', porter(('#8D5A3B', '#1A120B', '#4A3426', '#5E2A22'))),
-        ('porter_b', porter(('#C9946A', '#3A2418', '#43301F', '#6B4426'))),
-        ('porter_c', porter(('#E0B48C', '#6B4A33', '#553A28', '#5E2A22'))),
-        ('you', you()),
-    ]
-    for name, body in looks:
-        print('TRIANGLES', name, sum(len(f) - 2 for f in body.faces))
-        meshes.append(body.build(name, armature, cloth))
+    for name, body in {**looks(), 'you': you()}.items():
+        mesh = body.build(name, armature, cloth)
+        meshes.append(mesh)
+        line_ = f'TRIANGLES {name} {sum(len(f) - 2 for f in body.faces)}'
+        if name != 'you':
+            light = thinned(mesh, armature, 0.3)
+            light.data.calc_loop_triangles()
+            line_ += f' lod {len(light.data.loop_triangles)}'
+            meshes.append(light)
+        print(line_)
     clip(armature, 'idle', 4.0, idle_pose('free'), 16)
     clip(armature, 'idle_hold', 4.0, idle_pose('hold'), 16)
-    clip(armature, 'idle_porter', 4.0, idle_pose('porter'), 16)
+    clip(armature, 'idle_case', 4.0, arms_as(idle_pose('free'), 'case'), 16)
+    clip(armature, 'idle_push', 4.0, arms_as(idle_pose('free'), 'push'), 16)
     # Step length and time from board 9.
     clip(armature, 'walk', 1.0, walk_pose(0.70, 0.03, math.radians(25), 'free'), 16)
     clip(armature, 'walk_hold', 1.0, walk_pose(0.70, 0.03, 0.0, 'hold'), 16)
-    clip(armature, 'walk_porter', 1.2, walk_pose(0.75, 0.02, math.radians(12), 'porter'), 16)
+    clip(armature, 'walk_case', 1.0, arms_as(walk_pose(0.70, 0.03, math.radians(22), 'free'), 'case'), 16)
+    clip(armature, 'walk_push', 1.2, arms_as(walk_pose(0.62, 0.02, 0.0, 'free'), 'push'), 16)
+    clip(armature, 'sit', 6.0, lambda p: seated(p, 'sit'), 24)
+    clip(armature, 'type', 2.4, lambda p: seated(p, 'type'), 24)
+    clip(armature, 'eat', 4.8, lambda p: seated(p, 'eat'), 24)
+    clip(armature, 'work', 3.2, working, 24)
     clip(armature, 'wave', 1.1, wave_pose(1.75, 0.35), 22)
     clip(armature, 'wave_you', 1.1, own_wave(), 22)
     export(os.path.join(OUT, 'people.glb'), [armature] + meshes)

@@ -11,7 +11,8 @@ import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { FaceName } from '../../arciePoses';
 import { FACE_CANVAS, drawFace } from '../arcieFace';
-import { stepAlong, surfaceAt } from '../storyLogic';
+import { floorY, pathBetween, roomOf, stepAlong, surfaceAt } from '../storyLogic';
+import { ARCIE_SPOTS, type ArcieSpot } from '../things';
 import type { Actors, Phase } from '../StoryScene';
 import { ARCIE_RIGHT_ARM, ARCIE_URL, DRACO, clothMaterial, crossfade, onlyBones, playAt } from './models';
 import { ContactShadow } from './parts';
@@ -19,6 +20,12 @@ import { ContactShadow } from './parts';
 const ARCIE_SPEED = 1.7;
 /** Metres a second the walk clip covers: a 0.35 m step every 0.28 s. */
 const STRIDE_SPEED = 1.25;
+/** Seconds you stand still before he finds something to lean, sit or point at. */
+const SETTLE_AFTER = 3.5;
+/** From his feet to the underside of the set, so he sits on a top and not in it. */
+const SEAT_DROP = 0.34;
+/** How long one action takes to give way to the next. */
+const STAND_SECONDS = 0.8;
 
 export function Arcie3D({
   actorsRef,
@@ -62,6 +69,7 @@ export function Arcie3D({
   const height = useRef<number | null>(null);
   const squash = useRef(0);
   const waveSeen = useRef(-1e9);
+  const settle = useRef<{ spot: ArcieSpot | null; blend: number; stillSince: number; last: { x: number; z: number }; standing: number; seat: [number, number, number] }>({ spot: null, blend: 0, stillSince: 0, last: { x: 0, z: 0 }, standing: 0, seat: [0, 0, 0] });
   const { actions } = useAnimations(clips, body);
   useEffect(() => {
     playing.current = null;
@@ -101,7 +109,9 @@ export function Arcie3D({
     const walking = a.arciePath.length > 0;
 
     if (walking) {
-      const next = stepAlong(a.arcie, a.arciePath, ARCIE_SPEED * dt);
+      // Out in the building they hurry to keep up with you.
+      const behind = phase === 'hub' && Math.hypot(a.eye.x - a.arcie.x, a.eye.z - a.arcie.z) > 4;
+      const next = stepAlong(a.arcie, a.arciePath, ARCIE_SPEED * (behind ? 2.4 : 1) * dt);
       a.arcie = next.pos;
       a.arciePath = next.path;
       if (next.heading !== null) a.heading = next.heading;
@@ -121,16 +131,48 @@ export function Arcie3D({
       };
     }
 
+    // Stand still a while and he makes himself at home.
+    const idle = settle.current;
+    if (Math.hypot(a.eye.x - idle.last.x, a.eye.z - idle.last.z) > 0.15 || phase !== 'hub') {
+      idle.last.x = a.eye.x;
+      idle.last.z = a.eye.z;
+      idle.stillSince = t;
+    }
+    if (idle.spot && (walking || phase !== 'hub' || Math.hypot(a.eye.x - idle.spot.floor.x, a.eye.z - idle.spot.floor.z) > 3.4)) {
+      if (idle.spot.clip === 'sit') idle.standing = t + STAND_SECONDS;
+      idle.spot = null;
+    }
+    if (!idle.spot && !walking && !a.deck && phase === 'hub' && !talking && surfaceAt(a.arcie) === 0 && t - idle.stillSince > SETTLE_AFTER) {
+      const room = roomOf(a.eye);
+      const spot = ARCIE_SPOTS.find((s) => s.room === room);
+      if (spot && Math.hypot(a.eye.x - spot.floor.x, a.eye.z - spot.floor.z) < 2.7) {
+        if (Math.hypot(a.arcie.x - spot.floor.x, a.arcie.z - spot.floor.z) < 0.25) idle.spot = spot;
+        else if (Math.hypot(a.arcie.x - spot.floor.x, a.arcie.z - spot.floor.z) < 5) a.arciePath = pathBetween(a.arcie, spot.floor);
+      }
+    }
+    const perched = idle.spot;
+    if (perched?.perch) idle.seat = perched.perch;
+    idle.blend = reducedMotion ? (perched?.perch ? 1 : 0) : idle.blend + ((perched?.perch ? 1 : 0) - idle.blend) * (1 - Math.exp(-dt * 7));
+
     // Up on a desk or table, down on the floor: a hop between the two.
-    const surface = surfaceAt(a.arcie);
+    const surface = a.lift === null ? surfaceAt(a.arcie) : 0;
     height.current = height.current === null || reducedMotion ? surface : height.current + (surface - height.current) * (1 - Math.exp(-dt * 9));
-    group.position.set(a.arcie.x, height.current, a.arcie.z);
+    group.position.set(a.arcie.x, (a.lift ?? floorY(a.arcie)) + height.current, a.arcie.z);
     // Full height on the floor; smaller up on a desk, where the boards put them.
-    group.scale.setScalar(1 - 0.3 * Math.min(1, height.current / 0.7));
+    group.scale.setScalar(1 - 0.3 * Math.min(1, height.current / 0.7) - 0.2 * idle.blend);
+    if (idle.blend > 0.001) {
+      const [px, py, pz] = idle.seat;
+      const k = idle.blend;
+      group.position.x += (px - group.position.x) * k;
+      group.position.z += (pz - group.position.z) * k;
+      // An arc over the edge on the way up and down.
+      group.position.y += (py - SEAT_DROP * group.scale.y - group.position.y + floorY(a.arcie)) * k + Math.sin(k * Math.PI) * 0.25;
+    }
 
     // They walk facing where they are going, and turn their screen to you when they stop.
     const toCamera = Math.atan2(state.camera.position.x - a.arcie.x, state.camera.position.z - a.arcie.z);
-    const wanted = walking ? a.heading : toCamera;
+    const aim = perched?.at ? Math.atan2(perched.at.x - a.arcie.x, perched.at.z - a.arcie.z) + 1.02 : (perched?.yaw ?? toCamera);
+    const wanted = walking ? a.heading : perched ? aim : toCamera;
     const turn = Math.atan2(Math.sin(wanted - group.rotation.y), Math.cos(wanted - group.rotation.y));
     group.rotation.y += turn * (reducedMotion ? 1 : 1 - Math.exp(-dt * 8));
 
@@ -144,7 +186,8 @@ export function Arcie3D({
     }
     if (waved > 2.2) actions.wave?.fadeOut(0.2);
 
-    const name = walking ? 'walk' : celebrating ? 'cheer' : talking ? 'talk' : 'idle';
+    // A look about now and then while he waits.
+    const name = walking ? 'walk' : celebrating ? 'cheer' : perched ? perched.clip : t < idle.standing ? 'stand_up' : talking ? 'talk' : t % 13 > 9.4 ? 'look' : 'idle';
     const want = actions[name];
     if (want) {
       playAt(want, walking ? ARCIE_SPEED / STRIDE_SPEED : still ? 0 : 1);
@@ -160,13 +203,13 @@ export function Arcie3D({
     inner.scale.set(1 - s * 0.5, 1 + s, 1 - s * 0.5);
 
     const blinking = t % 4.8 > 4.65;
-    const mouthShut = speaking && Math.floor(t * 7) % 2 === 0;
-    const key = `${face}${blinking}${mouthShut}`;
+    const lips = !speaking ? 'own' : (['shut', 'open', 'own'] as const)[Math.floor(t * 9) % 3];
+    const key = `${face}${blinking}${lips}`;
     const material = screen.current;
     if (material?.map && key !== drawn.current) {
       const image = material.map.image as HTMLCanvasElement;
       const g = image.getContext('2d');
-      if (g) drawFace(g, face, blinking, mouthShut);
+      if (g) drawFace(g, face, blinking, lips);
       material.map.needsUpdate = true;
       drawn.current = key;
     }

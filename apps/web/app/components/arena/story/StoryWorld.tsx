@@ -16,7 +16,9 @@ import { useArenaCases } from '../arenaCases';
 import { arena, type RunResult } from '../arenaClient';
 import { Marker } from './art/parts';
 import { Label, type Pins } from './art/pins';
-import { ROOM_TARGETS, type OfficeRecords } from './art/Rooms';
+import type { OfficeRecords } from './art/Rooms';
+import { RIDE_Y } from './art/Travel';
+import { BOARDS, NOTICES, POKES, SEATS, TOKENS } from './things';
 import { ARCIE_WAVE, NPCS, PET_LINE, STAMP_LINE, TUBE_NOTES, WAVE_REPLIES, greetings } from './people';
 import { loadArcie } from '../arcieLive';
 import { ArcieSound } from '../ArcieSound';
@@ -31,7 +33,9 @@ import {
   DESK_WAY,
   DESK_UNIT,
   HOTSPOTS,
+  LIFT_WAIT,
   PLAYER_SPAWN,
+  RIDES,
   ROOMS,
   SECTOR_UNIT,
   lineSeconds,
@@ -59,6 +63,18 @@ const WIN_BEAT_MS = 400;
 const TYPE_MS = 30;
 /** Where the choice to turn story scenes off is kept. */
 const SCENES_KEY = 'whiparc-arena-story-scenes';
+/** Where the brass tokens you have found are remembered. */
+const TOKENS_KEY = 'whiparc-arena-story-tokens';
+
+function storedTokens(): ReadonlySet<string> {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(TOKENS_KEY) ?? '[]');
+    return new Set(TOKENS.map((t) => t.id).filter((id) => Array.isArray(list) && list.includes(id)));
+  } catch {
+    return new Set();
+  }
+}
+
 const WALK_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const DEV = process.env.NODE_ENV !== 'production';
 
@@ -110,6 +126,10 @@ export function StoryWorld() {
   const [picked, setPicked] = useState<Hotspot | null>(null);
   const [aim, setAim] = useState<string | null>(null);
   const [room, setRoom] = useState<RoomId>('office');
+  const [riding, setRiding] = useState<{ id: string; from: 0 | 1 } | null>(null);
+  const [tokens, setTokens] = useState(storedTokens);
+  const visited = useRef(new Set<RoomId>(['office']));
+  const phaseRef = useRef<Phase>('hub');
   const [view, setView] = useState<View | null>(null);
   const [remark, setRemark] = useState<{ who: string; text: string } | null>(null);
   const [locked, setLocked] = useState(false);
@@ -145,6 +165,20 @@ export function StoryWorld() {
   const speakUp = useCallback((who: string, text: string) => {
     setRemark({ who, text: text.replaceAll('{handle}', handleRef.current) });
   }, []);
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+  // Arcie has a word the first time you walk into a space.
+  const enter = useCallback(
+    (next: RoomId) => {
+      setRoom(next);
+      const line = ROOMS[next].arrival;
+      if (phaseRef.current !== 'hub' || !line || visited.current.has(next)) return;
+      visited.current.add(next);
+      speakUp('Arcie', line);
+    },
+    [speakUp],
+  );
   const greet = useCallback(
     (i: number) => {
       const lines = greetings(new Date().getHours());
@@ -257,6 +291,7 @@ export function StoryWorld() {
     a.eyePath = [];
     a.crumbs = [];
     a.keys.clear();
+    a.seat = null;
     a.snap = true;
   }
 
@@ -278,11 +313,13 @@ export function StoryWorld() {
   function startCase() {
     if (!scenes) return straightToCase();
     const a = actorsRef.current;
+    // Out in the building, you both start again from your desk.
+    if (roomOf(a.eye) !== 'office' || Math.hypot(a.eye.x - PLAYER_SPAWN.x, a.eye.z - PLAYER_SPAWN.z) > 4.5) place(PLAYER_SPAWN);
+    a.arcie = { ...ARCIE_HOME };
     a.arciePath = [...DESK_WAY, ...pathBetween(DESK_WAY[1], ARCIE_SECTOR)];
     a.eyePath = [];
+    a.seat = null;
     a.keys.clear();
-    // From another room you would have to walk through walls to follow.
-    if (roomOf(a.eye) !== 'office') place(PLAYER_SPAWN);
     resetLook();
     setFound(new Set());
     setPicked(null);
@@ -432,7 +469,7 @@ export function StoryWorld() {
       a.arciePath = [];
       place(PLAYER_SPAWN);
     }
-    if (phase === 'dive' || phase === 'win') a.skipShot = true;
+    if (phase === 'dive' || phase === 'win' || phase === 'ride') a.skipShot = true;
     setSpeech(null);
   }
 
@@ -459,7 +496,7 @@ export function StoryWorld() {
     setPhase('hub');
   }
 
-  const skippable = phase === 'walk' || phase === 'dive' || phase === 'return' || filing || speech !== null;
+  const skippable = phase === 'walk' || phase === 'dive' || phase === 'return' || phase === 'ride' || filing || speech !== null;
 
   /** A tap on the floor, for fingers: walk there. */
   function glide(to: Point) {
@@ -490,6 +527,91 @@ export function StoryWorld() {
 
   const findClue = useCallback((id: Clue['id']) => setFound((s) => new Set(s).add(id)), []);
 
+  function startRide(id: string, from: 0 | 1) {
+    const ride = RIDES.find((r) => r.id === id)!;
+    const a = actorsRef.current;
+    a.seat = null;
+    a.keys.clear();
+    a.eyePath = [];
+    a.arciePath = [];
+    a.ride = { id, from, t: 0 };
+    a.lift = RIDE_Y;
+    a.eye = { x: 0, z: 0 };
+    a.arcie = { x: 0.6, z: -1.1 };
+    a.yaw = 0;
+    a.pitch = -0.05;
+    closePanels();
+    setAim(null);
+    setSpeech(null);
+    setRiding({ id, from });
+    setPhase('ride');
+    speakUp('Arcie', ride.line);
+  }
+
+  const rideDone = useCallback(() => {
+    const a = actorsRef.current;
+    if (!a.ride) return;
+    const ride = RIDES.find((r) => r.id === a.ride!.id)!;
+    const end = 1 - a.ride.from;
+    const { at, room: to } = ride.ends[end];
+    const { x0, x1, z0, z1 } = ROOMS[to].rect;
+    const centre = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
+    const far = Math.hypot(centre.x - at.x, centre.z - at.z) || 1;
+    a.ride = null;
+    a.lift = null;
+    a.eye = { ...at };
+    a.arcie = { x: at.x + ((centre.x - at.x) / far) * 1.6, z: at.z + ((centre.z - at.z) / far) * 1.6 };
+    // Step off facing into the room, with the doors you came through still open.
+    a.yaw = Math.atan2(at.x - centre.x, at.z - centre.z);
+    a.pitch = -0.08;
+    a.snap = true;
+    a.called = { [`${ride.id}:${end}`]: performance.now() - 1e4 };
+    phaseRef.current = 'hub';
+    setRiding(null);
+    setPhase('hub');
+  }, []);
+
+  /** A lever, a car's door or the turnstile. */
+  function travel(id: string) {
+    const a = actorsRef.current;
+    if (id === 'pass') {
+      a.passAt = performance.now();
+      return speakUp('Turnstile', 'Ker-chunk. Pass stamped. The capsule train will have you now.');
+    }
+    const [verb, rideId, end] = id.split(':');
+    const ride = RIDES.find((r) => r.id === rideId)!;
+    const from = Number(end) as 0 | 1;
+    if (ride.kind === 'lift') {
+      const key = `${rideId}:${from}`;
+      const called = a.called[key];
+      if (called === undefined) {
+        a.called[key] = performance.now();
+        return speakUp('Lift', 'Clunk. The car is on its way.');
+      }
+      if (verb === 'lever' || performance.now() - called < LIFT_WAIT * 1000) return;
+    }
+    if (ride.kind === 'train' && a.passAt < 0) return speakUp('Turnstile', 'No stamp, no ride. The turnstile is in the Transit Hall.');
+    startRide(rideId, from);
+  }
+
+  function pickUp(id: string) {
+    const next = new Set(tokens).add(id);
+    localStorage.setItem(TOKENS_KEY, JSON.stringify([...next]));
+    setTokens(next);
+    speakUp('Brass token', next.size === TOKENS.length ? 'All twelve, {handle}. You have walked every corner of this building.' : `${next.size} of ${TOKENS.length} found.`);
+  }
+
+  function sit(id: string) {
+    const seat = SEATS.find((s) => s.id === id)!;
+    const a = actorsRef.current;
+    a.seat = seat;
+    a.eye = { ...seat.at };
+    a.eyePath = [];
+    a.yaw = seat.yaw;
+    a.pitch = -0.12;
+    speakUp('A seat', 'Comfortable. Walk, and you are up again.');
+  }
+
   /** E, a click with the mouse captured, or the button for fingers. */
   function interact(id: string | null) {
     const a = actorsRef.current;
@@ -508,6 +630,11 @@ export function StoryWorld() {
       return speakUp('From the tube', TUBE_NOTES[Math.floor(Math.random() * TUBE_NOTES.length)]);
     }
     if (id === 'arcie') return startCase();
+    if (id === 'pass' || id.startsWith('ride:') || id.startsWith('lever:')) return travel(id);
+    if (id.startsWith('token:')) return pickUp(id);
+    if (id.startsWith('sit:')) return sit(id);
+    const thing = NOTICES.find((n) => n.id === id) ?? POKES.find((p) => p.id === id);
+    if (thing) return speakUp(thing.who, thing.text);
     if (id in VIEWS || id === 'map-wall') {
       const next = (id === 'map-wall' ? 'map' : id) as View;
       setPicked(null);
@@ -520,7 +647,7 @@ export function StoryWorld() {
   function wave() {
     const a = actorsRef.current;
     a.waveAt = performance.now();
-    if (phase === 'hub' && roomOf(a.eye) === 'office' && Math.hypot(a.arcie.x - a.eye.x, a.arcie.z - a.eye.z) < 4) {
+    if (phase === 'hub' && Math.hypot(a.arcie.x - a.eye.x, a.arcie.z - a.eye.z) < 4) {
       a.arcieWaveAt = a.waveAt;
       speakUp('Arcie', ARCIE_WAVE);
     }
@@ -661,14 +788,29 @@ export function StoryWorld() {
     if (id === 'stamp') return 'Use the stamp';
     if (id === 'note') return 'Read the note from the tube';
     if (id === 'unit') return 'Open the case on the handler unit';
-    const inRoom = ROOM_TARGETS.find((t) => t.id === id);
-    if (inRoom) return inRoom.prompt;
+    const board = BOARDS.find((b) => b.id === id);
+    if (board) return board.prompt;
+    const thing = NOTICES.find((n) => n.id === id) ?? POKES.find((p) => p.id === id);
+    if (thing) return thing.prompt;
+    if (id === 'pass') return 'Stamp your pass';
+    if (id === 'cat') return 'Pet the cat';
+    if (id.startsWith('token:')) return 'Pick up the brass token';
+    if (id.startsWith('sit:')) return 'Sit down';
+    if (id.startsWith('ride:') || id.startsWith('lever:')) {
+      const [verb, rideId, end] = id.split(':');
+      const ride = RIDES.find((r) => r.id === rideId)!;
+      const to = ROOMS[ride.ends[1 - Number(end)].room].name;
+      if (verb === 'lever') return `Pull the lever for the ${ride.name}`;
+      return `Take the ${ride.name} to the ${to}`;
+    }
     const spot = HOTSPOTS.find((h) => h.id === id);
     return spot ? (spot.id === 'files' ? 'Take the case file' : `Look at ${spot.label}`) : null;
   }
   const prompt = inWorld && aim ? promptFor(aim) : null;
 
-  const hint = led
+  const hint = phase === 'ride'
+    ? 'Drag to look around'
+    : led
     ? touch
       ? 'Drag to look around'
       : 'Click to look around with the mouse'
@@ -679,7 +821,7 @@ export function StoryWorld() {
           : 'Drag to look, tap what glows'
         : locked
           ? phase === 'hub'
-            ? 'WASD walk · E use · G wave · Esc frees the cursor'
+            ? 'WASD walk · Shift run · E use · G wave · Esc frees the cursor'
             : 'E look · Enter open case · Esc frees the cursor'
           : phase === 'hub'
             ? 'Click to look around · WASD walk · E use · G wave'
@@ -828,7 +970,10 @@ export function StoryWorld() {
             onFloor={glide}
             onAim={setAim}
             onApproach={approach}
-            onRoom={setRoom}
+            onRoom={enter}
+            riding={riding}
+            onRideDone={rideDone}
+            tokens={tokens}
             onGreet={greet}
             onWaveBack={waveBack}
           />
@@ -860,6 +1005,9 @@ export function StoryWorld() {
           <header className="st-top">
             <h1>{ROOMS[room].name}</h1>
             <div className="st-row">
+              <span className="st-button">
+                Tokens {tokens.size}/{TOKENS.length}
+              </span>
               <button type="button" className="st-button" aria-pressed={scenes} onClick={toggleScenes}>
                 Story scenes: {scenes ? 'on' : 'off'}
               </button>
@@ -959,7 +1107,7 @@ export function StoryWorld() {
               )}
               {skippable && (
                 <button type="button" className="st-button" onClick={skip}>
-                  {led ? 'Skip walk' : 'Skip'}{touch ? '' : ' (X)'}
+                  {led ? 'Skip walk' : phase === 'ride' ? 'Skip ride' : 'Skip'}{touch ? '' : ' (X)'}
                 </button>
               )}
               {phase === 'briefing' && (

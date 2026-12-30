@@ -10,6 +10,7 @@ import { useAnimations, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Actors, Phase } from '../StoryScene';
+import { heightAt } from '../storyLogic';
 import { DRACO, PEOPLE_URL, RIGHT_ARM, clothMaterial, crossfade, onlyBones, playAt } from './models';
 import { ContactShadow, MONO } from './parts';
 
@@ -100,10 +101,10 @@ export function Player({ actorsRef, phase, handle }: { actorsRef: RefObject<Acto
     const group = root.current;
     if (!group) return;
     // The camera shots on the handler unit and the case screen have no you in them.
-    group.visible = phase !== 'dive' && phase !== 'win' && phase !== 'case';
+    group.visible = phase !== 'dive' && phase !== 'win' && phase !== 'case' && !a.seat;
     const waving = performance.now() - a.waveAt < WAVE_SECONDS * 1000 && a.pitch > -0.6;
     const behind = waving ? BEHIND_WAVING : BEHIND_EYES;
-    group.position.set(a.eye.x + Math.sin(a.yaw) * behind, 0, a.eye.z + Math.cos(a.yaw) * behind);
+    group.position.set(a.eye.x + Math.sin(a.yaw) * behind, a.lift ?? heightAt(a.eye, a.deck), a.eye.z + Math.cos(a.yaw) * behind);
     group.rotation.y = a.yaw + Math.PI;
 
     const moved = Math.hypot(a.eye.x - last.current.x, a.eye.z - last.current.z);

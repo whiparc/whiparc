@@ -1,9 +1,8 @@
 // The story world's rules, kept free of React and three.js: the floor
 // plan, the routes across it, where the follow camera sits, and case 01's words.
 //
-// Floor plan, in metres, seen from above (-z is deeper into the building):
-// your desk corner (z > -3), the corridor behind the Chapter 1 door on the
-// left, then the chapter 1 wing (z < -15).
+// The floor plan itself, twelve spaces of it, is in world.ts. Case 01 runs
+// north from your desk: the atrium, the corridor, then Incident Control.
 
 import type { FaceName } from '../arciePoses';
 
@@ -12,123 +11,8 @@ export interface Point {
   z: number;
 }
 
-export interface Rect {
-  x0: number;
-  x1: number;
-  z0: number;
-  z1: number;
-}
-
-export type RoomId = 'office' | 'corridor' | 'wing' | 'records' | 'streak' | 'scorers' | 'profile' | 'map';
-
-export interface Room {
-  name: string;
-  /** Wall to wall. */
-  rect: Rect;
-  /** The room its doorway opens from, and a step each side of that doorway. */
-  parent?: RoomId;
-  door?: { out: Point; in: Point };
-}
-
-export const ROOMS: Record<RoomId, Room> = {
-  office: { name: 'Case office', rect: { x0: -3.4, x1: 3.4, z0: -3, z1: 7.6 } },
-  corridor: {
-    name: 'Chapter 1 corridor',
-    rect: { x0: -3.7, x1: -1.2, z0: -15, z1: -3 },
-    parent: 'office',
-    door: { out: { x: -2.45, z: -2.4 }, in: { x: -2.45, z: -3.7 } },
-  },
-  wing: {
-    name: 'Sector 01',
-    rect: { x0: -6, x1: 6, z0: -25, z1: -15 },
-    parent: 'corridor',
-    door: { out: { x: -2.45, z: -14.3 }, in: { x: -2.45, z: -15.7 } },
-  },
-  records: {
-    name: 'Records',
-    rect: { x0: -10.4, x1: -3.4, z0: 1.2, z1: 7.6 },
-    parent: 'office',
-    door: { out: { x: -2.8, z: 4.9 }, in: { x: -4, z: 4.9 } },
-  },
-  streak: {
-    name: 'Streak hall',
-    rect: { x0: 3.4, x1: 10.4, z0: 1.2, z1: 7.6 },
-    parent: 'office',
-    door: { out: { x: 2.8, z: 4.9 }, in: { x: 4, z: 4.9 } },
-  },
-  scorers: {
-    name: 'Top scorers',
-    rect: { x0: -4, x1: 4, z0: 7.6, z1: 14.6 },
-    parent: 'office',
-    door: { out: { x: 0, z: 7 }, in: { x: 0, z: 8.2 } },
-  },
-  profile: {
-    name: 'Personnel',
-    rect: { x0: -11, x1: -4, z0: 7.6, z1: 14.6 },
-    parent: 'scorers',
-    door: { out: { x: -3.4, z: 11.1 }, in: { x: -4.6, z: 11.1 } },
-  },
-  map: {
-    name: 'Map room',
-    rect: { x0: 4, x1: 11, z0: 7.6, z1: 14.6 },
-    parent: 'scorers',
-    door: { out: { x: 3.4, z: 11.1 }, in: { x: 4.6, z: 11.1 } },
-  },
-};
-
-const ROOM_IDS = Object.keys(ROOMS) as RoomId[];
-
-const inside = (p: Point, r: Rect) => p.x >= r.x0 && p.x <= r.x1 && p.z >= r.z0 && p.z <= r.z1;
-
-export function roomOf(p: Point): RoomId {
-  return ROOM_IDS.find((id) => inside(p, ROOMS[id].rect)) ?? 'office';
-}
-
-/** The rooms that can be seen from one: itself and whatever its doorways join. */
-export function roomsSeenFrom(room: RoomId): Set<RoomId> {
-  const seen = new Set<RoomId>([room]);
-  for (const id of ROOM_IDS) {
-    if (ROOMS[id].parent === room) seen.add(id);
-  }
-  const { parent } = ROOMS[room];
-  if (parent) seen.add(parent);
-  // The open doors line up down the corridor, so the far end shows too.
-  if (room === 'office') seen.add('wing');
-  return seen;
-}
-
-/** Where you and Arcie may stand: each room clear of its walls, and each doorway. */
-export const WALKABLE: Rect[] = ROOM_IDS.flatMap((id) => {
-  const { rect, door } = ROOMS[id];
-  const floor = { x0: rect.x0 + 0.3, x1: rect.x1 - 0.3, z0: rect.z0 + 0.3, z1: rect.z1 - 0.3 };
-  if (!door) return [floor];
-  const across = Math.abs(door.out.x - door.in.x) > Math.abs(door.out.z - door.in.z);
-  const x = (door.out.x + door.in.x) / 2;
-  const z = (door.out.z + door.in.z) / 2;
-  const gap = across
-    ? { x0: x - 0.7, x1: x + 0.7, z0: z - 0.4, z1: z + 0.4 }
-    : { x0: x - 0.4, x1: x + 0.4, z0: z - 0.7, z1: z + 0.7 };
-  return [floor, gap];
-});
-
-export function isWalkable(p: Point): boolean {
-  return WALKABLE.some((r) => inside(p, r));
-}
-
-/** The nearest walkable point, so nothing ends up inside a wall. */
-export function clampToWalkable(p: Point): Point {
-  let best = p;
-  let bestDistance = Infinity;
-  for (const r of WALKABLE) {
-    const q = { x: Math.min(r.x1, Math.max(r.x0, p.x)), z: Math.min(r.z1, Math.max(r.z0, p.z)) };
-    const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2;
-    if (d < bestDistance) {
-      best = q;
-      bestDistance = d;
-    }
-  }
-  return best;
-}
+export { DOORS, FURNITURE, LIFT_WAIT, RIDES, TURNSTILE, leverAt, stationYaw, ROOMS, ROOM_IDS, SOLIDS, WALKABLE, clampToWalkable, clearLine, floorY, inFurniture, isWalkable, pathBetween, roomOf, roomsSeenFrom, walkStep, STAIR_FOOT, UPPER, climbStep, heightAt, onDeck } from './world';
+export type { Door, Rect, Ride, RideKind, RoomId, Station, Deck } from './world';
 
 export type Zone = 0 | 1 | 2;
 
@@ -136,28 +20,6 @@ export type Zone = 0 | 1 | 2;
 export function zoneOf(p: Point): Zone {
   if (p.z > -3) return 0;
   return p.z >= -15 ? 1 : 2;
-}
-
-/** A room and every room between it and the office. */
-function wayOut(room: RoomId): RoomId[] {
-  const { parent } = ROOMS[room];
-  return parent ? [room, ...wayOut(parent)] : [room];
-}
-
-/** The corners to walk from one place to another, through the doorways. */
-export function pathBetween(from: Point, to: Point): Point[] {
-  const target = clampToWalkable(to);
-  const up = wayOut(roomOf(from));
-  const down = wayOut(roomOf(target));
-  while (up.length && down.length && up[up.length - 1] === down[down.length - 1]) {
-    up.pop();
-    down.pop();
-  }
-  const path: Point[] = [];
-  for (const id of up) path.push(ROOMS[id].door!.in, ROOMS[id].door!.out);
-  for (const id of down.reverse()) path.push(ROOMS[id].door!.out, ROOMS[id].door!.in);
-  path.push(target);
-  return path;
 }
 
 /** Moves along a path, consuming the corners it passes. */
@@ -182,35 +44,6 @@ export function stepAlong(pos: Point, path: Point[], distance: number): { pos: P
     }
   }
   return { pos: here, path: rest, heading };
-}
-
-/** Desks, tables and cabinets, with a little room round them. */
-export const FURNITURE: Rect[] = [
-  { x0: -1.55, x1: 1.55, z0: 1.3, z1: 2.7 }, // your desk
-  { x0: -1.9, x1: 2.5, z0: -22.85, z1: -21.15 }, // sector table
-  { x0: -3.4, x1: -2.3, z0: 0.6, z1: 1.45 }, // plans cabinet
-  { x0: 2.3, x1: 3.4, z0: 0.6, z1: 1.45 }, // learnings cabinet
-  { x0: -8.4, x1: -5.6, z0: 2.9, z1: 4.1 }, // records table
-  { x0: -10.4, x1: -9.5, z0: 3, z1: 5.8 }, // records cabinets
-  { x0: -1.2, x1: 1.2, z0: 13.4, z1: 14.6 }, // scorers' podium
-  { x0: -8.9, x1: -6.9, z0: 10.5, z1: 11.7 }, // personnel desk
-  { x0: 6.1, x1: 8.9, z0: 10.2, z1: 12 }, // map table
-];
-
-const inFurniture = (p: Point) => FURNITURE.some((r) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1);
-
-/**
- * One step on your own feet: walls and furniture stop you, and you slide along
- * them. Starting inside furniture (a camera shot can leave you there) lets you out.
- */
-export function walkStep(from: Point, dx: number, dz: number): Point {
-  const free = !inFurniture(from);
-  const tries = [{ x: from.x + dx, z: from.z + dz }, { x: from.x + dx, z: from.z }, { x: from.x, z: from.z + dz }];
-  for (const to of tries) {
-    const at = clampToWalkable(to);
-    if (!free || !inFurniture(at)) return at;
-  }
-  return from;
 }
 
 export interface Target {

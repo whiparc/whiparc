@@ -183,7 +183,6 @@ function Desk({ onPick }: { onPick: (id: Hotspot['id']) => void }) {
           </mesh>
         </group>
         <Glow at={[0.24, 0.52, 0.02]} size={[0.55, 0.4]} strength={0.3} />
-        <pointLight position={[0.26, 0.56, 0.08]} intensity={0.5} distance={2.5} color="#FFD9A0" />
       </group>
     </group>
   );
@@ -324,7 +323,7 @@ export function Office({
   return (
     <group>
       {/* The back wall is open at the Chapter 1 door, and closed again from the corridor side. */}
-      <DoorWall x0={-3.4} x1={3.4} z={-3} />
+      <DoorWall x0={-11} x1={11} z={-3} />
       <DoorWall x0={-3.7} x1={-1.2} z={-3.02} back />
 
       <Spot onPick={() => pick('door')}>
